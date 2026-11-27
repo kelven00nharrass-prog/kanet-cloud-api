@@ -6462,7 +6462,7 @@ app.post(['/api/sms/incoming', '/api/sms/webhook'], async (req, res) => {
     });
   }
 
-  return res.json({ success: true, mensagem: 'SMS processado pelo Bot de Vendas Axion!' });
+  return res.json({ success: true, mensagem: 'SMS processado pelo Bot de Vendas Ka-Net!' });
 });
 
 // -- 20.8 Motor de Alertas de Expiração (D-3 e D-0) & Planos Faseados/Renov�veis --

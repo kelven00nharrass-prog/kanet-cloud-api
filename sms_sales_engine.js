@@ -44,6 +44,7 @@ const recentIncomingSmsCache = new Map();
 
 let dispatchOrderCallback = null;
 let baileysEngineInstance = null;
+let sharedPaymentsRef = null;
 
 function setOrderDispatcher(fn) {
     dispatchOrderCallback = fn;
@@ -71,7 +72,7 @@ function getSuporteDetails() {
     } else if (LOCAL_CFG.master_number) {
         supportNum = String(LOCAL_CFG.master_number).split(',')[0].trim();
     }
-    const sysName = LOCAL_CFG.nome_sistema || 'Axion';
+    const sysName = LOCAL_CFG.nome_sistema || 'Ka-Net';
     return { supportNum, sysName };
 }
 
@@ -81,7 +82,7 @@ const pendingOutgoingSms = [];
 /**
  * Retorna o próximo SMS pendente para envio pelo Gateway Android
  * Dá prioridade a mensagens destinadas à porta que solicitou (forPort)
- * Se for mensagem genérica, entrega APENAS a portas com capacidade de SMS (isSmsCapable)
+ * Se for mensagem genérica (ou estiver aguardando > 15s por outra porta), entrega a qualquer porta capaz de SMS (isSmsCapable)
  */
 function getNextPendingSms(forPort = null, isSmsCapable = true) {
     const now = Date.now();
@@ -98,11 +99,15 @@ function getNextPendingSms(forPort = null, isSmsCapable = true) {
     let idx = -1;
 
     if (p) {
-        // Procurar por SMS especificamente destinado a esta porta
+        // 1. Procurar por SMS especificamente destinado a esta porta
         idx = pendingOutgoingSms.findIndex(item => item.targetPort && Number(item.targetPort) === p);
-        // Se não houver específico, pegar um genérico APENAS se esta porta puder enviar SMS!
+        // 2. Se não houver específico, pegar um genérico APENAS se esta porta puder enviar SMS!
         if (idx === -1 && isSmsCapable) {
             idx = pendingOutgoingSms.findIndex(item => !item.targetPort);
+        }
+        // 3. Fallback: se um SMS estiver preso há > 15s esperando outra porta (ex: porta offline), qualquer porta SMS capaz assume
+        if (idx === -1 && isSmsCapable) {
+            idx = pendingOutgoingSms.findIndex(item => (now - item.createdAt) > 15000);
         }
     } else if (isSmsCapable) {
         idx = 0;
@@ -131,16 +136,15 @@ function confirmSmsSent(smsId, success = true, error = null) {
 
 /**
  * Envia SMS para o cliente usando a Porta do Gateway Android
- * Tenta disparo direto via HTTP local se a porta for informada
+ * Tenta disparo direto via HTTP local se a porta for informada e SMS_GATEWAY_HOST estiver configurado
  */
 async function sendSms(destinatario, mensagem, simSlot = 0, targetPort = null) {
     const cleanNum = String(destinatario).trim();
     const cleanMsg = String(mensagem).trim();
     const smsId = 'SMS-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7);
 
-    // ⚠️ REGRA CRÍTICA: Porta 8077 é o ÚNICO Gateway SMS do sistema Axion!
-    // Qualquer tentativa de enviar SMS com porta nula, 8021, 8022 ou outra porta diária DEVE ser redirecionada para 8077!
-    const effectiveTargetPort = (targetPort && (Number(targetPort) === 8090 || Number(targetPort) === 8777)) ? Number(targetPort) : 8077;
+    // Usar a porta de origem quando informada; se nula, deixar null para qualquer porta SMS capaz (8090 / 8077) coletar
+    const effectiveTargetPort = targetPort ? Number(targetPort) : null;
 
     const smsItem = {
         id: smsId,
@@ -153,7 +157,7 @@ async function sendSms(destinatario, mensagem, simSlot = 0, targetPort = null) {
 
     // 1. Tentar envio direto HTTP se a porta estiver disponível explicitamente em host remoto
     const directHost = process.env.SMS_GATEWAY_HOST;
-    if (directHost && directHost !== '127.0.0.1' && directHost !== 'localhost') {
+    if (directHost && directHost !== '127.0.0.1' && directHost !== 'localhost' && effectiveTargetPort) {
         try {
             const response = await axios.post(`http://${directHost}:${effectiveTargetPort}/sms/send`, {
                 numero: cleanNum,
@@ -169,7 +173,7 @@ async function sendSms(destinatario, mensagem, simSlot = 0, targetPort = null) {
 
     // 2. Colocar na fila em Nuvem para o Gateway Android coletar via /api/devices/:port/health
     pendingOutgoingSms.push(smsItem);
-    console.log(`📥 [SMS ENGINE FILA] SMS ${smsId} enfileirado para ${cleanNum} (Porta Alvo: ${effectiveTargetPort}, ${pendingOutgoingSms.length} na fila)`);
+    console.log(`📥 [SMS ENGINE FILA] SMS ${smsId} enfileirado para ${cleanNum} (Porta Alvo: ${effectiveTargetPort || 'Qualquer SMS'}, ${pendingOutgoingSms.length} na fila)`);
     return { success: true, queued: true, id: smsId };
 }
 
@@ -179,7 +183,7 @@ async function sendSms(destinatario, mensagem, simSlot = 0, targetPort = null) {
 function gerarTabelaCompactaSms() {
     carregarConfigs();
     const tabelas = DYN_CFG.TABELAS || {};
-    let msg = "Axion - TABELA DE PACOTES:\n\n";
+    let msg = "Ka-Net - TABELA DE PACOTES:\n\n";
 
     // DIÁRIOS
     if (tabelas['24hrs'] && Object.keys(tabelas['24hrs']).length > 0) {
@@ -223,7 +227,7 @@ function gerarTabelaCompactaSms() {
  */
 function gerarPagamentoCompactaSms() {
     const { mpesa_num, mpesa_name, emola_num, emola_name } = getPaymentDetails();
-    return `Axion - FORMAS DE PAGAMENTO:
+    return `Ka-Net - FORMAS DE PAGAMENTO:
 
 - M-PESA: ${mpesa_num} (${mpesa_name})
 - E-MOLA: ${emola_num} (${emola_name})
@@ -268,17 +272,17 @@ function gerarRespostaSaudacaoSms(tipoMensagem) {
     const sd = getSaudacaoHoraSms();
     if (tipoMensagem === 'agradecimento') {
         const r = [
-            'Axion: De nada! Se precisar de megas, so falar.',
-            'Axion: Com prazer! Boa navegacao!',
-            'Axion: Sempre as ordens!'
+            'Ka-Net: De nada! Se precisar de megas, so falar.',
+            'Ka-Net: Com prazer! Boa navegacao!',
+            'Ka-Net: Sempre as ordens!'
         ];
         return r[Math.floor(Math.random() * r.length)];
     }
-    if (tipoMensagem === 'despedida') return 'Axion: Ate logo! Volte sempre!';
-    if (tipoMensagem === 'positivo')  return sd + '! Axion a seu servico.\n1-Pagamento 2-Precos 3-Suporte';
+    if (tipoMensagem === 'despedida') return 'Ka-Net: Ate logo! Volte sempre!';
+    if (tipoMensagem === 'positivo')  return sd + '! Ka-Net a seu servico.\n1-Pagamento 2-Precos 3-Suporte';
     // saudacao
     const r = [
-        sd + '! Axion a seu servico.\n1-Pagamento 2-Precos 3-Suporte\nOu envie o comprovativo!',
+        sd + '! Ka-Net a seu servico.\n1-Pagamento 2-Precos 3-Suporte\nOu envie o comprovativo!',
         sd + '! Como posso ajudar?\n1-Pagamento 2-Tabela 3-Suporte'
     ];
     return r[Math.floor(Math.random() * r.length)];
@@ -353,12 +357,12 @@ function isMpesaReceipt(texto) {
     const hasConfirmado = /\bconfirmado\b/i.test(cleanLower);
     if (!hasMpesaKeyword && !hasConfirmado) return false;
 
-    // Acao de transacao em dinheiro
-    const hasAction = /(?:recebeu|recebeste|depositou|creditou|transferiste|transferiu|pagou|enviou)\s+(?:de\s+)?[\d.,]+\s*(?:mt|mzn|mts?)/i.test(cleanLower) ||
+    // Acao de transacao em dinheiro (suporta "25.00MT" e "MZN 25.00")
+    const hasAction = /(?:recebeu|recebeste|depositou|creditou|transferiste|transferiu|pagou|enviou)\s+(?:de\s+)?(?:mt|mzn|mts?)?\s*[\d.,]+/i.test(cleanLower) ||
         /[\d.,]+\s*(?:mt|mzn|mts?)\s+(?:de|para)\s+/i.test(cleanLower);
 
     // Valor monetario
-    const hasValor = /[\d.,]+\s*(?:mt|mzn|mts?)\b/i.test(cleanLower);
+    const hasValor = /[\d.,]+\s*(?:mt|mzn|mts?)\b|\b(?:mt|mzn|mts?)\s*[\d.,]+/i.test(cleanLower);
 
     return (hasMpesaKeyword || hasConfirmado) && hasAction && hasValor;
 }
@@ -388,7 +392,7 @@ function isEmolaReceipt(texto) {
     if (!hasEmolaKeyword && !hasIdTrans && !hasPPCode) return false;
 
     // Valor monetario
-    const hasValor = /[\d.,]+\s*(?:mt|mzn|mts?)\b/i.test(cleanLower);
+    const hasValor = /[\d.,]+\s*(?:mt|mzn|mts?)\b|\b(?:mt|mzn|mts?)\s*[\d.,]+/i.test(cleanLower);
     return hasValor;
 }
 
@@ -469,18 +473,25 @@ function extrairNumeroDestino(texto, remetenteOrigem) {
  */
 function extrairTxnId(body) {
     if (!body) return null;
+    const commonIgnored = new Set(['CONFIRMADO', 'TRANSFERISTE', 'RECEBESTE', 'RECEBEU', 'NOTIFICACAO', 'COMPROVATIVO', 'AUTOMATICA']);
     const patterns = [
-        /Confirmado\s+([A-Z0-9]{8,15})\b/i,
-        /(?:Ref|TxId|Transacao|Transação)\s*[:.]?\s*([A-Z0-9]+(?:\.[A-Z0-9]+)*)/i,
+        /\b((?:PP|N|T)[0-9]{6,}(?:\.[A-Z0-9]{2,15}){1,4})\b/i,
+        /(?:ID\s*(?:da)?\s*transa[c\u00e7][a\u00e3]o|ID\s*Trans(?:a[c\u00e7][a\u00e3]o)?|Ref(?:er[e\u00eancia])?|TxId|Transa[c\u00e7][a\u00e3]o(?:\s*N[o\u00ba.]?)?)\s*[:.]?\s*([A-Z0-9]+(?:\.[A-Z0-9]+)*)/i,
+        /Confirmado\s+([A-Z0-9]+(?:\.[A-Z0-9]+)*)\b/i,
         /\b(PP[0-9]{6}\.[0-9]{4}\.[A-Z0-9]{4,8})\b/i,
-        /\b((?:PP|N|T)[A-Z0-9]{6,}(?:\.[A-Z0-9]{2,15}){1,4})\b/i,
         /\b([A-Z][A-Z0-9]{9,12})\b/,
         /\b(TXN?[0-9]{6,15})\b/i
     ];
 
     for (const p of patterns) {
         const m = body.match(p);
-        if (m && m[1]) return m[1].toUpperCase().trim();
+        if (m && m[1]) {
+            let cand = m[1].toUpperCase().trim();
+            if (cand.endsWith('.')) cand = cand.slice(0, -1).trim();
+            if (commonIgnored.has(cand)) continue;
+            if (/^(?:258)?8[2-7]\d{7}$/.test(cand)) continue;
+            if (cand.length >= 6) return cand;
+        }
     }
     return null;
 }
@@ -491,8 +502,9 @@ function extrairTxnId(body) {
 function extrairValor(body) {
     if (!body) return null;
     const patterns = [
-        /(?:recebeu|recebeste|depositou|creditou|transferiu|pagou|valor)\s+(?:de\s+)?([0-9]+(?:[.,][0-9]{1,2})?)\s*(?:MT|MZN|Mts?)/i,
-        /([0-9]+(?:[.,][0-9]{1,2})?)\s*(?:MT|MZN|Mts?)\b/i
+        /(?:recebeu|recebeste|depositou|creditou|transferiu|transferiste|pagou|enviou|valor)\s+(?:de\s+)?(?:MZN|MT|Mts?)?\s*([0-9]+(?:[.,][0-9]{1,2})?)\s*(?:MT|MZN|Mts?)?/i,
+        /([0-9]+(?:[.,][0-9]{1,2})?)\s*(?:MT|MZN|Mts?)\b/i,
+        /\b(?:MZN|MT|Mts?)\s*([0-9]+(?:[.,][0-9]{1,2})?)/i
     ];
 
     for (const p of patterns) {
@@ -506,10 +518,49 @@ function extrairValor(body) {
 }
 
 /**
+ * Procura pagamento em inMemoryPayments com correspondência exata ou normalizada (sem pontuação)
+ */
+function findPaymentInMemory(inMemoryPayments, txnId) {
+    if (!inMemoryPayments || !txnId) return null;
+    if (inMemoryPayments.has(txnId)) return inMemoryPayments.get(txnId);
+
+    const txnClean = String(txnId).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (txnClean.length < 6) return null;
+
+    for (const [k, pay] of inMemoryPayments.entries()) {
+        const kClean = String(k).toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (kClean === txnClean || (Math.min(kClean.length, txnClean.length) >= 8 && (kClean.includes(txnClean) || txnClean.includes(kClean)))) {
+            return pay;
+        }
+    }
+    return null;
+}
+
+/**
+ * Procura pedido SMS pendente na fila de espera com correspondência exata ou normalizada
+ */
+function findPendingSmsOrderKey(txnId) {
+    if (!txnId) return null;
+    if (smsAguardandoOperadora.has(txnId)) return txnId;
+
+    const txnClean = String(txnId).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (txnClean.length < 6) return null;
+
+    for (const k of smsAguardandoOperadora.keys()) {
+        const kClean = String(k).toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (kClean === txnClean || (Math.min(kClean.length, txnClean.length) >= 8 && (kClean.includes(txnClean) || txnClean.includes(kClean)))) {
+            return k;
+        }
+    }
+    return null;
+}
+
+/**
  * PROCESSADOR PRINCIPAL DE MENSAGENS RECEBIDAS POR SMS
  * Chamado pelo webhook quando qualquer cliente envia um SMS para o celular Gateway
  */
 async function processIncomingCustomerSms({ sender, body, inMemoryPayments, port = null, simSlot = 0 }) {
+    if (inMemoryPayments) sharedPaymentsRef = inMemoryPayments;
     if (!sender || !body) return;
     const cleanSender = String(sender).replace(/\D/g, '').slice(-9);
     
@@ -529,7 +580,7 @@ async function processIncomingCustomerSms({ sender, body, inMemoryPayments, port
     if (String(body).trim().toLowerCase() === 'chamada_perdida') {
         const sd = getSaudacaoHoraSms();
         const { supportNum } = getSuporteDetails();
-        const msg = sd + '! Vimos a sua chamada. Axion responde por SMS!\n' +
+        const msg = sd + '! Vimos a sua chamada. Ka-Net responde por SMS!\n' +
             'Responda com:\n' +
             '1-Pagamento  2-Precos  3-Suporte\n' +
             'Ou envie o comprovativo para comprar!';
@@ -562,7 +613,7 @@ async function processIncomingCustomerSms({ sender, body, inMemoryPayments, port
         const numDestino = extrairNumeroDestino(text, cleanSender);
 
         if (!txnId || !valor) {
-            await sendSms(cleanSender, "Axion: Nao conseguimos ler o codigo da transacao ou o valor do comprovativo. Por favor, reenvie o SMS original completo da operadora.", simSlot, port);
+            await sendSms(cleanSender, "Ka-Net: Nao conseguimos ler o codigo da transacao ou o valor do comprovativo. Por favor, reenvie o SMS original completo da operadora.", simSlot, port);
             return;
         }
 
@@ -581,13 +632,13 @@ async function processIncomingCustomerSms({ sender, body, inMemoryPayments, port
         if (!jaUsada && baileysEngineInstance && typeof baileysEngineInstance.isTransacaoJaUsada === 'function') {
             jaUsada = baileysEngineInstance.isTransacaoJaUsada(txnId);
         }
-        if (!jaUsada && inMemoryPayments && inMemoryPayments.has(txnId)) {
-            const pay = inMemoryPayments.get(txnId);
-            if (pay && pay.usado) jaUsada = true;
+        const matchedPay = findPaymentInMemory(inMemoryPayments, txnId);
+        if (!jaUsada && matchedPay && matchedPay.usado) {
+            jaUsada = true;
         }
         if (jaUsada) {
             console.warn(`🛑 [ANTI-DUPLICAÇÃO SMS] Comprovativo ${txnId} rejeitado por já ter sido utilizado.`);
-            await sendSms(cleanSender, `Axion: O comprovativo ${txnId} ja foi utilizado anteriormente no sistema.`, simSlot, 8077);
+            await sendSms(cleanSender, `Ka-Net: O comprovativo ${txnId} ja foi utilizado anteriormente no sistema.`, simSlot, port);
             return;
         }
 
@@ -595,7 +646,7 @@ async function processIncomingCustomerSms({ sender, body, inMemoryPayments, port
 
         // Se o número de destino não for Vodacom (84/85) e não conseguimos extrair no texto:
         if (!numDestino) {
-            await sendSms(cleanSender, `Axion: Identificamos o seu comprovativo ${txnId} (${valor} MT - ${pacote.nome})! Por favor, responda com o seu numero Vodacom (84 ou 85) que recebera os megas.`, simSlot, port);
+            await sendSms(cleanSender, `Ka-Net: Identificamos o seu comprovativo ${txnId} (${valor} MT - ${pacote.nome})! Por favor, responda com o seu numero Vodacom (84 ou 85) que recebera os megas.`, simSlot, port);
             // Salva na fila aguardando número
             smsAguardandoOperadora.set(txnId, {
                 txn_id: txnId,
@@ -603,17 +654,19 @@ async function processIncomingCustomerSms({ sender, body, inMemoryPayments, port
                 senderPhone: cleanSender,
                 numDestino: null,
                 pacote,
+                smsPort: port,
+                smsSimSlot: simSlot,
                 timestamp: Date.now()
             });
             return;
         }
 
         // VERIFICAR SE O SMS OFICIAL DA OPERADORA JÁ FOI RECEBIDO
-        const operadoraJaConfirmou = inMemoryPayments && inMemoryPayments.has(txnId);
+        const operadoraJaConfirmou = !!matchedPay;
 
         if (operadoraJaConfirmou) {
             // OPERADORA JÁ CONFIRMOU! Ativar imediatamente!
-            await ativarPedidoSms({ txnId, valor, numDestino, senderPhone: cleanSender, pacote });
+            await ativarPedidoSms({ txnId, valor, numDestino, senderPhone: cleanSender, pacote, smsPort: port, smsSimSlot: simSlot });
         } else {
             // AGUARDANDO CONFIRMAÇÃO DA OPERADORA
             console.log(`⏳ [SMS BOT] Comprovativo ${txnId} aguardando SMS da operadora...`);
@@ -623,20 +676,23 @@ async function processIncomingCustomerSms({ sender, body, inMemoryPayments, port
                 senderPhone: cleanSender,
                 numDestino,
                 pacote,
+                smsPort: port,
+                smsSimSlot: simSlot,
                 timestamp: Date.now()
             });
 
-            // Timer de expiração de 2 minutos
+            // Timer de expiração de 15 minutos
             setTimeout(async () => {
-                if (smsAguardandoOperadora.has(txnId)) {
-                    smsAguardandoOperadora.delete(txnId);
+                const pendingKey = findPendingSmsOrderKey(txnId);
+                if (pendingKey) {
+                    smsAguardandoOperadora.delete(pendingKey);
                     const { supportNum } = getSuporteDetails();
-                    await sendSms(cleanSender, `Axion: O comprovativo ${txnId} (${valor} MT) ainda nao foi confirmado pela operadora apos 15 minutos. Se o valor ja saiu da conta, envie o extrato ao suporte: ${supportNum}.`, simSlot, port);
+                    await sendSms(cleanSender, `Ka-Net: O comprovativo ${txnId} (${valor} MT) ainda nao foi confirmado pela operadora apos 15 minutos. Se o valor ja saiu da conta, envie o extrato ao suporte: ${supportNum}.`, simSlot, port);
                 }
             }, 900000);
 
             // Avisar o cliente que estamos aguardando a rede
-            await sendSms(cleanSender, `Axion: Comprovativo ${txnId} (${valor} MT) recebido! A verificar com a rede para ativar ${pacote.nome} no numero ${numDestino}.`, simSlot, port);
+            await sendSms(cleanSender, `Ka-Net: Comprovativo ${txnId} (${valor} MT) recebido! A verificar com a rede para ativar ${pacote.nome} no numero ${numDestino}.`, simSlot, port);
         }
         return;
     }
@@ -683,18 +739,22 @@ async function processIncomingCustomerSms({ sender, body, inMemoryPayments, port
             if (numDetectado) {
                 item.numDestino = numDetectado;
                 console.log(`📲 [SMS BOT] Número ${numDetectado} vinculado ao comprovativo ${txnId}`);
-                await sendSms(cleanSender, `Axion: Numero ${numDetectado} registado! Assim que a operadora confirmar os ${item.valor} MT, o pacote ${item.pacote.nome} sera ativado.`, simSlot, port);
                 
                 // Se a operadora já tiver confirmado enquanto aguardava número
-                if (inMemoryPayments && inMemoryPayments.has(txnId)) {
+                const matchedPay = findPaymentInMemory(inMemoryPayments, txnId);
+                if (matchedPay) {
                     smsAguardandoOperadora.delete(txnId);
                     await ativarPedidoSms({
                         txnId,
                         valor: item.valor,
                         numDestino: item.numDestino,
                         senderPhone: cleanSender,
-                        pacote: item.pacote
+                        pacote: item.pacote,
+                        smsPort: item.smsPort || port,
+                        smsSimSlot: item.smsSimSlot !== undefined ? item.smsSimSlot : simSlot
                     });
+                } else {
+                    await sendSms(cleanSender, `Ka-Net: Numero ${numDetectado} registado! Assim que a operadora confirmar os ${item.valor} MT, o pacote ${item.pacote.nome} sera ativado.`, simSlot, port);
                 }
                 return;
             }
@@ -742,15 +802,14 @@ async function processIncomingCustomerSms({ sender, body, inMemoryPayments, port
 /**
  * Ativa o pedido e despacha para a fila USSD
  */
-async function ativarPedidoSms({ txnId, valor, numDestino, senderPhone, pacote }) {
+async function ativarPedidoSms({ txnId, valor, numDestino, senderPhone, pacote, smsPort = null, smsSimSlot = 0, inMemoryPayments = null }) {
     smsTransacoesProcessadas.add(txnId);
-    if (inMemoryPayments && inMemoryPayments.has(txnId)) {
-        const pay = inMemoryPayments.get(txnId);
-        if (pay) {
-            pay.usado = true;
-            pay.usadoPor = `sms_bot_${numDestino}`;
-            pay.usadoEm = Date.now();
-        }
+    const paymentsMap = inMemoryPayments || sharedPaymentsRef;
+    const pay = findPaymentInMemory(paymentsMap, txnId);
+    if (pay) {
+        pay.usado = true;
+        pay.usadoPor = `sms_bot_${numDestino}`;
+        pay.usadoEm = Date.now();
     }
     if (baileysEngineInstance && typeof baileysEngineInstance.registrarTransacaoComoUsada === 'function') {
         baileysEngineInstance.registrarTransacaoComoUsada(txnId, numDestino, valor, 'sms', senderPhone);
@@ -759,8 +818,8 @@ async function ativarPedidoSms({ txnId, valor, numDestino, senderPhone, pacote }
 
     console.log(`⚡ [SMS ATIVAÇÃO] Despachando ordem ${orderId}: ${pacote.mb}MB para ${numDestino}`);
 
-    // Avisar o cliente que a ativação iniciou (usando porta 8077 dedicada de SMS, formato GSM 7-bit puro)
-    await sendSms(senderPhone, `Axion: Comprovativo validado! A ativar ${pacote.nome} para o numero ${numDestino}. Aguarde alguns segundos.`, 0, 8077);
+    // Avisar o cliente que a ativação iniciou (na porta de origem do SMS ou qualquer porta SMS capaz)
+    await sendSms(senderPhone, `Ka-Net: Comprovativo validado! A ativar ${pacote.nome} para o numero ${numDestino}. Aguarde alguns segundos.`, smsSimSlot, smsPort);
 
     // Se temos dispatcher configurado, enfileirar ordem
     if (dispatchOrderCallback) {
@@ -775,6 +834,8 @@ async function ativarPedidoSms({ txnId, valor, numDestino, senderPhone, pacote }
             remetente: `SMS Bot (${senderPhone})`,
             canalOrigem: 'sms',
             clientPhone: senderPhone,
+            smsPort: smsPort || null,
+            smsSimSlot: smsSimSlot || 0,
             txn_id: txnId,
             status: 'pending',
             createdAt: new Date().toISOString()
@@ -789,21 +850,26 @@ async function ativarPedidoSms({ txnId, valor, numDestino, senderPhone, pacote }
 async function onOperadoraSmsPaymentReceived({ txn_id, valor }) {
     if (!txn_id) return;
     const cleanTxnId = String(txn_id).trim().toUpperCase();
+    const matchedKey = findPendingSmsOrderKey(cleanTxnId);
 
-    if (smsAguardandoOperadora.has(cleanTxnId)) {
-        const item = smsAguardandoOperadora.get(cleanTxnId);
-        smsAguardandoOperadora.delete(cleanTxnId);
+    if (matchedKey) {
+        const item = smsAguardandoOperadora.get(matchedKey);
+        if (!item.numDestino) {
+            console.log(`⏳ [SMS OPERADORA VALIDOU] Pagamento ${cleanTxnId} confirmado, mas cliente ${item.senderPhone} ainda nao enviou numero Vodacom.`);
+            return;
+        }
+        smsAguardandoOperadora.delete(matchedKey);
 
         console.log(`🎉 [SMS OPERADORA VALIDOU] Pedido SMS com ref ${cleanTxnId} confirmado pela rede!`);
-        if (item.numDestino) {
-            await ativarPedidoSms({
-                txnId: cleanTxnId,
-                valor: item.valor,
-                numDestino: item.numDestino,
-                senderPhone: item.senderPhone,
-                pacote: item.pacote
-            });
-        }
+        await ativarPedidoSms({
+            txnId: matchedKey,
+            valor: item.valor,
+            numDestino: item.numDestino,
+            senderPhone: item.senderPhone,
+            pacote: item.pacote,
+            smsPort: item.smsPort || null,
+            smsSimSlot: item.smsSimSlot || 0
+        });
     }
 }
 
@@ -818,13 +884,13 @@ async function notifyOrderCompleted(order) {
     const mb = order.quantidade || 0;
     const num = order.numero;
     const ref = order.txn_id || order.orderId;
-    // ⚠️ REGRA CRÍTICA: Sempre enviar SMS via Porta 8077 (o único celular com Gateway SMS)!
-    const targetPort = 8077;
+    const targetPort = order.smsPort || null;
+    const targetSlot = order.smsSimSlot !== undefined ? order.smsSimSlot : 0;
 
     const volStr = mb >= 1024 ? ((mb / 1024).toFixed(1) + 'GB') : (mb + 'MB');
-    const msg = `Axion: O seu pacote de ${volStr} foi ativado com SUCESSO no numero ${num}! Ref: ${ref}. Obrigado pela preferencia! Volte sempre!`;
-    console.log(`📤 [SMS NOTIFICAÇÃO SUCESSO] Enviando SMS de confirmação para ${targetPhone} via Porta 8077 (Ref: ${ref})`);
-    await sendSms(targetPhone, msg, 0, targetPort);
+    const msg = `Ka-Net: O seu pacote de ${volStr} foi ativado com SUCESSO no numero ${num}! Ref: ${ref}. Obrigado pela preferencia! Volte sempre!`;
+    console.log(`📤 [SMS NOTIFICAÇÃO SUCESSO] Enviando SMS de confirmação para ${targetPhone} (Porta: ${targetPort || 'Qualquer SMS'}, Ref: ${ref})`);
+    await sendSms(targetPhone, msg, targetSlot, targetPort);
 }
 
 module.exports = {
