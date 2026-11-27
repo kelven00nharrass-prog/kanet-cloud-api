@@ -1150,16 +1150,31 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
     }
   }
 
-  // Notificar cliente no WhatsApp assim que o celular finalizar o envio USSD
   // Notificar cliente no WhatsApp e grupos assim que o celular finalizar o envio USSD
   if (req.body.last_result && req.body.last_result.id) {
     const resId = req.body.last_result.id;
     const order = inMemoryOrders.get(resId);
     const success = !!req.body.last_result.success;
+    const isParcial = !!req.body.last_result.parcial;
+    const qtdEntregue = Number(req.body.last_result.quantidade) || 0;
+    const qtdPedida = Number(req.body.last_result.quantidade_solicitada) || (order && Number(order.quantidade)) || 0;
+    const isPartialFlow = !success && isParcial && qtdEntregue > 0 && qtdPedida > qtdEntregue;
+
     const targetNum = (order && order.numero) || req.body.last_result.numero || 'N/A';
-    const rawQty = (order && order.quantidade) || req.body.last_result.quantidade || 1024;
-    const volStr = rawQty < 1024 ? `${rawQty} MB` : `${rawQty / 1024} GB`;
+    const rawQty = isPartialFlow ? qtdEntregue : ((order && order.quantidade) || req.body.last_result.quantidade || 1024);
+    const fmtVol = (mb) => mb < 1024 ? `${mb} MB` : `${Number((mb / 1024).toFixed(2))} GB`;
+    const volStr = fmtVol(rawQty);
     const horaAgora = new Date().toLocaleString('pt-PT', { timeZone: 'Africa/Maputo' });
+
+    // Metadados de cadeia multi-partes (1, 2, 3, ... N cartões/celulares)
+    const rootId = (order && (order.rootOrderId || order.parentOrderId)) || resId;
+    const partNum = (order && (order.partNumber || (order.isSplit ? order.splitPart : null))) || 1;
+    const originalTotal = (order && (order.originalTotalMb || order.splitTotalMb)) || qtdPedida || rawQty;
+    const prevDelivered = (order && order.cumulativeDeliveredMb !== undefined)
+      ? order.cumulativeDeliveredMb
+      : (order && order.isSplit && order.splitPart === 2 ? (order.splitOtherPartMb || 0) : 0);
+    const totalDeliveredNow = prevDelivered + (isPartialFlow ? qtdEntregue : rawQty);
+    const restanteMb = isPartialFlow ? Math.max(0, qtdPedida - qtdEntregue) : 0;
 
     // Resolver JID do cliente com máxima resiliência (do pedido em cache, do body ou do histórico Baileys)
     let clientJid = (order && order.jid) || req.body.last_result.jid || null;
@@ -1169,34 +1184,48 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
 
     if (clientJid && (!order || !order.notified) && baileysEngine) {
       if (order) order.notified = true;
-      if (success) {
+      if (isPartialFlow) {
+        baileysEngine.sendTextMessage(clientJid,
+          `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+          `  📦  *PARTE ${partNum} ENTREGUE*  🟡\n` +
+          `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+          `📱 *Destino:* *${targetNum}*\n` +
+          `📶 *Enviado agora:* *${volStr}*\n` +
+          `📊 *Acumulado:* *${fmtVol(totalDeliveredNow)}* de *${fmtVol(originalTotal)}*\n` +
+          `🔖 *Ref:* \`${resId}\`\n\n` +
+          `⚡ *Esta parte já está na sua linha!*\n` +
+          `⏳ *A enviar os restantes ${fmtVol(restanteMb)} por outro cartão disponível...*\n\n` +
+          `📞 *Suporte Ka-Net:* Envie *Suporte*`
+        );
+        console.log(`📲 [NOTIFICAÇÃO WA] Cliente ${clientJid} notificado de ENTREGA PARCIAL (Parte ${partNum}: ${qtdEntregue}MB, Restam ${restanteMb}MB)`);
+      } else if (success) {
         if (order && order.isSplit && order.splitPart === 1) {
           baileysEngine.sendTextMessage(clientJid,
             `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
-            `  📦  *1ª PARTE ENTREGUE (1/2)*  🟡\n` +
+            `  📦  *PARTE 1 ENTREGUE*  🟡\n` +
             `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
             `📱 *Destino:* *${targetNum}*\n` +
             `📶 *Transferido:* *${volStr}* (1ª parte)\n` +
             `🔖 *Ref:* \`${resId}\`\n\n` +
             `⚡ *A 1ª parte já está na sua linha!*\n` +
-            `⏳ *A enviar a 2ª parte de ${order.splitOtherPartMb} MB automaticamente...*\n\n` +
+            `⏳ *A enviar os restantes ${fmtVol(order.splitOtherPartMb)} automaticamente...*\n\n` +
             `📞 *Suporte Ka-Net:* Envie *Suporte*`
           );
           console.log(`📲 [NOTIFICAÇÃO WA] Cliente ${clientJid} notificado de SUCESSO na Parte 1 do pedido ${resId}`);
-        } else if (order && order.isSplit && order.splitPart === 2) {
+        } else if (order && (order.rootOrderId || (order.isSplit && order.splitPart >= 2) || (order.partNumber && order.partNumber >= 2))) {
           baileysEngine.sendTextMessage(clientJid,
             `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
-            `  🏁  *PACOTE COMPLETO (2/2)*  🟢\n` +
+            `  🏁  *PACOTE COMPLETO (${partNum}/${partNum})*  🟢\n` +
             `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
             `📱 *Destino:* *${targetNum}*\n` +
-            `📶 *2ª Parte:* *${volStr}*\n` +
-            `🎯 *Total Recebido:* *${order.splitTotalMb} MB*\n` +
+            `📶 *Última Parte:* *${volStr}*\n` +
+            `🎯 *Total Recebido:* *${fmtVol(originalTotal)}*\n` +
             `🔖 *Ref:* \`${resId}\`\n\n` +
-            `🎉 *Todas as partes foram entregues com sucesso!*\n` +
+            `🎉 *Todas as ${partNum} partes foram entregues com sucesso!*\n` +
             `_Obrigado pela preferência na Ka-Net!_ 🌐\n\n` +
             `📞 *Suporte Ka-Net:* Envie *Suporte*`
           );
-          console.log(`📲 [NOTIFICAÇÃO WA] Cliente ${clientJid} notificado de CONCLUSÃO TOTAL (Parte 2) do pedido ${resId}`);
+          console.log(`📲 [NOTIFICAÇÃO WA] Cliente ${clientJid} notificado de CONCLUSÃO TOTAL (Parte ${partNum}/${partNum}) do pedido ${resId}`);
         } else {
           const modoStr = String((order && order.modo) || req.body.last_result.modo || 'diario').toLowerCase().trim();
           let headerText = '✅  *PACOTE ATIVADO*  🟢';
@@ -1245,12 +1274,9 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
       }
     }
 
-    // ── NOTIFICAÇÕES PARA OS GRUPOS DO SISTEMA (Anti-duplicação) ──
+    // ── PROCESSAR ESTADO DO PEDIDO E CADEIA DE PARTES ──
+    let nextPartIdCreated = null;
     if (order) {
-      const isParcial = !!req.body.last_result.parcial;
-      const qtdEntregue = Number(req.body.last_result.quantidade) || 0;
-      const qtdPedida = Number(req.body.last_result.quantidade_solicitada) || Number(order.quantidade) || 0;
-
       if (success) {
         order.status = 'completed';
         order.completedAt = new Date().toISOString();
@@ -1258,7 +1284,8 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
         console.log(`🎉 [PEDIDO SUCESSO] Pedido ${resId} concluído com sucesso pelo Celular Porta ${port}!`);
 
         if (smsSalesEngine) {
-          smsSalesEngine.notifyOrderCompleted(order);
+          const orderForSms = order.rootOrderId ? { ...order, quantidade: originalTotal } : order;
+          smsSalesEngine.notifyOrderCompleted(orderForSms);
         }
 
         // Se este pedido foi a Parte 1 de uma divisão inteligente, liberar a Parte 2 na fila
@@ -1266,34 +1293,44 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
           const part2Order = inMemoryOrders.get(order.part2Id);
           if (part2Order && part2Order.status === 'waiting_part1') {
             part2Order.status = 'pending';
+            part2Order.rootOrderId = order.id || order.orderId;
+            part2Order.partNumber = 2;
+            part2Order.originalTotalMb = order.splitTotalMb || (order.quantidade + part2Order.quantidade);
+            part2Order.cumulativeDeliveredMb = order.quantidade;
             part2Order.updatedAt = new Date().toISOString();
             console.log(`🚀 [PARTE 2 LIBERADA] Parte 2 (${part2Order.id} - ${part2Order.quantidade}MB) liberada para envio imediato por outra porta!`);
           }
         }
-      } else if (isParcial && qtdEntregue > 0 && qtdPedida > qtdEntregue) {
-        // 💡 ENVIO PARCIAL CONCLUÍDO NO CELULAR: A primeira parte foi entregue!
-        const restanteMb = qtdPedida - qtdEntregue;
+      } else if (isPartialFlow) {
+        // 💡 ENVIO PARCIAL CONCLUÍDO NO CELULAR: Esta parte foi entregue, cria a próxima parte para o restante!
         order.status = 'completed';
         order.quantidade = qtdEntregue;
         order.completedAt = new Date().toISOString();
-        order.lastError = `Parcial entregue: ${qtdEntregue}MB de ${qtdPedida}MB`;
+        order.lastError = `Parcial Parte ${partNum}: ${qtdEntregue}MB (Acumulado ${totalDeliveredNow}/${originalTotal}MB)`;
 
-        if (smsSalesEngine) {
-          smsSalesEngine.notifyOrderCompleted(order);
-        }
+        const nextPartNum = partNum + 1;
+        const restanteId = `${rootId}-P${nextPartNum}`;
+        nextPartIdCreated = restanteId;
+        // Vodacom mínimo transferível é 100MB; se restar < 100MB garante que não fica bloqueado
+        const nextQtyMb = restanteMb < 100 ? 100 : restanteMb;
 
-        // Criar uma nova ordem pendente para o restante dos Megas ser atendido por outra porta
-        const restanteId = `${resId}-RESTANTE`;
         const orderRestante = {
           id: restanteId,
           orderId: restanteId,
+          rootOrderId: rootId,
           parentOrderId: resId,
+          partNumber: nextPartNum,
+          originalTotalMb: originalTotal,
+          cumulativeDeliveredMb: totalDeliveredNow,
           numero: order.numero,
-          quantidade: restanteMb,
+          quantidade: nextQtyMb,
           modo: order.modo || 'diario',
-          input_val: '', // ⚠️ Limpar input_val para que envie estritamente a diferença restante (restanteMb)
+          input_val: '', // ⚠️ Limpar input_val para que envie estritamente a diferença restante
           jid: order.jid || null,
           remetente: order.remetente || 'Bot',
+          canalOrigem: order.canalOrigem || null,
+          clientPhone: order.clientPhone || null,
+          txn_id: order.txn_id || null,
           targetPort: null,
           status: 'pending',
           createdAt: new Date().toISOString(),
@@ -1302,7 +1339,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
           groupNotified: false
         };
         inMemoryOrders.set(restanteId, orderRestante);
-        console.log(`🔀 [ENVIO PARCIAL REGISTADO] Pedido ${resId} entregou ${qtdEntregue}MB. Criado pedido ${restanteId} de ${restanteMb}MB na fila para conclusão!`);
+        console.log(`🔀 [PARTE ${partNum} PARCIAL] Pedido ${resId} entregou ${qtdEntregue}MB (${totalDeliveredNow}/${originalTotal}MB). Criado ${restanteId} de ${nextQtyMb}MB (Parte ${nextPartNum})!`);
       } else {
         const errorMsg = (req.body.last_result && req.body.last_result.error) || 'Falha USSD / Timeout';
         order.lastError = errorMsg;
@@ -1311,9 +1348,6 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
         if (!order.failedPorts.includes(port)) order.failedPorts.push(port);
 
         // 🛡️ PROTEÇÃO ANTI-DUPLICAÇÃO FINANCEIRA:
-        // Apenas repassar para outra porta se o celular reportou que NÃO TINHA SALDO ou limite atingido.
-        // NUNCA fazer reenvio automático se o celular chegou a discar USSD e deu timeout ou falha de leitura,
-        // pois a Vodacom frequentemente conclui o envio mesmo com timeout! Reenvio só manual pelo operador.
         const errorLower = errorMsg.toLowerCase();
         const isSaldoError = errorLower.includes('saldo') || errorLower.includes('limite') || errorLower.includes('inapto') || errorLower.includes('insuficiente');
 
@@ -1364,33 +1398,49 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
     const jaNotificadoGrupo = !!(order && order.groupNotified);
     if (baileysEngine && !jaNotificadoGrupo) {
       if (order) order.groupNotified = true;
-      if (success) {
+      if (isPartialFlow) {
+        if (typeof baileysEngine.enviarNotificacaoGrupo === 'function') {
+          baileysEngine.enviarNotificacaoGrupo(
+            `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+            `  📦  *PARTE ${partNum} ENTREGUE (PARCIAL)*  🟡\n` +
+            `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+            `🔖 *Ref:* \`${resId}\`\n` +
+            `📱 *Destino:* *${targetNum}*\n` +
+            `📶 *Entregue agora:* *${volStr}*\n` +
+            `📊 *Progresso:* *${fmtVol(totalDeliveredNow)}* / *${fmtVol(originalTotal)}*\n` +
+            `🖥️ *Gateway:* Celular ${port}\n` +
+            `🕐 *Hora:* ${horaAgora}\n` +
+            `▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n` +
+            `⏳ Criada Parte ${partNum + 1} (\`${nextPartIdCreated}\`) para os restantes *${fmtVol(restanteMb)}*`
+          );
+        }
+      } else if (success) {
         if (typeof baileysEngine.enviarNotificacaoGrupo === 'function') {
           if (order && order.isSplit && order.splitPart === 1) {
             baileysEngine.enviarNotificacaoGrupo(
               `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
-              `  📦  *PARTE 1/2 ENTREGUE*  🟡\n` +
+              `  📦  *PARTE 1 ENTREGUE*  🟡\n` +
               `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
               `🔖 *Ref:* \`${resId}\`\n` +
               `📱 *Destino:* *${targetNum}*\n` +
-              `📶 *Volume:* *${volStr}* (Total: ${order.splitTotalMb} MB)\n` +
+              `📶 *Volume:* *${volStr}* (Total: ${fmtVol(order.splitTotalMb)})\n` +
               `🖥️ *Gateway:* Celular ${port}\n` +
               `🕐 *Hora:* ${horaAgora}\n` +
               `▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n` +
-              `⏳ 1ª parte concluída — 2ª parte (${order.splitOtherPartMb} MB) na fila`
+              `⏳ 1ª parte concluída — restantes *${fmtVol(order.splitOtherPartMb)}* na fila`
             );
-          } else if (order && order.isSplit && order.splitPart === 2) {
+          } else if (order && (order.rootOrderId || (order.isSplit && order.splitPart >= 2) || (order.partNumber && order.partNumber >= 2))) {
             baileysEngine.enviarNotificacaoGrupo(
               `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
-              `  🏁  *PACOTE COMPLETO (2/2)*  🟢\n` +
+              `  🏁  *PACOTE COMPLETO (${partNum}/${partNum})*  🟢\n` +
               `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
               `🔖 *Ref:* \`${resId}\`\n` +
               `📱 *Destino:* *${targetNum}*\n` +
-              `📶 *Volume:* *${volStr}* (Total: ${order.splitTotalMb} MB)\n` +
+              `📶 *Última Parte:* *${volStr}* (Total: ${fmtVol(originalTotal)})\n` +
               `🖥️ *Gateway:* Celular ${port}\n` +
               `🕐 *Hora:* ${horaAgora}\n` +
               `▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n` +
-              `🎉 Pedido dividido 100% finalizado!`
+              `🎉 Pedido em ${partNum} partes 100% finalizado!`
             );
           } else {
             baileysEngine.enviarNotificacaoGrupo(
@@ -1416,7 +1466,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
             `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
             `🔖 *Ref:* \`${resId}\`\n` +
             `📱 *Número:* *${targetNum}*\n` +
-            `📋 *Tipo:* ${(order && order.modo) || 'diario'}${order && order.isSplit ? ` (Parte ${order.splitPart}/2)` : ''}\n` +
+            `📋 *Tipo:* ${(order && order.modo) || 'diario'}${partNum > 1 ? ` (Parte ${partNum})` : ''}\n` +
             `🖥️ *Gateway:* Celular ${port}\n` +
             `📶 *Volume:* ${volStr}\n` +
             `🕐 *Hora:* ${horaAgora}\n` +
