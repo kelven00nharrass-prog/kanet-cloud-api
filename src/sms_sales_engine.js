@@ -214,16 +214,17 @@ function gerarTabelaCompactaSms() {
  */
 function gerarPagamentoCompactaSms() {
     const { mpesa_num, mpesa_name, emola_num, emola_name } = getPaymentDetails();
-    return `Axion - FORMAS DE PAGAMENTO:
+    return `Ka-Net — FORMAS DE PAGAMENTO 💳
 
-- M-PESA: ${mpesa_num} (${mpesa_name})
-- E-MOLA: ${emola_num} (${emola_name})
+• M-PESA: ${mpesa_num} (${mpesa_name})
+• E-MOLA: ${emola_num} (${emola_name})
 
 Como comprar:
-1. Envie o valor do pacote para uma das contas acima.
-2. Encaminhe o SMS do comprovativo para este numero.
-3. Se o numero for diferente, escreva o numero no SMS.
-Ativacao imediata 24h!`;
+1. Envie o valor para uma das contas
+2. Encaminhe o SMS do comprovativo
+3. Se o número for diferente, indique-o
+
+Ativação imediata 24h! ⚡`;
 }
 
 /**
@@ -231,11 +232,12 @@ Ativacao imediata 24h!`;
  */
 function gerarSuporteCompactaSms() {
     const { supportNum, sysName } = getSuporteDetails();
-    return `${sysName} - SUPORTE E ATENDIMENTO:
+    const nome = sysName || 'Ka-Net';
+    return `${nome} — SUPORTE 📞
 
-Para assistencia ou duvidas sobre recargas, ligue ou envie WhatsApp para:
-Tel: ${supportNum}
-Atendimento: 24h / 7 dias por semana.`;
+Para dúvidas ou assistência:
+Tel/WhatsApp: ${supportNum}
+Atendimento: 24h / 7 dias`;
 }
 
 /**
@@ -243,14 +245,15 @@ Atendimento: 24h / 7 dias por semana.`;
  */
 function gerarBoasVindasSms() {
     const { sysName } = getSuporteDetails();
-    return `Ola! Bem-vindo ao atendimento automatico da ${sysName}.
+    const nome = sysName || 'Ka-Net';
+    return `Olá! Bem-vindo ao atendimento ${nome} 🌐
 
-Responda com uma opcao:
-1 - Formas de Pagamento
-2 - Tabela de Precos e Pacotes
+Responda:
+1 - Pagamento
+2 - Tabela de Preços
 3 - Suporte
 
-Se ja pagou, reenvie o comprovativo da operadora para ativar!`;
+Já pagou? Reenvie o comprovativo para ativar!`;
 }
 
 /**
@@ -620,7 +623,7 @@ async function notifyOrderCompleted(order) {
     const num = order.numero;
     const ref = order.txn_id || order.orderId;
 
-    const msg = `✅ Axion: O seu pacote de ${mb >= 1024 ? (mb/1024).toFixed(1) + 'GB' : mb + 'MB'} foi ativado com SUCESSO no número ${num}!\nRef: ${ref}.\nObrigado pela preferência! Volte sempre!`;
+    const msg = `✅ Ka-Net: O seu pacote de ${mb >= 1024 ? (mb/1024).toFixed(1) + 'GB' : mb + 'MB'} foi ativado com sucesso no número ${num}! Ref: ${ref}. Obrigado pela preferência! 🌐`;
     await sendSms(targetPhone, msg);
 }
 

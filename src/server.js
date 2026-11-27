@@ -1002,16 +1002,17 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
           // Notificar o grupo de notificações sobre o redirecionamento
           if (baileysEngine && typeof baileysEngine.enviarNotificacaoGrupo === 'function') {
             baileysEngine.enviarNotificacaoGrupo(
-              `🔀 *REDIRECIONAMENTO AUTOMÁTICO DE PEDIDO*\n` +
-              `━━━━━━━━━━━━━━━━━━\n` +
-              `📋 *Ref:* \`${orderId}\`\n` +
-              `📲 *Destino:* *${order.numero}*\n` +
-              `📦 *Volume:* *${volStr}*\n` +
-              `⚠️ *Porta Original:* Celular ${port} (Sem saldo / Limite atingido)\n` +
-              `✅ *Redirecionado Para:* Celular ${fallbackPort} (Disponível)\n` +
-              `🕒 *Hora:* ${horaAgora}\n` +
-              `━━━━━━━━━━━━━━━━━━\n` +
-              `♻️ O pedido será processado automaticamente pelo celular alternativo.`
+              `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+              `  🔄  *PEDIDO REDIRECIONADO*  🟠\n` +
+              `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+              `🔖 *Ref:* \`${orderId}\`\n` +
+              `📱 *Destino:* *${order.numero}*\n` +
+              `📶 *Pacote:* *${volStr}*\n` +
+              `⛔ *De:* Celular ${port} (sem saldo/limite)\n` +
+              `✅ *Para:* Celular ${fallbackPort} (disponível)\n` +
+              `🕐 *Hora:* ${horaAgora}\n` +
+              `▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n` +
+              `♻️ Processamento automático em curso`
             );
           }
           break; // só redirecionar 1 por vez
@@ -1024,16 +1025,17 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
             const horaAgora = new Date().toLocaleString('pt-PT', { timeZone: 'Africa/Maputo' });
             if (baileysEngine && typeof baileysEngine.enviarErroGrupo === 'function') {
               baileysEngine.enviarErroGrupo(
-                `🚨 *PEDIDO EM ESPERA — SEM CELULAR DISPONÍVEL* 🚨\n` +
-                `━━━━━━━━━━━━━━━━━━\n` +
-                `📋 *Ref:* \`${orderId}\`\n` +
-                `📲 *Destino:* *${order.numero}*\n` +
-                `📦 *Volume:* *${volStr}*\n` +
-                `🔌 *Porta Necessária:* Celular ${port}\n` +
-                `🕒 *Hora:* ${horaAgora}\n` +
-                `━━━━━━━━━━━━━━━━━━\n` +
-                `⚠️ Todos os celulares disponíveis para este tipo de pacote estão sem saldo ou atingiram o limite.\n` +
-                `💡 *Solução:* Abra o *Slim SIM Card* para zerar os contadores ou troque os cartões.`
+                `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+                `  ⚠️  *PEDIDO EM ESPERA*  🔴\n` +
+                `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+                `🔖 *Ref:* \`${orderId}\`\n` +
+                `📱 *Destino:* *${order.numero}*\n` +
+                `📶 *Pacote:* *${volStr}*\n` +
+                `🖥️ *Porta:* Celular ${port}\n` +
+                `🕐 *Hora:* ${horaAgora}\n` +
+                `▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n` +
+                `⛔ Todos os celulares estão sem saldo ou atingiram o limite.\n` +
+                `💡 *Solução:* Abra o *Slim SIM Card* para zerar ou troque os cartões.`
               );
             }
             console.log(`⚠️ [SEM FALLBACK] Pedido ${orderId} (${volStr}) em espera — nenhum celular disponível para Porta ${port}.`);
@@ -1170,74 +1172,74 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
       if (success) {
         if (order && order.isSplit && order.splitPart === 1) {
           baileysEngine.sendTextMessage(clientJid,
-            `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
-            `  ✅ *1ª PARTE ENTREGUE COM SUCESSO!* (1/2) 📶\n` +
-            `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
-            `📲 *Destino:* *${targetNum}*\n` +
-            `📦 *Transferido agora:* *${volStr}* (1ª parte)\n` +
+            `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+            `  📦  *1ª PARTE ENTREGUE (1/2)*  🟡\n` +
+            `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+            `📱 *Destino:* *${targetNum}*\n` +
+            `📶 *Transferido:* *${volStr}* (1ª parte)\n` +
             `🔖 *Ref:* \`${resId}\`\n\n` +
-            `⚡ *A 1ª parte já está na sua conta!*\n` +
-            `⏳ *A enviar a 2ª parte de ${order.splitOtherPartMb} MB por outra linha disponível...*\n\n` +
-            `📞 *Suporte / Dúvidas:* Envie *Suporte*`
+            `⚡ *A 1ª parte já está na sua linha!*\n` +
+            `⏳ *A enviar a 2ª parte de ${order.splitOtherPartMb} MB automaticamente...*\n\n` +
+            `📞 *Suporte Ka-Net:* Envie *Suporte*`
           );
           console.log(`📲 [NOTIFICAÇÃO WA] Cliente ${clientJid} notificado de SUCESSO na Parte 1 do pedido ${resId}`);
         } else if (order && order.isSplit && order.splitPart === 2) {
           baileysEngine.sendTextMessage(clientJid,
-            `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
-            `  🎉 *PACOTE 100% CONCLUÍDO!* (2/2) 📶\n` +
-            `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
-            `📲 *Destino:* *${targetNum}*\n` +
-            `📦 *2ª Parte entregue:* *${volStr}*\n` +
-            `✨ *Total recebido:* *${order.splitTotalMb} MB*\n` +
+            `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+            `  🏁  *PACOTE COMPLETO (2/2)*  🟢\n` +
+            `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+            `📱 *Destino:* *${targetNum}*\n` +
+            `📶 *2ª Parte:* *${volStr}*\n` +
+            `🎯 *Total Recebido:* *${order.splitTotalMb} MB*\n` +
             `🔖 *Ref:* \`${resId}\`\n\n` +
-            `⚡ *Todas as partes do seu pacote foram entregues com sucesso e já estão prontas para uso!*\n` +
-            `_Obrigado pela preferência e confiança no nosso serviço!_ 🙏\n\n` +
-            `📞 *Suporte / Dúvidas:* Envie *Suporte*`
+            `🎉 *Todas as partes foram entregues com sucesso!*\n` +
+            `_Obrigado pela preferência na Ka-Net!_ 🌐\n\n` +
+            `📞 *Suporte Ka-Net:* Envie *Suporte*`
           );
           console.log(`📲 [NOTIFICAÇÃO WA] Cliente ${clientJid} notificado de CONCLUSÃO TOTAL (Parte 2) do pedido ${resId}`);
         } else {
           const modoStr = String((order && order.modo) || req.body.last_result.modo || 'diario').toLowerCase().trim();
-          let headerText = 'PACOTE ATIVADO COM SUCESSO! 📶';
+          let headerText = '✅  *PACOTE ATIVADO*  🟢';
           let modoBadge = '';
-          let duracaoText = 'A sua recarga já está pronta para uso!';
+          let duracaoText = 'A sua recarga já está ativa e pronta a usar!';
 
           if (modoStr === 'semanal') {
-            headerText = 'PACOTE SEMANAL ATIVADO! 🗓️';
-            modoBadge = ' (Semanal - 7 Dias)';
-            duracaoText = 'O seu pacote Semanal de 7 Dias já está ativo e pronto para uso!';
+            headerText = '🗓️  *PACOTE SEMANAL ATIVO*  🟢';
+            modoBadge = ' (Semanal • 7 Dias)';
+            duracaoText = 'O seu pacote Semanal de 7 Dias já está pronto a usar!';
           } else if (modoStr === 'mensal') {
-            headerText = 'PACOTE MENSAL ATIVADO! 📅';
-            modoBadge = ' (Mensal - 30 Dias)';
-            duracaoText = 'O seu pacote Mensal de 30 Dias já está ativo e pronto para uso!';
+            headerText = '📅  *PACOTE MENSAL ATIVO*  🟢';
+            modoBadge = ' (Mensal • 30 Dias)';
+            duracaoText = 'O seu pacote Mensal de 30 Dias já está pronto a usar!';
           } else if (modoStr === 'tudo_top' || modoStr === 'ilimitado') {
-            headerText = 'PACOTE TUDO TOP ATIVADO! 💎';
-            modoBadge = ' (Tudo Top / Ilimitado)';
-            duracaoText = 'O seu pacote Tudo Top já está ativo e pronto para uso!';
+            headerText = '💎  *PACOTE TUDO TOP ATIVO*  🟢';
+            modoBadge = ' (Tudo Top • Ilimitado)';
+            duracaoText = 'O seu pacote Tudo Top já está ativo e pronto a usar!';
           }
 
           baileysEngine.sendTextMessage(clientJid,
-            `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
-            `  🎉 *${headerText}*\n` +
-            `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
-            `📲 *Destino:* *${targetNum}*\n` +
-            `📦 *Volume:* *${volStr}*${modoBadge}\n` +
+            `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+            `  ${headerText}\n` +
+            `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+            `📱 *Destino:* *${targetNum}*\n` +
+            `📶 *Volume:* *${volStr}*${modoBadge}\n` +
             `🔖 *Ref:* \`${resId}\`\n\n` +
             `⚡ *${duracaoText}*\n` +
-            `_Obrigado pela preferência e confiança no nosso serviço!_ 🙏\n\n` +
-            `📞 *Suporte / Dúvidas:* Envie *Suporte*`
+            `_Obrigado pela preferência na Ka-Net!_ 🌐\n\n` +
+            `📞 *Suporte Ka-Net:* Envie *Suporte*`
           );
           console.log(`📲 [NOTIFICAÇÃO WA] Cliente ${clientJid} notificado de SUCESSO (${modoStr}) no pedido ${resId}`);
         }
       } else {
         baileysEngine.sendTextMessage(clientJid,
-          `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
-          `  ⚠️ *AVISO DE ENVIO DE DADOS* ⚠️\n` +
-          `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
-          `📲 *Destino:* *${targetNum}*\n` +
-          `📦 *Volume:* *${volStr}*\n\n` +
-          `Detectamos uma instabilidade temporária na rede da operadora ao processar a recarga.\n` +
-          `⚡ O sistema tentará reenviar automaticamente em instantes!\n\n` +
-          `📞 Caso precise de assistência imediata, envie *Suporte*!`
+          `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+          `  ⚠️  *AVISO DE ENVIO*  🟡\n` +
+          `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+          `📱 *Destino:* *${targetNum}*\n` +
+          `📶 *Volume:* *${volStr}*\n\n` +
+          `Ocorreu uma instabilidade temporária na rede ao processar a recarga.\n` +
+          `⚡ A nossa equipa / sistema irá verificar e regularizar rapidamente!\n\n` +
+          `📞 Precisa de ajuda imediata? Envie *Suporte*`
         );
         console.log(`📲 [NOTIFICAÇÃO WA] Cliente ${clientJid} notificado de FALHA no pedido ${resId}`);
       }
@@ -1366,39 +1368,42 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
         if (typeof baileysEngine.enviarNotificacaoGrupo === 'function') {
           if (order && order.isSplit && order.splitPart === 1) {
             baileysEngine.enviarNotificacaoGrupo(
-              `✅ *1ª PARTE ENTREGUE (1/2)* 📦\n` +
-              `━━━━━━━━━━━━━━━━━━\n` +
-              `📋 *Ref:* \`${resId}\`\n` +
-              `📲 *Destino:* *${targetNum}*\n` +
-              `📦 *Volume:* *${volStr}* (Total: ${order.splitTotalMb} MB)\n` +
-              `🔌 *Porta:* Celular ${port}\n` +
-              `🕒 *Hora:* ${horaAgora}\n` +
-              `━━━━━━━━━━━━━━━━━━\n` +
-              `⏳ *Status:* 1ª parte entregue! 2ª parte (${order.splitOtherPartMb} MB) liberada para envio imediato.`
+              `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+              `  📦  *PARTE 1/2 ENTREGUE*  🟡\n` +
+              `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+              `🔖 *Ref:* \`${resId}\`\n` +
+              `📱 *Destino:* *${targetNum}*\n` +
+              `📶 *Volume:* *${volStr}* (Total: ${order.splitTotalMb} MB)\n` +
+              `🖥️ *Gateway:* Celular ${port}\n` +
+              `🕐 *Hora:* ${horaAgora}\n` +
+              `▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n` +
+              `⏳ 1ª parte concluída — 2ª parte (${order.splitOtherPartMb} MB) na fila`
             );
           } else if (order && order.isSplit && order.splitPart === 2) {
             baileysEngine.enviarNotificacaoGrupo(
-              `🎉 *PACOTE 100% CONCLUÍDO (2/2)* 📦\n` +
-              `━━━━━━━━━━━━━━━━━━\n` +
-              `📋 *Ref:* \`${resId}\`\n` +
-              `📲 *Destino:* *${targetNum}*\n` +
-              `📦 *Volume:* *${volStr}* (Total: ${order.splitTotalMb} MB)\n` +
-              `🔌 *Porta:* Celular ${port}\n` +
-              `🕒 *Hora:* ${horaAgora}\n` +
-              `━━━━━━━━━━━━━━━━━━\n` +
-              `✨ *Status:* Pedido dividido totalmente finalizado com sucesso!`
+              `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+              `  🏁  *PACOTE COMPLETO (2/2)*  🟢\n` +
+              `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+              `🔖 *Ref:* \`${resId}\`\n` +
+              `📱 *Destino:* *${targetNum}*\n` +
+              `📶 *Volume:* *${volStr}* (Total: ${order.splitTotalMb} MB)\n` +
+              `🖥️ *Gateway:* Celular ${port}\n` +
+              `🕐 *Hora:* ${horaAgora}\n` +
+              `▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n` +
+              `🎉 Pedido dividido 100% finalizado!`
             );
           } else {
             baileysEngine.enviarNotificacaoGrupo(
-              `✅ *PACOTE ATIVADO COM SUCESSO!* 🎉\n` +
-              `━━━━━━━━━━━━━━━━━━\n` +
-              `📋 *Ref:* \`${resId}\`\n` +
-              `📲 *Destino:* *${targetNum}*\n` +
-              `📦 *Volume:* *${volStr}*\n` +
-              `🔌 *Porta:* Celular ${port}\n` +
-              `🕒 *Hora:* ${horaAgora}\n` +
-              `━━━━━━━━━━━━━━━━━━\n` +
-              `✨ *Status:* Concluído e confirmado pela operadora`
+              `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+              `  ✅  *PACOTE ENTREGUE*  🟢\n` +
+              `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+              `🔖 *Ref:* \`${resId}\`\n` +
+              `📱 *Destino:* *${targetNum}*\n` +
+              `📶 *Pacote:* *${volStr}*\n` +
+              `🖥️ *Gateway:* Celular ${port}\n` +
+              `🕐 *Hora:* ${horaAgora}\n` +
+              `▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n` +
+              `✨ Concluído e confirmado pela operadora`
             );
           }
         }
@@ -1406,17 +1411,18 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
         if (typeof baileysEngine.enviarErroGrupo === 'function') {
           const errMsg = (req.body.last_result && (req.body.last_result.error || req.body.last_result.message)) || 'Falha no disparo USSD';
           baileysEngine.enviarErroGrupo(
-            `🚨 *ERRO DETECTADO [NORMAL]* 🚨\n` +
-            `━━━━━━━━━━━━━━━━━━\n` +
-            `📋 *Referência:* \`${resId}\`\n` +
-            `📞 *Número:* *${targetNum}*\n` +
-            `📊 *Tipo:* ${(order && order.modo) || 'diario'}${order && order.isSplit ? ` (Parte ${order.splitPart}/2)` : ''}\n` +
-            `🔌 *Porta:* Celular ${port}\n` +
-            `📦 *Volume:* ${volStr}\n` +
-            `🕒 *Data/Hora:* ${horaAgora}\n` +
+            `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+            `  ⚠️  *ERRO NO ENVIO*  🔴\n` +
+            `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+            `🔖 *Ref:* \`${resId}\`\n` +
+            `📱 *Número:* *${targetNum}*\n` +
+            `📋 *Tipo:* ${(order && order.modo) || 'diario'}${order && order.isSplit ? ` (Parte ${order.splitPart}/2)` : ''}\n` +
+            `🖥️ *Gateway:* Celular ${port}\n` +
+            `📶 *Volume:* ${volStr}\n` +
+            `🕐 *Hora:* ${horaAgora}\n` +
             `❌ *Erro:* ${errMsg}\n` +
-            `━━━━━━━━━━━━━━━━━━\n` +
-            `⚠️ *Status:* Aguardando verificação / intervenção manual`
+            `▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n` +
+            `🔧 Requer verificação manual`
           );
         }
       }
@@ -3428,15 +3434,16 @@ app.post('/api/sms/payment', (req, res) => {
 
     if (baileysEngine && typeof baileysEngine.enviarNotificacaoGrupo === 'function') {
       baileysEngine.enviarNotificacaoGrupo(
-        `💰 *PAGAMENTO RECEBIDO (${(metodo || 'M-Pesa').toUpperCase()})* 💰\n` +
-        `━━━━━━━━━━━━━━━━━━\n` +
-        `📋 *Ref / Txn:* \`${txn_id}\`\n` +
-        `💳 *Valor Pago:* *${valor} MT*\n` +
-        `📦 *Pacote:* *${volStr}*\n` +
+        `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+        `  💳  *PAGAMENTO RECEBIDO*  💚\n` +
+        `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+        `🔖 *Ref:* \`${txn_id}\`\n` +
+        `💰 *Valor:* *${valor} MT* (${(metodo || 'M-Pesa').toUpperCase()})\n` +
+        `📶 *Pacote:* *${volStr}*\n` +
         `👤 *Remetente:* *${remetente}*\n` +
-        `🕒 *Hora:* ${horaAgora}\n` +
-        `━━━━━━━━━━━━━━━━━━\n` +
-        `⏳ *Status:* Registado. A aguardar que o cliente envie o comprovativo com o número de destino no WhatsApp.`
+        `🕐 *Hora:* ${horaAgora}\n` +
+        `▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n` +
+        `⏳ Aguardando número de destino do cliente`
       );
     }
 
@@ -4098,17 +4105,18 @@ app.post('/api/client/purchase', async (req, res) => {
 
       if (baileysEngine && typeof baileysEngine.enviarNotificacaoGrupo === 'function') {
         baileysEngine.enviarNotificacaoGrupo(
-          `🔔 *NOVO PEDIDO VALIDADO PELA OPERADORA (CLIENT HUB)* ⚡\n` +
-          `━━━━━━━━━━━━━━━━━━\n` +
-          `📋 *Ref:* \`${orderId}\`\n` +
-          `📲 *Destino:* *${cleanDest}*\n` +
-          `📦 *Pacote:* *${packageName || (qtyMb + 'MB')}* (${modo})\n` +
+          `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+          `  🛒  *NOVO PEDIDO (HUB)*  ⚡\n` +
+          `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+          `🔖 *Ref:* \`${orderId}\`\n` +
+          `📱 *Destino:* *${cleanDest}*\n` +
+          `📶 *Pacote:* *${packageName || (qtyMb + 'MB')}* (${modo})\n` +
           `💳 *Valor:* *${valOperadora} MT* (${metodoNome})\n` +
           `👤 *Cliente:* *${clientPhone || cleanDest}*\n` +
-          `🏢 *Origem:* Axion Client Hub App\n` +
-          `🕒 *Hora:* ${new Date().toLocaleString('pt-PT', { timeZone: 'Africa/Maputo' })}\n` +
-          `━━━━━━━━━━━━━━━━━━\n` +
-          `⏳ *Status:* Confirmado pelo SMS da rede. Enviado para ativação imediata!`
+          `📲 *Origem:* Ka-Net Client Hub\n` +
+          `🕐 *Hora:* ${new Date().toLocaleString('pt-PT', { timeZone: 'Africa/Maputo' })}\n` +
+          `▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬\n` +
+          `⚡ Confirmado pela rede — ativação imediata!`
         );
       }
 
@@ -4645,13 +4653,13 @@ function processClientPackageReminders() {
       if (!clientRemindersSent.has(reminderKey)) {
         clientRemindersSent.add(reminderKey);
 
-        const textoD3 = `🔔 [Axion Lembrete]: Olá! O seu pacote ${order.quantidade}MB (${modo.toUpperCase()}) expira em 3 dias. Para continuar conectado sem interrupções, renove já no seu Axion Client Hub ou via WhatsApp!`;
+        const textoD3 = `📢 *Ka-Net Aviso:* O seu pacote de ${order.quantidade}MB (${modo.toUpperCase()}) expira em 3 dias. Renove já pelo Ka-Net Hub ou WhatsApp para não ficar sem internet! 🌐`;
 
         // Salvar mensagem no chat de suporte do app para o cliente ver imediatamente
         clientSupportMessages.push({
           id: `REMINDER-${Date.now()}`,
           clientPhone,
-          clientName: 'Axion Notificações',
+          clientName: 'Ka-Net Notificações',
           sender: 'admin',
           text: textoD3,
           createdAt: new Date().toISOString(),
@@ -4673,12 +4681,12 @@ function processClientPackageReminders() {
       if (!clientRemindersSent.has(reminderKey)) {
         clientRemindersSent.add(reminderKey);
 
-        const textoD0 = `⚠️ [Axion Urgente]: O seu pacote ${order.quantidade}MB (${modo.toUpperCase()}) expira hoje! Evite ficar sem internet, ative agora um novo pacote no seu aplicativo Axion!`;
+        const textoD0 = `⏰ *Ka-Net Urgente:* O seu pacote de ${order.quantidade}MB (${modo.toUpperCase()}) expira *HOJE*! Ative já um novo pacote para continuar conectado! 📲`;
 
         clientSupportMessages.push({
           id: `REMINDER-D0-${Date.now()}`,
           clientPhone,
-          clientName: 'Axion Notificações',
+          clientName: 'Ka-Net Notificações',
           sender: 'admin',
           text: textoD0,
           createdAt: new Date().toISOString(),
@@ -4890,35 +4898,34 @@ function handleSpecialPlanIfApplicable(orderDoc) {
     if (clientJid && baileysEngine && typeof baileysEngine.enviarMensagemTexto === 'function') {
       const horaProx = new Date(plan.proxima_entrega).toLocaleTimeString('pt-PT', { timeZone: 'Africa/Maputo', hour: '2-digit', minute: '2-digit' });
       const msgTexto = tipo === 'faseado'
-        ? `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
-          `  📉 *PLANO FASEADO ACTIVADO!* ⚡\n` +
-          `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
-          `Olá! Muito obrigado pela sua preferência. O seu plano *${plano.nome}* foi configurado com sucesso:\n\n` +
-          `1️⃣ *1ª Fase (Hoje):* *${(mbInicial/1024).toFixed(1)} GB* (Acaba de ser enviado para a sua linha!)\n` +
-          `📅 *Próximas Fases:* *${plan.entregas_diarias_total} entregas diárias de ${(mbDiaria/1024).toFixed(1)} GB*\n` +
-          `⏰ *Próximo Envio:* *Amanhã às ${horaProx}*\n` +
-          `📲 *Destino:* *${orderDoc.numero}*\n` +
-          `✨ *Total Contratado:* *${(totalMb/1024).toFixed(1)} GB*\n\n` +
-          `💡 *Como funciona o Plano Faseado?*\n` +
-          `• A cada dia, o nosso sistema envia uma nova fase de ${(mbDiaria/1024).toFixed(1)} GB para si.\n` +
-          `• O envio é feito automaticamente *1 hora antes* do anterior expirar, para que os seus megas acumulem e nunca fique sem internet.\n` +
-          `• Você receberá uma notificação aqui no WhatsApp a cada fase entregue!\n\n` +
-          `📞 *Dúvidas ou Suporte:* Responda a esta mensagem ou envie *Suporte*.`
-        : `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
-          `  ♻️ *PLANO RENOVÁVEL ACTIVADO!* ⚡\n` +
-          `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
-          `Olá! Muito obrigado pela sua preferência. O seu plano *${plano.nome}* foi configurado com sucesso:\n\n` +
-          `1️⃣ *Carga Inicial (Hoje):* *${(mbInicial/1024).toFixed(1)} GB* (Acaba de ser enviado para a sua linha!)\n` +
-          `📅 *Renovações Diárias:* *${plan.entregas_diarias_total} dias de ${mbDiaria} MB/dia*\n` +
-          `⏰ *Próximo Envio:* *Amanhã às ${horaProx}*\n` +
-          `📲 *Destino:* *${orderDoc.numero}*\n` +
-          `✨ *Total Contratado:* *${(totalMb/1024).toFixed(1)} GB*\n\n` +
-          `💡 *Como funciona o Plano Renovável?*\n` +
-          `• Enviamos hoje a sua carga principal de ${(mbInicial/1024).toFixed(1)} GB.\n` +
-          `• Durante os próximos 7 dias, o sistema transfere *${mbDiaria} MB diários* cerca de 1 hora antes de expirar para renovar e acumular a validade do seu saldo.\n` +
-          `• Assim, os seus dados duram a semana toda sem expirar!\n` +
-          `• Você receberá uma notificação aqui no WhatsApp a cada renovação diária.\n\n` +
-          `📞 *Dúvidas ou Suporte:* Responda a esta mensagem ou envie *Suporte*.`;
+        ? `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+          `  📉  *PLANO FASEADO ACTIVADO*  ⚡\n` +
+          `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+          `Olá! O seu plano *${plano.nome}* foi configurado:\n\n` +
+          `1️⃣ *Hoje:* *${(mbInicial/1024).toFixed(1)} GB* (já enviado!)\n` +
+          `📅 *Próximas:* *${plan.entregas_diarias_total} entregas de ${(mbDiaria/1024).toFixed(1)} GB*\n` +
+          `⏰ *Próximo envio:* Amanhã às *${horaProx}*\n` +
+          `📱 *Destino:* *${orderDoc.numero}*\n` +
+          `🎯 *Total:* *${(totalMb/1024).toFixed(1)} GB*\n\n` +
+          `💡 *Como funciona?*\n` +
+          `• Cada dia enviamos uma nova fase\n` +
+          `• O envio é feito 1h antes do anterior expirar\n` +
+          `• Recebe notificação a cada entrega\n\n` +
+          `📞 Dúvidas? Responda aqui ou envie *Suporte*`
+        : `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+          `  ♻️  *PLANO RENOVÁVEL ACTIVADO*  ⚡\n` +
+          `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+          `Olá! O seu plano *${plano.nome}* foi configurado:\n\n` +
+          `1️⃣ *Hoje:* *${(mbInicial/1024).toFixed(1)} GB* (já enviado!)\n` +
+          `📅 *Renovações:* *${plan.entregas_diarias_total} dias de ${mbDiaria} MB/dia*\n` +
+          `⏰ *Próximo envio:* Amanhã às *${horaProx}*\n` +
+          `📱 *Destino:* *${orderDoc.numero}*\n` +
+          `🎯 *Total:* *${(totalMb/1024).toFixed(1)} GB*\n\n` +
+          `💡 *Como funciona?*\n` +
+          `• Hoje recebe a carga principal\n` +
+          `• Nos próximos 7 dias, enviamos ${mbDiaria} MB/dia\n` +
+          `• Os dados acumulam e não expiram!\n\n` +
+          `📞 Dúvidas? Responda aqui ou envie *Suporte*`;
 
       baileysEngine.enviarMensagemTexto(clientJid, msgTexto).catch(() => {});
     }
@@ -4988,44 +4995,44 @@ async function executarEntregaPlano(planId) {
   let textoNotif = '';
   if (plan.tipo === 'faseado') {
     if (isFinal) {
-      textoNotif = `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
-                   `  🎉 *PLANO FASEADO CONCLUÍDO!* 🏆\n` +
-                   `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
-                   `Olá! Acabámos de enviar a *Última Fase (${label})* de *${(plan.mb_diaria/1024).toFixed(1)} GB* para o número *${plan.numero}*!\n\n` +
-                   `✨ *Total Entregue:* *${(plan.total_mb/1024).toFixed(1)} GB*\n` +
-                   `✅ Todas as fases foram concluídas com sucesso.\n\n` +
-                   `Muito obrigado pela confiança na *Axion Internet*!`;
+      textoNotif = `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+                   `  🏆  *PLANO FASEADO CONCLUÍDO!*  🎉\n` +
+                   `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+                   `Acabámos de enviar a última fase (*${label}*) de *${(plan.mb_diaria/1024).toFixed(1)} GB* para *${plan.numero}*!\n\n` +
+                   `✨ *Total entregue:* *${(plan.total_mb/1024).toFixed(1)} GB*\n` +
+                   `✅ Todas as fases concluídas!\n\n` +
+                   `Obrigado pela confiança na *Ka-Net*! 🌐`;
     } else {
-      textoNotif = `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
-                   `  📦 *${label.toUpperCase()} ENTREGUE!* 📶\n` +
-                   `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
-                   `Olá! Acabámos de transferir mais *${(plan.mb_diaria/1024).toFixed(1)} GB* para o seu número *${plan.numero}*.\n\n` +
-                   `📊 *Progresso do seu Plano Faseado:*\n` +
-                   `• *Fases Concluídas:* ${entregaN + 1} de ${plan.entregas_diarias_total + 1}\n` +
-                   `• *Fases Restantes:* ${restantes} fase(s)\n` +
-                   `• *Próximo Envio:* Amanhã às *${horaProx}* (1 hora antes de expirar a anterior)\n\n` +
-                   `⚡ _Os dados acumularam com o saldo anterior. Boa navegação!_`;
+      textoNotif = `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+                   `  📦  *${label.toUpperCase()} ENTREGUE*  📶\n` +
+                   `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+                   `Acabámos de enviar *${(plan.mb_diaria/1024).toFixed(1)} GB* para *${plan.numero}*\n\n` +
+                   `📊 *Progresso:*\n` +
+                   `• Concluídas: ${entregaN + 1}/${plan.entregas_diarias_total + 1}\n` +
+                   `• Restantes: ${restantes}\n` +
+                   `• Próxima: Amanhã às *${horaProx}*\n\n` +
+                   `⚡ _Dados acumulados com sucesso!_`;
     }
   } else {
     // Renovável
     if (isFinal) {
-      textoNotif = `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
-                   `  🎉 *PLANO RENOVÁVEL CONCLUÍDO!* 🏆\n` +
-                   `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
-                   `Olá! Acabámos de enviar a *Última Renovação (${label})* de *+${plan.mb_diaria} MB* para o número *${plan.numero}*!\n\n` +
-                   `✨ *Total Entregue:* *${(plan.total_mb/1024).toFixed(1)} GB*\n` +
-                   `✅ O ciclo de 7 dias de renovações automáticas foi concluído com sucesso.\n\n` +
-                   `Muito obrigado pela confiança na *Axion Internet*!`;
+      textoNotif = `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+                   `  🏆  *PLANO RENOVÁVEL CONCLUÍDO!*  🎉\n` +
+                   `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+                   `Acabámos de enviar a última renovação (*${label}*) de *+${plan.mb_diaria} MB* para *${plan.numero}*!\n\n` +
+                   `✨ *Total entregue:* *${(plan.total_mb/1024).toFixed(1)} GB*\n` +
+                   `✅ Ciclo de 7 dias concluído com sucesso!\n\n` +
+                   `Obrigado pela confiança na *Ka-Net*! 🌐`;
     } else {
-      textoNotif = `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
-                   `  ♻️ *${label.toUpperCase()} ENTREGUE!* 📶\n` +
-                   `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
-                   `Olá! Acabámos de transferir *+${plan.mb_diaria} MB* de renovação para o seu número *${plan.numero}*.\n\n` +
-                   `📊 *Progresso da sua Renovação:*\n` +
-                   `• *Renovações Concluídas:* ${entregaN} de ${plan.entregas_diarias_total}\n` +
-                   `• *Renovações Restantes:* ${restantes} dia(s)\n` +
-                   `• *Próxima Renovação:* Amanhã às *${horaProx}* (1 hora antes de expirar)\n\n` +
-                   `⚡ _A validade dos seus megas foi renovada com sucesso para não expirar!_`;
+      textoNotif = `┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n` +
+                   `  ♻️  *${label.toUpperCase()} ENTREGUE*  📶\n` +
+                   `┗━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n` +
+                   `Acabámos de enviar *+${plan.mb_diaria} MB* de renovação para *${plan.numero}*\n\n` +
+                   `📊 *Progresso:*\n` +
+                   `• Concluídas: ${entregaN}/${plan.entregas_diarias_total}\n` +
+                   `• Restantes: ${restantes} dia(s)\n` +
+                   `• Próxima: Amanhã às *${horaProx}*\n\n` +
+                   `⚡ _Validade renovada com sucesso!_`;
     }
   }
 
@@ -5037,7 +5044,7 @@ async function executarEntregaPlano(planId) {
   clientSupportMessages.push({
     id: `PLAN-MSG-${Date.now()}`,
     clientPhone: plan.clientPhone,
-    clientName: 'Axion Automático',
+    clientName: 'Ka-Net Automático',
     sender: 'admin',
     text: textoNotif,
     createdAt: timestamp,
