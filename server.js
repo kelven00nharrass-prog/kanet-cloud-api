@@ -1004,20 +1004,13 @@ function isDeviceApto(dev) {
   if (dev.sem_saldo === true) return false;
   if (dev.transfers_available !== undefined && dev.transfers_available <= 0) return false;
 
-  const s1 = (dev.sim1_saldo_mb !== undefined && dev.sim1_saldo_mb !== null) ? Number(dev.sim1_saldo_mb) : null;
-  const s2 = (dev.sim2_saldo_mb !== undefined && dev.sim2_saldo_mb !== null) ? Number(dev.sim2_saldo_mb) : null;
-  const smb = (dev.saldo_mb !== undefined && dev.saldo_mb !== null) ? Number(dev.saldo_mb) : null;
-
-  const knownSaldos = [s1, s2, smb].filter(s => s !== null);
-  if (knownSaldos.length > 0) {
-    const maxSaldo = Math.max(...knownSaldos);
-    if (maxSaldo < 100) return false; // Sem saldo suficiente para transferência mínima de 100MB
-  }
+  if (getDeviceAvailableMb(dev) < 100) return false;
 
   return true;
 }
 
 const MIN_TRANSFER_MB = 100;
+const MAX_ENVIOS_POR_SIM = 10;
 
 function getDeviceAvailableMb(dev) {
   if (!dev) return 0;
@@ -1025,28 +1018,33 @@ function getDeviceAvailableMb(dev) {
   if (port === 8077 || port === 8777) return 102400; // Planos ilimitados/semanais/mensais/saldo
   if (dev.sem_saldo === true || dev.limite_atingido === true) return 0;
 
-  const s1 = (dev.sim1_saldo_mb !== undefined && dev.sim1_saldo_mb !== null) ? Math.max(0, Number(dev.sim1_saldo_mb)) : 0;
-  const s2 = (dev.sim2_saldo_mb !== undefined && dev.sim2_saldo_mb !== null) ? Math.max(0, Number(dev.sim2_saldo_mb)) : 0;
-  const smb = (dev.saldo_mb !== undefined && dev.saldo_mb !== null) ? Math.max(0, Number(dev.saldo_mb)) : 0;
+  const sim1Envios = (dev.sim1_envios !== undefined && dev.sim1_envios !== null) ? Number(dev.sim1_envios) : 0;
+  const sim2Envios = (dev.sim2_envios !== undefined && dev.sim2_envios !== null) ? Number(dev.sim2_envios) : 0;
+
+  const rawS1 = (dev.sim1_saldo_mb !== undefined && dev.sim1_saldo_mb !== null) ? Math.max(0, Number(dev.sim1_saldo_mb)) : null;
+  const rawS2 = (dev.sim2_saldo_mb !== undefined && dev.sim2_saldo_mb !== null) ? Math.max(0, Number(dev.sim2_saldo_mb)) : null;
+
+  const s1 = rawS1 !== null ? (sim1Envios >= MAX_ENVIOS_POR_SIM ? 0 : rawS1) : 0;
+  const s2 = rawS2 !== null ? (sim2Envios >= MAX_ENVIOS_POR_SIM ? 0 : rawS2) : 0;
+  const hasPerSimSaldo = rawS1 !== null || rawS2 !== null;
+  const smb = (!hasPerSimSaldo && dev.saldo_mb !== undefined && dev.saldo_mb !== null) ? Math.max(0, Number(dev.saldo_mb)) : 0;
 
   const slot = dev.active_sim_slot || 1;
   const slotSaldo = slot === 2 ? s2 : s1;
 
-  // 1. Se o slot ativo tem saldo suficiente (>= 100MB), usar o saldo do slot ativo
+  // 1. Se o slot ativo tem saldo suficiente (>= 100MB) e envios disponiveis, usar o saldo do slot ativo
   if (slotSaldo >= MIN_TRANSFER_MB) {
     return slotSaldo;
   }
 
-  // 2. Se o slot ativo tem < 100MB mas o outro slot tem saldo >= 100MB:
-  // O aplicativo Android (SimCardManager.getOptimalSimSlot) alterna automaticamente para o chip com saldo!
+  // 2. Se o slot ativo tem < 100MB ou atingiu 10 envios, verificar o outro slot
   const otherSlotSaldo = slot === 2 ? s1 : s2;
   if (otherSlotSaldo >= MIN_TRANSFER_MB) {
     return otherSlotSaldo;
   }
 
-  // 3. Caso geral: maior saldo reportado pelo dispositivo
-  const maxSaldo = Math.max(s1, s2, smb);
-  return maxSaldo;
+  // 3. Caso geral (apenas se o dispositivo nao reportar saldo por SIM)
+  return Math.max(s1, s2, smb);
 }
 
 app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
@@ -1181,8 +1179,12 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
             // FIX: Permitir re-split mesmo em pedidos isSplit=true (ex: camada diaria do mensal/tudo-top)
             //    A flag isSplit indica apenas que eh uma fatia de um pedido maior; ela mesma pode ser
             //    subdividida entre multiplos celulares se nenhum tiver saldo suficiente para cobri-la inteira.
+            const currentDepth = Number(order.splitDepth || (order.isSplit ? 1 : 0));
+            const p2Count = (String(order.id || order.orderId || orderId).match(/-P2/g) || []).length;
             const canSplit = availableMb >= MIN_TRANSFER_MB &&
-                             (orderMb - availableMb) >= MIN_TRANSFER_MB;
+                             (orderMb - availableMb) >= MIN_TRANSFER_MB &&
+                             currentDepth < 4 &&
+                             p2Count < 4;
 
             if (canSplit) {
               const totalMb = orderMb;
@@ -1195,6 +1197,7 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
               order.isSplit = true;
               order.splitPart = 1;
               order.splitTotalParts = 2;
+              order.splitDepth = currentDepth + 1;
               order.splitTotalMb = totalMb;
               order.splitOtherPartMb = parte2;
               order.part2Id = part2Id;
@@ -1219,6 +1222,7 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
                 isSplit: true,
                 splitPart: 2,
                 splitTotalParts: 2,
+                splitDepth: currentDepth + 1,
                 splitTotalMb: totalMb,
                 splitOtherPartMb: parte1,
                 status: 'waiting_part1',
