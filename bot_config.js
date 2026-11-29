@@ -1,7 +1,7 @@
 ﻿module.exports = {
     "BOT_EXPIRACAO_DIAS": 10000000,
     "SMS_GATEWAY_SEND_URL": "http://192.168.43.1:8080/send",
-    "CUSTO_GB_MT": 17.5,
+    "CUSTO_GB_MT": 25,
     "PRECO_VENDA_GB_MT": 23,
     "TABELAS_FORNECIMENTO": {
         "183": {
@@ -87,119 +87,119 @@
     },
     "TABELAS": {
         "24hrs": {
-            "11": {
+            "12": {
                 "quantidade": 350,
                 "nome": "350 MB 24h",
                 "quantidade_mb": 350,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "15": {
+            "17": {
                 "quantidade": 550,
                 "nome": "550 MB 24h",
                 "quantidade_mb": 550,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "18": {
+            "20": {
                 "quantidade": 696,
                 "nome": "696 MB 24h",
                 "quantidade_mb": 696,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "20": {
+            "23": {
                 "quantidade": 800,
                 "nome": "800 MB 24h",
                 "quantidade_mb": 800,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "23": {
+            "28": {
                 "quantidade": 1024,
                 "nome": "1.0 GB 24h",
                 "quantidade_mb": 1024,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "28": {
+            "33": {
                 "quantidade": 1228,
                 "nome": "1.2 GB 24h",
                 "quantidade_mb": 1228,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "30": {
+            "36": {
                 "quantidade": 1331,
                 "nome": "1.3 GB 24h",
                 "quantidade_mb": 1331,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "37": {
+            "44": {
                 "quantidade": 1638,
                 "nome": "1.6 GB 24h",
                 "quantidade_mb": 1638,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "46": {
+            "56": {
                 "quantidade": 2048,
                 "nome": "2.0 GB 24h",
                 "quantidade_mb": 2048,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "69": {
+            "84": {
                 "quantidade": 3072,
                 "nome": "3.0 GB 24h",
                 "quantidade_mb": 3072,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "92": {
+            "112": {
                 "quantidade": 4096,
                 "nome": "4.0 GB 24h",
                 "quantidade_mb": 4096,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "115": {
+            "136": {
                 "quantidade": 5120,
                 "nome": "5.0 GB 24h",
                 "quantidade_mb": 5120,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "138": {
+            "168": {
                 "quantidade": 6144,
                 "nome": "6.0 GB 24h",
                 "quantidade_mb": 6144,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "161": {
+            "196": {
                 "quantidade": 7168,
                 "nome": "7.0 GB 24h",
                 "quantidade_mb": 7168,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "184": {
+            "224": {
                 "quantidade": 8192,
                 "nome": "8.0 GB 24h",
                 "quantidade_mb": 8192,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "207": {
+            "252": {
                 "quantidade": 9216,
                 "nome": "9.0 GB 24h",
                 "quantidade_mb": 9216,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "230": {
+            "280": {
                 "quantidade": 10240,
                 "nome": "10.0 GB 24h",
                 "quantidade_mb": 10240,
@@ -568,119 +568,119 @@
         "120363409763663650@g.us": {
             "TABELAS": {
                 "24hrs": {
-                    "11": {
+                    "12": {
                         "quantidade": 350,
                         "nome": "350 MB 24h",
                         "quantidade_mb": 350,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "15": {
+                    "17": {
                         "quantidade": 550,
                         "nome": "550 MB 24h",
                         "quantidade_mb": 550,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "18": {
+                    "20": {
                         "quantidade": 696,
                         "nome": "696 MB 24h",
                         "quantidade_mb": 696,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "20": {
+                    "23": {
                         "quantidade": 800,
                         "nome": "800 MB 24h",
                         "quantidade_mb": 800,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "23": {
+                    "28": {
                         "quantidade": 1024,
                         "nome": "1.0 GB 24h",
                         "quantidade_mb": 1024,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "28": {
+                    "33": {
                         "quantidade": 1228,
                         "nome": "1.2 GB 24h",
                         "quantidade_mb": 1228,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "30": {
+                    "36": {
                         "quantidade": 1331,
                         "nome": "1.3 GB 24h",
                         "quantidade_mb": 1331,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "37": {
+                    "44": {
                         "quantidade": 1638,
                         "nome": "1.6 GB 24h",
                         "quantidade_mb": 1638,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "46": {
+                    "56": {
                         "quantidade": 2048,
                         "nome": "2.0 GB 24h",
                         "quantidade_mb": 2048,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "69": {
+                    "84": {
                         "quantidade": 3072,
                         "nome": "3.0 GB 24h",
                         "quantidade_mb": 3072,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "92": {
+                    "112": {
                         "quantidade": 4096,
                         "nome": "4.0 GB 24h",
                         "quantidade_mb": 4096,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "115": {
+                    "136": {
                         "quantidade": 5120,
                         "nome": "5.0 GB 24h",
                         "quantidade_mb": 5120,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "138": {
+                    "168": {
                         "quantidade": 6144,
                         "nome": "6.0 GB 24h",
                         "quantidade_mb": 6144,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "161": {
+                    "196": {
                         "quantidade": 7168,
                         "nome": "7.0 GB 24h",
                         "quantidade_mb": 7168,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "184": {
+                    "224": {
                         "quantidade": 8192,
                         "nome": "8.0 GB 24h",
                         "quantidade_mb": 8192,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "207": {
+                    "252": {
                         "quantidade": 9216,
                         "nome": "9.0 GB 24h",
                         "quantidade_mb": 9216,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "230": {
+                    "280": {
                         "quantidade": 10240,
                         "nome": "10.0 GB 24h",
                         "quantidade_mb": 10240,
@@ -1081,119 +1081,119 @@
         "120363424022382579@g.us": {
             "TABELAS": {
                 "24hrs": {
-                    "11": {
+                    "12": {
                         "quantidade": 350,
                         "nome": "350 MB 24h",
                         "quantidade_mb": 350,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "15": {
+                    "17": {
                         "quantidade": 550,
                         "nome": "550 MB 24h",
                         "quantidade_mb": 550,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "18": {
+                    "20": {
                         "quantidade": 696,
                         "nome": "696 MB 24h",
                         "quantidade_mb": 696,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "20": {
+                    "23": {
                         "quantidade": 800,
                         "nome": "800 MB 24h",
                         "quantidade_mb": 800,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "23": {
+                    "28": {
                         "quantidade": 1024,
                         "nome": "1.0 GB 24h",
                         "quantidade_mb": 1024,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "28": {
+                    "33": {
                         "quantidade": 1228,
                         "nome": "1.2 GB 24h",
                         "quantidade_mb": 1228,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "30": {
+                    "36": {
                         "quantidade": 1331,
                         "nome": "1.3 GB 24h",
                         "quantidade_mb": 1331,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "37": {
+                    "44": {
                         "quantidade": 1638,
                         "nome": "1.6 GB 24h",
                         "quantidade_mb": 1638,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "46": {
+                    "56": {
                         "quantidade": 2048,
                         "nome": "2.0 GB 24h",
                         "quantidade_mb": 2048,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "69": {
+                    "84": {
                         "quantidade": 3072,
                         "nome": "3.0 GB 24h",
                         "quantidade_mb": 3072,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "92": {
+                    "112": {
                         "quantidade": 4096,
                         "nome": "4.0 GB 24h",
                         "quantidade_mb": 4096,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "115": {
+                    "136": {
                         "quantidade": 5120,
                         "nome": "5.0 GB 24h",
                         "quantidade_mb": 5120,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "138": {
+                    "168": {
                         "quantidade": 6144,
                         "nome": "6.0 GB 24h",
                         "quantidade_mb": 6144,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "161": {
+                    "196": {
                         "quantidade": 7168,
                         "nome": "7.0 GB 24h",
                         "quantidade_mb": 7168,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "184": {
+                    "224": {
                         "quantidade": 8192,
                         "nome": "8.0 GB 24h",
                         "quantidade_mb": 8192,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "207": {
+                    "252": {
                         "quantidade": 9216,
                         "nome": "9.0 GB 24h",
                         "quantidade_mb": 9216,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "230": {
+                    "280": {
                         "quantidade": 10240,
                         "nome": "10.0 GB 24h",
                         "quantidade_mb": 10240,
@@ -1594,119 +1594,119 @@
         "120363426787478258@g.us": {
             "TABELAS": {
                 "24hrs": {
-                    "11": {
+                    "12": {
                         "quantidade": 350,
                         "nome": "350 MB 24h",
                         "quantidade_mb": 350,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "15": {
+                    "17": {
                         "quantidade": 550,
                         "nome": "550 MB 24h",
                         "quantidade_mb": 550,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "18": {
+                    "20": {
                         "quantidade": 696,
                         "nome": "696 MB 24h",
                         "quantidade_mb": 696,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "20": {
+                    "23": {
                         "quantidade": 800,
                         "nome": "800 MB 24h",
                         "quantidade_mb": 800,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "23": {
+                    "28": {
                         "quantidade": 1024,
                         "nome": "1.0 GB 24h",
                         "quantidade_mb": 1024,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "28": {
+                    "33": {
                         "quantidade": 1228,
                         "nome": "1.2 GB 24h",
                         "quantidade_mb": 1228,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "30": {
+                    "36": {
                         "quantidade": 1331,
                         "nome": "1.3 GB 24h",
                         "quantidade_mb": 1331,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "37": {
+                    "44": {
                         "quantidade": 1638,
                         "nome": "1.6 GB 24h",
                         "quantidade_mb": 1638,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "46": {
+                    "56": {
                         "quantidade": 2048,
                         "nome": "2.0 GB 24h",
                         "quantidade_mb": 2048,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "69": {
+                    "84": {
                         "quantidade": 3072,
                         "nome": "3.0 GB 24h",
                         "quantidade_mb": 3072,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "92": {
+                    "112": {
                         "quantidade": 4096,
                         "nome": "4.0 GB 24h",
                         "quantidade_mb": 4096,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "115": {
+                    "136": {
                         "quantidade": 5120,
                         "nome": "5.0 GB 24h",
                         "quantidade_mb": 5120,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "138": {
+                    "168": {
                         "quantidade": 6144,
                         "nome": "6.0 GB 24h",
                         "quantidade_mb": 6144,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "161": {
+                    "196": {
                         "quantidade": 7168,
                         "nome": "7.0 GB 24h",
                         "quantidade_mb": 7168,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "184": {
+                    "224": {
                         "quantidade": 8192,
                         "nome": "8.0 GB 24h",
                         "quantidade_mb": 8192,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "207": {
+                    "252": {
                         "quantidade": 9216,
                         "nome": "9.0 GB 24h",
                         "quantidade_mb": 9216,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "230": {
+                    "280": {
                         "quantidade": 10240,
                         "nome": "10.0 GB 24h",
                         "quantidade_mb": 10240,
@@ -2107,119 +2107,119 @@
         "120363424819563179@g.us": {
             "TABELAS": {
                 "24hrs": {
-                    "11": {
+                    "12": {
                         "quantidade": 350,
                         "nome": "350 MB 24h",
                         "quantidade_mb": 350,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "15": {
+                    "17": {
                         "quantidade": 550,
                         "nome": "550 MB 24h",
                         "quantidade_mb": 550,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "18": {
+                    "20": {
                         "quantidade": 696,
                         "nome": "696 MB 24h",
                         "quantidade_mb": 696,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "20": {
+                    "23": {
                         "quantidade": 800,
                         "nome": "800 MB 24h",
                         "quantidade_mb": 800,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "23": {
+                    "28": {
                         "quantidade": 1024,
                         "nome": "1.0 GB 24h",
                         "quantidade_mb": 1024,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "28": {
+                    "33": {
                         "quantidade": 1228,
                         "nome": "1.2 GB 24h",
                         "quantidade_mb": 1228,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "30": {
+                    "36": {
                         "quantidade": 1331,
                         "nome": "1.3 GB 24h",
                         "quantidade_mb": 1331,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "37": {
+                    "44": {
                         "quantidade": 1638,
                         "nome": "1.6 GB 24h",
                         "quantidade_mb": 1638,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "46": {
+                    "56": {
                         "quantidade": 2048,
                         "nome": "2.0 GB 24h",
                         "quantidade_mb": 2048,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "69": {
+                    "84": {
                         "quantidade": 3072,
                         "nome": "3.0 GB 24h",
                         "quantidade_mb": 3072,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "92": {
+                    "112": {
                         "quantidade": 4096,
                         "nome": "4.0 GB 24h",
                         "quantidade_mb": 4096,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "115": {
+                    "136": {
                         "quantidade": 5120,
                         "nome": "5.0 GB 24h",
                         "quantidade_mb": 5120,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "138": {
+                    "168": {
                         "quantidade": 6144,
                         "nome": "6.0 GB 24h",
                         "quantidade_mb": 6144,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "161": {
+                    "196": {
                         "quantidade": 7168,
                         "nome": "7.0 GB 24h",
                         "quantidade_mb": 7168,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "184": {
+                    "224": {
                         "quantidade": 8192,
                         "nome": "8.0 GB 24h",
                         "quantidade_mb": 8192,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "207": {
+                    "252": {
                         "quantidade": 9216,
                         "nome": "9.0 GB 24h",
                         "quantidade_mb": 9216,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "230": {
+                    "280": {
                         "quantidade": 10240,
                         "nome": "10.0 GB 24h",
                         "quantidade_mb": 10240,
