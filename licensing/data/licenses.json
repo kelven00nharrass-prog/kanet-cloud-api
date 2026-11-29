@@ -8,10 +8,10 @@
       "packageId": "full",
       "packageName": "🔴 FULL (Revenda + Fornecimento)",
       "status": "active",
-      "startDate": "2026-11-29T22:17:35.892Z",
-      "expiryDate": "2026-12-14T22:17:35.892Z",
+      "startDate": "2026-11-29T22:40:02.398Z",
+      "expiryDate": "2026-12-14T22:40:02.398Z",
       "durationDays": 15,
-      "masterToken": "KN-KN001-830DFF8D",
+      "masterToken": "KN-KN001-6CF6E67D",
       "masterNumbers": [
         {
           "number": "258841636072",
@@ -28,9 +28,9 @@
       },
       "serverUrl": "https://kanet-reseller-template-wander.onrender.com",
       "whatsappSessions": [],
-      "createdAt": "2026-11-29T22:17:35.892Z",
-      "updatedAt": "2026-11-29T22:19:18.014Z",
-      "lastHeartbeat": "2026-11-29T22:19:18.014Z",
+      "createdAt": "2026-11-29T22:40:02.398Z",
+      "updatedAt": "2026-11-29T22:40:19.785Z",
+      "lastHeartbeat": null,
       "notes": ""
     }
   ],
