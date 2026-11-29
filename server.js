@@ -129,6 +129,14 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
 }));
 app.use(express.json());
+app.use((req, res, next) => {
+  if (typeof RESELLER_LICENSE_TOKEN !== 'undefined' && RESELLER_LICENSE_TOKEN && RESELLER_LICENSE_TOKEN.toLowerCase() !== 'master' && resellerLicenseState.checked && !resellerLicenseState.valid) {
+    if (req.path.startsWith('/api/orders') || req.path.startsWith('/api/devices') || req.path.startsWith('/api/sms')) {
+      return res.status(403).json({ success: false, error: `Licença suspensa ou expirada: ${resellerLicenseState.reason}` });
+    }
+  }
+  next();
+});
 app.use(express.urlencoded({ extended: true }));
 const compression = require('compression');
 app.use(compression()); // Compressão gzip � reduz respostas JSON/HTML em 60-80%
@@ -7699,8 +7707,47 @@ app.post('/api/plans/hora-preferida', (req, res) => {
 
 
 // -- Axion Licensing System (3 linhas � não altera nada existente) --
+const licenseManager = require('./licensing/license_manager');
+if (db) licenseManager.initFirestore(db);
 app.use('/licensing', require('./licensing/license_routes'));
 require('./licensing/license_checker').startChecker();
+
+// -- Verificador Remoto de Licença (para instâncias separadas de revendedores) --
+const RESELLER_LICENSE_TOKEN = (process.env.LICENSE_TOKEN || '').trim();
+const RESELLER_LICENSE_URL = (process.env.LICENSE_SERVER_URL || 'https://kanet-cloud-api.onrender.com').replace(/\/$/, '');
+let resellerLicenseState = { checked: false, valid: true, reason: null, lastCheck: null };
+
+async function checkRemoteResellerLicense() {
+  if (!RESELLER_LICENSE_TOKEN || RESELLER_LICENSE_TOKEN.toLowerCase() === 'master') return;
+  try {
+    const resp = await fetch(`${RESELLER_LICENSE_URL}/licensing/verify`, {
+      headers: { 'x-license-token': RESELLER_LICENSE_TOKEN }
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (resp.ok && data.valid) {
+      resellerLicenseState = { checked: true, valid: true, reason: null, daysLeft: data.daysLeft, lastCheck: new Date().toISOString() };
+      fetch(`${RESELLER_LICENSE_URL}/licensing/heartbeat`, {
+        method: 'POST',
+        headers: { 'x-license-token': RESELLER_LICENSE_TOKEN }
+      }).catch(() => {});
+    } else {
+      resellerLicenseState = { checked: true, valid: false, reason: data.error || data.reason || 'Licença expirada ou suspensa', lastCheck: new Date().toISOString() };
+      console.error(`🚫 [LICENÇA REVENDEDOR] Bloqueada: ${resellerLicenseState.reason}`);
+    }
+  } catch (e) {
+    console.warn(`⚠️  [LICENÇA REVENDEDOR] Falha ao contactar servidor de licenças: ${e.message}`);
+  }
+}
+
+if (RESELLER_LICENSE_TOKEN && RESELLER_LICENSE_TOKEN.toLowerCase() !== 'master') {
+  console.log(`🔑 [LICENÇA REVENDEDOR] Modo licenciado ativo. Verificando em ${RESELLER_LICENSE_URL}...`);
+  checkRemoteResellerLicense();
+  setInterval(checkRemoteResellerLicense, 30 * 60 * 1000).unref();
+}
+
+app.get('/api/license-status', (req, res) => {
+  res.json({ licensedMode: Boolean(RESELLER_LICENSE_TOKEN), ...resellerLicenseState });
+});
 
 
 

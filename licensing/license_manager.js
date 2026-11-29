@@ -13,6 +13,7 @@ const { v4: uuidv4 } = require('uuid');
 const { getPackage, isValidPackage } = require('./packages');
 
 const DB_PATH = path.join(__dirname, 'data', 'licenses.json');
+let firestoreDb = null;
 
 // ─── Helpers de I/O ────────────────────────────────────────────────────────
 
@@ -26,7 +27,47 @@ function readDB() {
 }
 
 function writeDB(db) {
+  fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
   fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2), 'utf8');
+  if (firestoreDb && Array.isArray(db.licenses)) {
+    for (const lic of db.licenses) {
+      if (lic && lic.licenseId) {
+        firestoreDb.collection('kanet_licenses').doc(lic.licenseId).set(lic).catch(err => {
+          console.warn(`[Axion-License] Falha ao guardar ${lic.licenseId} no Firestore:`, err.message);
+        });
+      }
+    }
+  }
+}
+
+async function initFirestore(dbInstance) {
+  if (!dbInstance) return;
+  firestoreDb = dbInstance;
+  try {
+    const snap = await firestoreDb.collection('kanet_licenses').get();
+    const localDb = readDB();
+    const byId = new Map();
+    for (const lic of (localDb.licenses || [])) {
+      if (lic && lic.licenseId) byId.set(lic.licenseId, lic);
+    }
+    let cloudCount = 0;
+    snap.forEach(doc => {
+      const data = doc.data();
+      if (data && data.licenseId) {
+        byId.set(data.licenseId, data);
+        cloudCount++;
+      }
+    });
+    const merged = {
+      licenses: Array.from(byId.values()),
+      _meta: localDb._meta || { version: '1.0' }
+    };
+    fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+    fs.writeFileSync(DB_PATH, JSON.stringify(merged, null, 2), 'utf8');
+    console.log(`🔑 [LICENSING] Firestore sincronizado: ${cloudCount} da nuvem, ${merged.licenses.length} total.`);
+  } catch (e) {
+    console.warn('⚠️  [LICENSING] Erro ao sincronizar Firestore:', e.message);
+  }
 }
 
 // ─── Gerador de Token ───────────────────────────────────────────────────────
@@ -202,6 +243,9 @@ function deleteLicense(licenseId) {
   if (idx === -1) throw new Error(`Licença ${licenseId} não encontrada`);
   const removed = db.licenses.splice(idx, 1)[0];
   writeDB(db);
+  if (firestoreDb) {
+    firestoreDb.collection('kanet_licenses').doc(licenseId).delete().catch(() => {});
+  }
   return removed;
 }
 
@@ -354,5 +398,6 @@ module.exports = {
   updateMasterPermissions,
   registerWhatsappSession,
   unregisterWhatsappSession,
-  getStats
+  getStats,
+  initFirestore
 };
