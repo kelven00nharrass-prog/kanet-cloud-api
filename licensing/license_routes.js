@@ -1,5 +1,5 @@
 ﻿/**
- * Axion Licensing System — Rotas REST API
+ * Ka-Net Licensing System — Rotas REST API
  * -----------------------------------------
  * Todas as rotas do sistema de licenciamento.
  * Montadas em /licensing/ no servidor principal.
@@ -33,7 +33,7 @@ const { listPackages } = require('./packages');
 
 // ─── Rota de teste ───────────────────────────────────────────────────────────
 router.get('/ping', (req, res) => {
-  res.json({ success: true, message: '🟢 Axion Licensing API está online', ts: new Date().toISOString() });
+  res.json({ success: true, message: '🟢 Ka-Net Licensing API está online', ts: new Date().toISOString() });
 });
 
 // ─── Login unificado (Kelven Master ou Licenciado) ───────────────────────────

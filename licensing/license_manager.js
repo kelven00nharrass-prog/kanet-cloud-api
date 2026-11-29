@@ -1,5 +1,5 @@
 ﻿/**
- * Axion Licensing System — Gestor de Licenças
+ * Ka-Net Licensing System — Gestor de Licenças
  * ---------------------------------------------
  * Lê e grava licenças num ficheiro JSON local.
  * Não afecta nenhum ficheiro do sistema actual.
@@ -33,7 +33,7 @@ function writeDB(db) {
     for (const lic of db.licenses) {
       if (lic && lic.licenseId) {
         firestoreDb.collection('kanet_licenses').doc(lic.licenseId).set(lic).catch(err => {
-          console.warn(`[Axion-License] Falha ao guardar ${lic.licenseId} no Firestore:`, err.message);
+          console.warn(`[Ka-Net-License] Falha ao guardar ${lic.licenseId} no Firestore:`, err.message);
         });
       }
     }

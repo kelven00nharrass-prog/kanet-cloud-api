@@ -1,7 +1,7 @@
 ﻿{
-  "name": "Axion Pro",
+  "name": "Ka-Net Pro",
   "short_name": "Axion",
-  "description": "Painel Executivo e Controlo Axion",
+  "description": "Painel Executivo e Controlo Ka-Net",
   "start_url": "/app/",
   "display": "standalone",
   "orientation": "portrait-primary",

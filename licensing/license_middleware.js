@@ -1,5 +1,5 @@
 ﻿/**
- * Axion Licensing System — Middleware Express
+ * Ka-Net Licensing System — Middleware Express
  * --------------------------------------------
  * Verifica se o token no header é válido antes de permitir acesso
  * às rotas do sistema de cada licenciado.

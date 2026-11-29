@@ -570,7 +570,7 @@ async function processIncomingCustomerSms({ sender, body, inMemoryPayments, port
         return;
     }
 
-    // 🛑 REGRA CRÍTICA: Nunca responder para as próprias contas de recebimento de pagamentos da Axion (ex: 856268811)
+    // 🛑 REGRA CRÍTICA: Nunca responder para as próprias contas de recebimento de pagamentos da Ka-Net (ex: 856268811)
     if (SYSTEM_PAYMENT_NUMBERS.has(cleanSender)) {
         console.log(`ℹ️ [SMS BOT] Remetente é conta de recebimento do sistema (${cleanSender}). Ignorado para evitar auto-envio.`);
         return;

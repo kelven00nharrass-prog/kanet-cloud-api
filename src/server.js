@@ -82,7 +82,7 @@ app.get(['/health', '/', '/status'], (req, res) => {
   const onlineCount = Object.values(inMemoryDevices).filter(d => (now - new Date(d.lastSeen || 0).getTime()) < 35000).length;
   res.json({
     status: 'online',
-    service: 'Axion Cloud API (Render + Firebase)',
+    service: 'Ka-Net Cloud API (Render + Firebase)',
     version: '2.0.0',
     timestamp: new Date().toISOString(),
     devices_online: onlineCount,
@@ -167,7 +167,7 @@ async function handleTransfer(req, res) {
       updatedAt: timestamp
     };
 
-    // Aplicar regra oficial Axion de divisão de pacotes Mensais (1ª oferta + resto diário)
+    // Aplicar regra Ka-Net de divisão de pacotes Mensais (1ª oferta + resto diário)
     splitMensalOrderIfEligible(orderDoc);
 
     inMemoryOrders.set(orderId, orderDoc);
@@ -761,7 +761,7 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
           }
         }
 
-        // Aplicar regra oficial Axion de divisão de pacotes Mensais (1ª oferta + resto diário)
+        // Aplicar regra Ka-Net de divisão de pacotes Mensais (1ª oferta + resto diário)
         splitMensalOrderIfEligible(order);
 
         let isCompatible = isPortCompatibleWithModo(port, order.modo);
@@ -2523,7 +2523,7 @@ app.get('/api/groups', async (req, res) => {
     } else {
       // Fallback: grupos conhecidos hardcoded quando WhatsApp está offline
       const fallback = [
-        { jid: jidNotif, nome: 'Axion Notificações', tipo: 'Canal de Notificações' },
+        { jid: jidNotif, nome: 'Ka-Net Notificações', tipo: 'Canal de Notificações' },
         { jid: jidErros,  nome: 'Axion Alertas & Erros', tipo: 'Canal de Erros' },
         { jid: '120363424819563179@g.us', nome: 'Axion VIP Clientes', tipo: 'Grupo de Clientes' }
       ];
@@ -2969,7 +2969,7 @@ try {
       createdAt: new Date().toISOString()
     };
 
-    // Aplicar regra oficial Axion de divisão de pacotes Mensais (1ª oferta + resto diário)
+    // Aplicar regra Ka-Net de divisão de pacotes Mensais (1ª oferta + resto diário)
     splitMensalOrderIfEligible(orderDoc);
     // Aplicar ativação de Planos Especiais (Renovável & Faseado)
     handleSpecialPlanIfApplicable(orderDoc);
@@ -3102,7 +3102,7 @@ app.get('/qr', (req, res) => {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Axion WhatsApp Cloud — Conectar</title>
+  <title>Ka-Net WhatsApp Cloud — Conectar</title>
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
@@ -3166,7 +3166,7 @@ app.get('/qr', (req, res) => {
 </head>
 <body>
   <div class="card">
-    <h1>⚡ Axion WhatsApp Cloud</h1>
+    <h1>⚡ Ka-Net WhatsApp Cloud</h1>
     <p>Conecte o seu WhatsApp diretamente ao servidor na Nuvem (sem computador ligado).</p>
 
     <div id="status-container" class="status status-waiting">
@@ -3895,7 +3895,7 @@ const ANNOUNCEMENT_CACHE_FILE = path.resolve(__dirname, 'cache_announcement.json
 
 let currentAnnouncement = {
   id: 'ANN-DEFAULT',
-  title: '🔥 Bem-vindo ao Axion Client Hub!',
+  title: '🔥 Bem-vindo ao Ka-Net Client Hub!',
   message: 'Recarregue pacotes de megas com ativação imediata via M-Pesa e e-Mola sem filas!',
   type: 'promo', // 'promo' | 'alert' | 'news' | 'info'
   active: false,
@@ -4521,7 +4521,7 @@ app.post('/api/admin/crm/support-reply', (req, res) => {
   const msgObj = {
     id: `MSG-ADM-${Date.now()}`,
     clientPhone: cleanPhone,
-    clientName: 'Administrador Axion',
+    clientName: 'Administrador Ka-Net',
     sender: 'admin',
     text: String(text).trim(),
     createdAt: new Date().toISOString(),
@@ -5007,7 +5007,7 @@ async function executarEntregaPlano(planId) {
     status:   'pending',
     origem:   plan.tipo, // 'renovavel' | 'faseado'
     planId,
-    remetente: `Axion Auto (${plan.tipo === 'faseado' ? `Fase ${entregaN + 1}` : `Renovação ${entregaN}`})`,
+    remetente: `Ka-Net Auto (${plan.tipo === 'faseado' ? `Fase ${entregaN + 1}` : `Renovação ${entregaN}`})`,
     createdAt: timestamp,
     updatedAt: timestamp
   };

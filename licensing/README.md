@@ -1,4 +1,4 @@
-﻿# 🔐 Axion Licensing System
+﻿# 🔐 Ka-Net Licensing System
 
 Sistema de licenciamento multi-tenant integrado no Axion Cloud API.
 
@@ -131,4 +131,4 @@ licensing/
 
 ---
 
-*Axion Licensing System v1.0 — Desenvolvido por Antigravity para Kelven*
+*Ka-Net Licensing System v1.0 — Desenvolvido por Antigravity para Kelven*

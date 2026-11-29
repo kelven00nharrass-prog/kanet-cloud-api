@@ -1,5 +1,5 @@
 ﻿/**
- * Axion Licensing System — Definição de Pacotes
+ * Ka-Net Licensing System — Definição de Pacotes
  * ------------------------------------------------
  * FICHEIRO NOVO — não afecta o sistema actual
  */

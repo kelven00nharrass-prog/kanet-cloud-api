@@ -365,7 +365,7 @@ module.exports = {
             "diaria": 1024
         }
     },
-    "NOME_SISTEMA": "Axion System",
+    "NOME_SISTEMA": "Ka-Net",
     "SUPPORT_NUMBER": "850401416",
     "MASTER_NUMBERS": [
         "850401416",
