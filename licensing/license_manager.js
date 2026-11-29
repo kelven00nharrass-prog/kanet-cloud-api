@@ -109,7 +109,9 @@ function createLicense(opts) {
     packageId,
     durationDays = 30,
     masterNumbers = [],
-    portMapping = {}
+    portMapping = {},
+    serverUrl = '',
+    notes = ''
   } = opts;
 
   if (!ownerName || !ownerPhone || !packageId) {
@@ -144,11 +146,12 @@ function createLicense(opts) {
       permissions: m.permissions || ['admin']
     })),
     portMapping: pkg.portMapping ? portMapping : {},
+    serverUrl: String(serverUrl || '').trim().replace(/\/+$/, ''),
     whatsappSessions: [],      // sessões WA conectadas
     createdAt:    now.toISOString(),
     updatedAt:    now.toISOString(),
     lastHeartbeat: null,
-    notes: ''
+    notes: notes || ''
   };
 
   db.licenses.push(license);

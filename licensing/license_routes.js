@@ -82,6 +82,7 @@ router.post('/login', (req, res) => {
         role: 'licensee',
         token: lic.masterToken,
         ownerName: lic.ownerName,
+        serverUrl: lic.serverUrl || '',
         license: lic,
         message: `Bem-vindo, ${lic.ownerName}!`
       });
