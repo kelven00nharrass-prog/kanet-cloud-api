@@ -58,10 +58,18 @@ window.addEventListener('load', () => {
 // ─── TABS ─────────────────────────────────────────────────────────────────────
 
 function showTab(name) {
-  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => {
+    t.classList.remove('active');
+    t.classList.add('hidden');
+  });
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-  document.getElementById('tab-' + name).classList.add('active');
-  document.getElementById('nav-' + name).classList.add('active');
+  const targetTab = document.getElementById('tab-' + name);
+  if (targetTab) {
+    targetTab.classList.remove('hidden');
+    targetTab.classList.add('active');
+  }
+  const targetNav = document.getElementById('nav-' + name);
+  if (targetNav) targetNav.classList.add('active');
 
   if (name === 'dashboard') loadDashboard();
   if (name === 'licenses')  loadLicenses();
@@ -417,6 +425,7 @@ async function createLicense() {
   const phone      = document.getElementById('newPhone').value.trim();
   const packageId  = document.getElementById('newPackage').value;
   const duration   = parseInt(document.getElementById('newDuration').value) || 30;
+  const serverUrl  = (document.getElementById('newServerUrl')?.value || '').trim().replace(/\/+$/, '');
 
   const errEl = document.getElementById('createError');
   const okEl  = document.getElementById('createSuccess');
@@ -448,7 +457,7 @@ async function createLicense() {
     });
   }
 
-  const res = await apiPost('/licenses', { ownerName: name, ownerPhone: phone, packageId, durationDays: duration, masterNumbers, portMapping });
+  const res = await apiPost('/licenses', { ownerName: name, ownerPhone: phone, packageId, durationDays: duration, serverUrl, masterNumbers, portMapping });
 
   if (res.success) {
     okEl.textContent = `✅ Licença ${res.license.licenseId} criada! Token: ${res.license.masterToken}`;
@@ -467,6 +476,7 @@ function clearForm() {
   document.getElementById('newPhone').value = '';
   document.getElementById('newPackage').value = '';
   document.getElementById('newDuration').value = '30';
+  if (document.getElementById('newServerUrl')) document.getElementById('newServerUrl').value = '';
   document.getElementById('portMappingSection').style.display = 'none';
   document.getElementById('masterNumbersList').innerHTML = `
     <div class="master-entry" id="masterEntry0">
