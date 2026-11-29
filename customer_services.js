@@ -272,17 +272,16 @@ async function restaurarDoFirestore() {
         console.warn('⚠️ [FIRESTORE] Erro ao carregar client_loans:', e.message);
     }
 
-    // 3. Default Recipients
+    // 3. Default Recipients (mesclar semente/cache com Firestore sem apagar os da semente)
     try {
         const snap = await firestoreDb.collection('client_default_recipients').get();
         if (!snap.empty) {
-            defaultRecipients.clear();
             snap.docs.forEach(doc => {
                 const d = doc.data();
                 const key = normalizarTelefone(d.payerPhone || doc.id);
                 if (key) defaultRecipients.set(key, { ...d, payerPhone: key });
             });
-            console.log(`📲 [FIRESTORE] ${defaultRecipients.size} configurações de receptor padrão ativas e sincronizadas.`);
+            console.log(`📲 [FIRESTORE] ${snap.size} receptores do Firestore sincronizados (total ativo: ${defaultRecipients.size}).`);
         }
     } catch (e) {
         console.warn('⚠️ [FIRESTORE] Erro ao carregar client_default_recipients:', e.message);
