@@ -1,8 +1,42 @@
 ﻿{
-  "licenses": [],
+  "licenses": [
+    {
+      "licenseId": "KN001",
+      "numericId": 1,
+      "ownerName": "Wander Manuel",
+      "ownerPhone": "258841636072",
+      "packageId": "full",
+      "packageName": "🔴 FULL (Revenda + Fornecimento)",
+      "status": "active",
+      "startDate": "2026-11-29T22:17:35.892Z",
+      "expiryDate": "2026-12-14T22:17:35.892Z",
+      "durationDays": 15,
+      "masterToken": "KN-KN001-830DFF8D",
+      "masterNumbers": [
+        {
+          "number": "258841636072",
+          "permissions": ["admin", "relatorios", "configurar", "grupos", "clientes"]
+        }
+      ],
+      "portMapping": {
+        "porta1": "revenda",
+        "porta2": "fornecimento",
+        "porta3": "revenda",
+        "porta4": "fornecimento",
+        "porta8777": "revenda",
+        "portaSaldo": "fornecimento"
+      },
+      "serverUrl": "https://kanet-reseller-template-wander.onrender.com",
+      "whatsappSessions": [],
+      "createdAt": "2026-11-29T22:17:35.892Z",
+      "updatedAt": "2026-11-29T22:19:18.014Z",
+      "lastHeartbeat": "2026-11-29T22:19:18.014Z",
+      "notes": ""
+    }
+  ],
   "_meta": {
     "version": "1.0",
     "created": "2026-10-22",
-    "description": "Axion Licensing Database"
+    "description": "Ka-Net Licensing Database"
   }
 }
