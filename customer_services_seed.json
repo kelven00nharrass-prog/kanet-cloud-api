@@ -1692,6 +1692,42 @@
         "ownerJid": "258878814914@s.whatsapp.net",
         "registeredAt": "2026-11-12T19:52:00.000Z"
       }
+    ],
+    [
+      "846540878",
+      {
+        "payerPhone": "846540878",
+        "targetPhone": "871266764",
+        "ownerJid": "120363424819563179@g.us",
+        "registeredAt": "2026-11-27T18:18:20.175Z"
+      }
+    ],
+    [
+      "850558129",
+      {
+        "payerPhone": "850558129",
+        "targetPhone": "844733690",
+        "ownerJid": "120363424819563179@g.us",
+        "registeredAt": "2026-11-27T20:19:35.329Z"
+      }
+    ],
+    [
+      "871266764",
+      {
+        "payerPhone": "871266764",
+        "targetPhone": "846540878",
+        "ownerJid": "120363424819563179@g.us",
+        "registeredAt": "2026-11-27T18:20:03.778Z"
+      }
+    ],
+    [
+      "879733690",
+      {
+        "payerPhone": "879733690",
+        "targetPhone": "844733690",
+        "ownerJid": "120363424819563179@g.us",
+        "registeredAt": "2026-11-27T20:19:35.329Z"
+      }
     ]
   ],
   "bonuses": [],
