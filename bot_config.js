@@ -1,8 +1,8 @@
-﻿module.exports = {
+module.exports = {
     "BOT_EXPIRACAO_DIAS": 10000000,
     "SMS_GATEWAY_SEND_URL": "http://192.168.43.1:8080/send",
     "CUSTO_GB_MT": 25,
-    "PRECO_VENDA_GB_MT": 23,
+    "PRECO_VENDA_GB_MT": 30,
     "TABELAS_FORNECIMENTO": {
         "183": {
             "quantidade": 100,
@@ -87,14 +87,14 @@
     },
     "TABELAS": {
         "24hrs": {
-            "12": {
+            "10": {
                 "quantidade": 350,
                 "nome": "350 MB 24h",
                 "quantidade_mb": 350,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "17": {
+            "16": {
                 "quantidade": 550,
                 "nome": "550 MB 24h",
                 "quantidade_mb": 550,
@@ -115,91 +115,91 @@
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "28": {
+            "30": {
                 "quantidade": 1024,
                 "nome": "1.0 GB 24h",
                 "quantidade_mb": 1024,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "33": {
+            "36": {
                 "quantidade": 1228,
                 "nome": "1.2 GB 24h",
                 "quantidade_mb": 1228,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "36": {
+            "39": {
                 "quantidade": 1331,
                 "nome": "1.3 GB 24h",
                 "quantidade_mb": 1331,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "44": {
+            "48": {
                 "quantidade": 1638,
                 "nome": "1.6 GB 24h",
                 "quantidade_mb": 1638,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "56": {
+            "60": {
                 "quantidade": 2048,
                 "nome": "2.0 GB 24h",
                 "quantidade_mb": 2048,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "84": {
+            "90": {
                 "quantidade": 3072,
                 "nome": "3.0 GB 24h",
                 "quantidade_mb": 3072,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "112": {
+            "120": {
                 "quantidade": 4096,
                 "nome": "4.0 GB 24h",
                 "quantidade_mb": 4096,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "136": {
+            "150": {
                 "quantidade": 5120,
                 "nome": "5.0 GB 24h",
                 "quantidade_mb": 5120,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "168": {
+            "180": {
                 "quantidade": 6144,
                 "nome": "6.0 GB 24h",
                 "quantidade_mb": 6144,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "196": {
+            "210": {
                 "quantidade": 7168,
                 "nome": "7.0 GB 24h",
                 "quantidade_mb": 7168,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "224": {
+            "240": {
                 "quantidade": 8192,
                 "nome": "8.0 GB 24h",
                 "quantidade_mb": 8192,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "252": {
+            "270": {
                 "quantidade": 9216,
                 "nome": "9.0 GB 24h",
                 "quantidade_mb": 9216,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "280": {
+            "300": {
                 "quantidade": 10240,
                 "nome": "10.0 GB 24h",
                 "quantidade_mb": 10240,
@@ -207,196 +207,9 @@
                 "tipo": "diario"
             }
         },
-        "semanal": {
-            "47": {
-                "quantidade": 1740,
-                "nome": "1.7 GB 7 Dias",
-                "quantidade_mb": 1740,
-                "periodo": "semanal",
-                "tipo": "semanal"
-            },
-            "80": {
-                "quantidade": 2969,
-                "nome": "2.9 GB 7 Dias",
-                "quantidade_mb": 2969,
-                "periodo": "semanal",
-                "tipo": "semanal"
-            },
-            "90": {
-                "quantidade": 3481,
-                "nome": "3.4 GB 7 Dias",
-                "quantidade_mb": 3481,
-                "periodo": "semanal",
-                "tipo": "semanal"
-            },
-            "140": {
-                "quantidade": 5427,
-                "nome": "5.3 GB 7 Dias",
-                "quantidade_mb": 5427,
-                "periodo": "semanal",
-                "tipo": "semanal"
-            },
-            "190": {
-                "quantidade": 7372,
-                "nome": "7.2 GB 7 Dias",
-                "quantidade_mb": 7372,
-                "periodo": "semanal",
-                "tipo": "semanal"
-            },
-            "290": {
-                "quantidade": 10956,
-                "nome": "10.7 GB 7 Dias",
-                "quantidade_mb": 10956,
-                "periodo": "semanal",
-                "tipo": "semanal"
-            },
-            "380": {
-                "quantidade": 14438,
-                "nome": "14.1 GB 7 Dias",
-                "quantidade_mb": 14438,
-                "periodo": "semanal",
-                "tipo": "semanal"
-            },
-            "470": {
-                "quantidade": 18022,
-                "nome": "17.6 GB 7 Dias",
-                "quantidade_mb": 18022,
-                "periodo": "semanal",
-                "tipo": "semanal"
-            }
-        },
-        "mensal": {
-            "95": {
-                "quantidade": 2867,
-                "nome": "2.8 GB Mensal",
-                "quantidade_mb": 2867,
-                "periodo": "mensal",
-                "tipo": "mensal"
-            },
-            "170": {
-                "quantidade": 5120,
-                "nome": "5.0 GB Mensal",
-                "quantidade_mb": 5120,
-                "periodo": "mensal",
-                "tipo": "mensal"
-            },
-            "250": {
-                "quantidade": 8192,
-                "nome": "8.0 GB Mensal",
-                "quantidade_mb": 8192,
-                "periodo": "mensal",
-                "tipo": "mensal"
-            },
-            "285": {
-                "quantidade": 10240,
-                "nome": "10.0 GB Mensal",
-                "quantidade_mb": 10240,
-                "periodo": "mensal",
-                "tipo": "mensal"
-            },
-            "390": {
-                "quantidade": 13312,
-                "nome": "13.0 GB Mensal",
-                "quantidade_mb": 13312,
-                "periodo": "mensal",
-                "tipo": "mensal"
-            },
-            "550": {
-                "quantidade": 15360,
-                "nome": "15.0 GB Mensal",
-                "quantidade_mb": 15360,
-                "periodo": "mensal",
-                "tipo": "mensal"
-            },
-            "585": {
-                "quantidade": 20480,
-                "nome": "20.0 GB Mensal",
-                "quantidade_mb": 20480,
-                "periodo": "mensal",
-                "tipo": "mensal"
-            },
-            "800": {
-                "quantidade": 25600,
-                "nome": "25.0 GB Mensal",
-                "quantidade_mb": 25600,
-                "periodo": "mensal",
-                "tipo": "mensal"
-            },
-            "890": {
-                "quantidade": 30720,
-                "nome": "30.0 GB Mensal",
-                "quantidade_mb": 30720,
-                "periodo": "mensal",
-                "tipo": "mensal"
-            },
-            "1450": {
-                "quantidade": 52224,
-                "nome": "51.0 GB Mensal",
-                "quantidade_mb": 52224,
-                "periodo": "mensal",
-                "tipo": "mensal"
-            },
-            "2890": {
-                "quantidade": 104448,
-                "nome": "102.0 GB Mensal",
-                "quantidade_mb": 104448,
-                "periodo": "mensal",
-                "tipo": "mensal"
-            }
-        },
-        "ilimitado": {
-            "450": {
-                "quantidade": 11264,
-                "nome": "Vodacom 11GB + Minutos",
-                "quantidade_mb": 11264,
-                "periodo": "ilimitado",
-                "tipo": "ilimitado",
-                "ativacao_mb": 11264,
-                "input_val": "1"
-            },
-            "469": {
-                "quantidade": 9216,
-                "nome": "Movitel 9GB + Minutos",
-                "quantidade_mb": 9216,
-                "periodo": "ilimitado",
-                "tipo": "ilimitado",
-                "ativacao_mb": 9216
-            },
-            "570": {
-                "quantidade": 15360,
-                "nome": "Vodacom 15GB + Minutos",
-                "quantidade_mb": 15360,
-                "periodo": "ilimitado",
-                "tipo": "ilimitado",
-                "ativacao_mb": 15360,
-                "input_val": "1"
-            },
-            "850": {
-                "quantidade": 25600,
-                "nome": "Vodacom 25GB + Minutos",
-                "quantidade_mb": 25600,
-                "periodo": "ilimitado",
-                "tipo": "ilimitado",
-                "ativacao_mb": 25600,
-                "input_val": "1"
-            },
-            "950": {
-                "quantidade": 23552,
-                "nome": "Movitel 23GB + Minutos",
-                "quantidade_mb": 23552,
-                "periodo": "ilimitado",
-                "tipo": "ilimitado",
-                "ativacao_mb": 23552
-            },
-            "1450": {
-                "quantidade": 38912,
-                "nome": "Movitel 38GB + Minutos",
-                "quantidade_mb": 38912,
-                "periodo": "ilimitado",
-                "tipo": "ilimitado",
-                "ativacao_mb": 38912
-            }
-        }
+        "semanal": {},
+        "mensal": {},
+        "ilimitado": {}
     },
     "PORTAS": [
         {
@@ -474,77 +287,77 @@
         }
     ],
     "PLANOS_ESPECIAIS": {
-        "76": {
+        "110": {
             "nome": "♻️ 3GB+700 (Renovação)",
             "tipo": "renovacao",
             "total": 3772,
             "inicial": 3072,
             "diaria": 100
         },
-        "120": {
+        "170": {
             "nome": "♻️ 5GB+700 (Renovação)",
             "tipo": "renovacao",
             "total": 5820,
             "inicial": 5120,
             "diaria": 100
         },
-        "130": {
-            "nome": "📉 5GB Faseado",
-            "tipo": "faseado",
-            "total": 5120,
-            "inicial": 1024,
-            "diaria": 1024
-        },
-        "195": {
+        "260": {
             "nome": "♻️ 8GB+700 (Renovação)",
             "tipo": "renovacao",
             "total": 8892,
             "inicial": 8192,
             "diaria": 100
         },
-        "232": {
-            "nome": "📆 10GB Faseado Mensal",
-            "tipo": "faseado_mensal",
-            "total": 10240,
-            "inicial": 1024,
-            "diaria": 1024
-        },
-        "240": {
+        "320": {
             "nome": "♻️ 10GB+700 (Renovação)",
             "tipo": "renovacao",
             "total": 10940,
             "inicial": 10240,
             "diaria": 100
         },
-        "255": {
+        "155": {
+            "nome": "📉 5GB Faseado",
+            "tipo": "faseado",
+            "total": 5120,
+            "inicial": 1024,
+            "diaria": 1024
+        },
+        "305": {
             "nome": "📉 10GB Faseado",
             "tipo": "faseado",
             "total": 10240,
             "inicial": 1024,
             "diaria": 1024
         },
-        "381": {
+        "450": {
             "nome": "📉 15GB Faseado",
             "tipo": "faseado",
             "total": 15360,
             "inicial": 1024,
             "diaria": 1024
         },
-        "461": {
-            "nome": "📆 20GB Faseado Mensal",
-            "tipo": "faseado_mensal",
-            "total": 20480,
-            "inicial": 1024,
-            "diaria": 1024
-        },
-        "510": {
+        "600": {
             "nome": "📉 20GB Faseado",
             "tipo": "faseado",
             "total": 20480,
             "inicial": 1024,
             "diaria": 1024
         },
-        "700": {
+        "295": {
+            "nome": "📆 10GB Faseado Mensal",
+            "tipo": "faseado_mensal",
+            "total": 10240,
+            "inicial": 1024,
+            "diaria": 1024
+        },
+        "590": {
+            "nome": "📆 20GB Faseado Mensal",
+            "tipo": "faseado_mensal",
+            "total": 20480,
+            "inicial": 1024,
+            "diaria": 1024
+        },
+        "890": {
             "nome": "📆 30GB Faseado Mensal",
             "tipo": "faseado_mensal",
             "total": 30720,
@@ -568,14 +381,14 @@
         "120363409763663650@g.us": {
             "TABELAS": {
                 "24hrs": {
-                    "12": {
+                    "10": {
                         "quantidade": 350,
                         "nome": "350 MB 24h",
                         "quantidade_mb": 350,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "17": {
+                    "16": {
                         "quantidade": 550,
                         "nome": "550 MB 24h",
                         "quantidade_mb": 550,
@@ -596,91 +409,91 @@
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "28": {
+                    "30": {
                         "quantidade": 1024,
                         "nome": "1.0 GB 24h",
                         "quantidade_mb": 1024,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "33": {
+                    "36": {
                         "quantidade": 1228,
                         "nome": "1.2 GB 24h",
                         "quantidade_mb": 1228,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "36": {
+                    "39": {
                         "quantidade": 1331,
                         "nome": "1.3 GB 24h",
                         "quantidade_mb": 1331,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "44": {
+                    "48": {
                         "quantidade": 1638,
                         "nome": "1.6 GB 24h",
                         "quantidade_mb": 1638,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "56": {
+                    "60": {
                         "quantidade": 2048,
                         "nome": "2.0 GB 24h",
                         "quantidade_mb": 2048,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "84": {
+                    "90": {
                         "quantidade": 3072,
                         "nome": "3.0 GB 24h",
                         "quantidade_mb": 3072,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "112": {
+                    "120": {
                         "quantidade": 4096,
                         "nome": "4.0 GB 24h",
                         "quantidade_mb": 4096,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "136": {
+                    "150": {
                         "quantidade": 5120,
                         "nome": "5.0 GB 24h",
                         "quantidade_mb": 5120,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "168": {
+                    "180": {
                         "quantidade": 6144,
                         "nome": "6.0 GB 24h",
                         "quantidade_mb": 6144,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "196": {
+                    "210": {
                         "quantidade": 7168,
                         "nome": "7.0 GB 24h",
                         "quantidade_mb": 7168,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "224": {
+                    "240": {
                         "quantidade": 8192,
                         "nome": "8.0 GB 24h",
                         "quantidade_mb": 8192,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "252": {
+                    "270": {
                         "quantidade": 9216,
                         "nome": "9.0 GB 24h",
                         "quantidade_mb": 9216,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "280": {
+                    "300": {
                         "quantidade": 10240,
                         "nome": "10.0 GB 24h",
                         "quantidade_mb": 10240,
@@ -688,253 +501,9 @@
                         "tipo": "diario"
                     }
                 },
-                "semanal": {
-                    "47": {
-                        "quantidade": 1741,
-                        "nome": "1.7GB 7 Dias",
-                        "quantidade_mb": 1741,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 3,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "80": {
-                        "quantidade": 2970,
-                        "nome": "2.9GB 7 Dias",
-                        "quantidade_mb": 2970,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 4,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "90": {
-                        "quantidade": 3482,
-                        "nome": "3.4GB 7 Dias",
-                        "quantidade_mb": 3482,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 5,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "140": {
-                        "quantidade": 5427,
-                        "nome": "5.3GB 7 Dias",
-                        "quantidade_mb": 5427,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 6,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "190": {
-                        "quantidade": 7373,
-                        "nome": "7.2GB 7 Dias",
-                        "quantidade_mb": 7373,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 7,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "290": {
-                        "quantidade": 10957,
-                        "nome": "10.7GB 7 Dias",
-                        "quantidade_mb": 10957,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 8,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "380": {
-                        "quantidade": 14438,
-                        "nome": "14.1GB 7 Dias",
-                        "quantidade_mb": 14438,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 9,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "470": {
-                        "quantidade": 18022,
-                        "nome": "17.6GB 7 Dias",
-                        "quantidade_mb": 18022,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 10,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    }
-                },
-                "mensal": {
-                    "95": {
-                        "quantidade": 2867,
-                        "nome": "2.8GB Mensal",
-                        "quantidade_mb": 2867,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 1,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "170": {
-                        "quantidade": 5120,
-                        "nome": "5GB Mensal",
-                        "quantidade_mb": 5120,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 2,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "250": {
-                        "quantidade": 8192,
-                        "nome": "8GB Mensal",
-                        "quantidade_mb": 8192,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 3,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "285": {
-                        "quantidade": 10240,
-                        "nome": "10GB Mensal",
-                        "quantidade_mb": 10240,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 4,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "390": {
-                        "quantidade": 13312,
-                        "nome": "13GB Mensal",
-                        "quantidade_mb": 13312,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 5,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "550": {
-                        "quantidade": 15360,
-                        "nome": "15GB Mensal",
-                        "quantidade_mb": 15360,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 6,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "585": {
-                        "quantidade": 20480,
-                        "nome": "20GB Mensal",
-                        "quantidade_mb": 20480,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 7,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "800": {
-                        "quantidade": 25600,
-                        "nome": "25GB Mensal",
-                        "quantidade_mb": 25600,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 8,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "890": {
-                        "quantidade": 30720,
-                        "nome": "30GB Mensal",
-                        "quantidade_mb": 30720,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 9,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "1455": {
-                        "quantidade": 52224,
-                        "nome": "51GB Mensal",
-                        "quantidade_mb": 52224,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 10,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "2890": {
-                        "quantidade": 104448,
-                        "nome": "102GB Mensal",
-                        "quantidade_mb": 104448,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 11,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    }
-                },
-                "ilimitado": {
-                    "450": {
-                        "quantidade": 11264,
-                        "nome": "Vodacom 11GB + Minutos",
-                        "quantidade_mb": 11264,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 11264,
-                        "input_val": "1"
-                    },
-                    "469": {
-                        "quantidade": 9216,
-                        "nome": "Movitel 9GB + Minutos",
-                        "quantidade_mb": 9216,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 9216
-                    },
-                    "570": {
-                        "quantidade": 15360,
-                        "nome": "Vodacom 15GB + Minutos",
-                        "quantidade_mb": 15360,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 15360,
-                        "input_val": "1"
-                    },
-                    "850": {
-                        "quantidade": 25600,
-                        "nome": "Vodacom 25GB + Minutos",
-                        "quantidade_mb": 25600,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 25600,
-                        "input_val": "1"
-                    },
-                    "950": {
-                        "quantidade": 23552,
-                        "nome": "Movitel 23GB + Minutos",
-                        "quantidade_mb": 23552,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 23552
-                    },
-                    "1450": {
-                        "quantidade": 38912,
-                        "nome": "Movitel 38GB + Minutos",
-                        "quantidade_mb": 38912,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 38912
-                    }
-                },
+                "semanal": {},
+                "mensal": {},
+                "ilimitado": {},
                 "saldo": {
                     "183": {
                         "quantidade": 100,
@@ -1081,14 +650,14 @@
         "120363424022382579@g.us": {
             "TABELAS": {
                 "24hrs": {
-                    "12": {
+                    "10": {
                         "quantidade": 350,
                         "nome": "350 MB 24h",
                         "quantidade_mb": 350,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "17": {
+                    "16": {
                         "quantidade": 550,
                         "nome": "550 MB 24h",
                         "quantidade_mb": 550,
@@ -1109,91 +678,91 @@
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "28": {
+                    "30": {
                         "quantidade": 1024,
                         "nome": "1.0 GB 24h",
                         "quantidade_mb": 1024,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "33": {
+                    "36": {
                         "quantidade": 1228,
                         "nome": "1.2 GB 24h",
                         "quantidade_mb": 1228,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "36": {
+                    "39": {
                         "quantidade": 1331,
                         "nome": "1.3 GB 24h",
                         "quantidade_mb": 1331,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "44": {
+                    "48": {
                         "quantidade": 1638,
                         "nome": "1.6 GB 24h",
                         "quantidade_mb": 1638,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "56": {
+                    "60": {
                         "quantidade": 2048,
                         "nome": "2.0 GB 24h",
                         "quantidade_mb": 2048,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "84": {
+                    "90": {
                         "quantidade": 3072,
                         "nome": "3.0 GB 24h",
                         "quantidade_mb": 3072,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "112": {
+                    "120": {
                         "quantidade": 4096,
                         "nome": "4.0 GB 24h",
                         "quantidade_mb": 4096,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "136": {
+                    "150": {
                         "quantidade": 5120,
                         "nome": "5.0 GB 24h",
                         "quantidade_mb": 5120,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "168": {
+                    "180": {
                         "quantidade": 6144,
                         "nome": "6.0 GB 24h",
                         "quantidade_mb": 6144,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "196": {
+                    "210": {
                         "quantidade": 7168,
                         "nome": "7.0 GB 24h",
                         "quantidade_mb": 7168,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "224": {
+                    "240": {
                         "quantidade": 8192,
                         "nome": "8.0 GB 24h",
                         "quantidade_mb": 8192,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "252": {
+                    "270": {
                         "quantidade": 9216,
                         "nome": "9.0 GB 24h",
                         "quantidade_mb": 9216,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "280": {
+                    "300": {
                         "quantidade": 10240,
                         "nome": "10.0 GB 24h",
                         "quantidade_mb": 10240,
@@ -1201,253 +770,9 @@
                         "tipo": "diario"
                     }
                 },
-                "semanal": {
-                    "47": {
-                        "quantidade": 1741,
-                        "nome": "1.7GB 7 Dias",
-                        "quantidade_mb": 1741,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 3,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "80": {
-                        "quantidade": 2970,
-                        "nome": "2.9GB 7 Dias",
-                        "quantidade_mb": 2970,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 4,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "90": {
-                        "quantidade": 3482,
-                        "nome": "3.4GB 7 Dias",
-                        "quantidade_mb": 3482,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 5,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "140": {
-                        "quantidade": 5427,
-                        "nome": "5.3GB 7 Dias",
-                        "quantidade_mb": 5427,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 6,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "190": {
-                        "quantidade": 7373,
-                        "nome": "7.2GB 7 Dias",
-                        "quantidade_mb": 7373,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 7,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "290": {
-                        "quantidade": 10957,
-                        "nome": "10.7GB 7 Dias",
-                        "quantidade_mb": 10957,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 8,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "380": {
-                        "quantidade": 14438,
-                        "nome": "14.1GB 7 Dias",
-                        "quantidade_mb": 14438,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 9,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "470": {
-                        "quantidade": 18022,
-                        "nome": "17.6GB 7 Dias",
-                        "quantidade_mb": 18022,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 10,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    }
-                },
-                "mensal": {
-                    "95": {
-                        "quantidade": 2867,
-                        "nome": "2.8GB Mensal",
-                        "quantidade_mb": 2867,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 1,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "170": {
-                        "quantidade": 5120,
-                        "nome": "5GB Mensal",
-                        "quantidade_mb": 5120,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 2,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "250": {
-                        "quantidade": 8192,
-                        "nome": "8GB Mensal",
-                        "quantidade_mb": 8192,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 3,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "285": {
-                        "quantidade": 10240,
-                        "nome": "10GB Mensal",
-                        "quantidade_mb": 10240,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 4,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "390": {
-                        "quantidade": 13312,
-                        "nome": "13GB Mensal",
-                        "quantidade_mb": 13312,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 5,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "550": {
-                        "quantidade": 15360,
-                        "nome": "15GB Mensal",
-                        "quantidade_mb": 15360,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 6,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "585": {
-                        "quantidade": 20480,
-                        "nome": "20GB Mensal",
-                        "quantidade_mb": 20480,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 7,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "800": {
-                        "quantidade": 25600,
-                        "nome": "25GB Mensal",
-                        "quantidade_mb": 25600,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 8,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "890": {
-                        "quantidade": 30720,
-                        "nome": "30GB Mensal",
-                        "quantidade_mb": 30720,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 9,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "1455": {
-                        "quantidade": 52224,
-                        "nome": "51GB Mensal",
-                        "quantidade_mb": 52224,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 10,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "2890": {
-                        "quantidade": 104448,
-                        "nome": "102GB Mensal",
-                        "quantidade_mb": 104448,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 11,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    }
-                },
-                "ilimitado": {
-                    "450": {
-                        "quantidade": 11264,
-                        "nome": "Vodacom 11GB + Minutos",
-                        "quantidade_mb": 11264,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 11264,
-                        "input_val": "1"
-                    },
-                    "469": {
-                        "quantidade": 9216,
-                        "nome": "Movitel 9GB + Minutos",
-                        "quantidade_mb": 9216,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 9216
-                    },
-                    "570": {
-                        "quantidade": 15360,
-                        "nome": "Vodacom 15GB + Minutos",
-                        "quantidade_mb": 15360,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 15360,
-                        "input_val": "1"
-                    },
-                    "850": {
-                        "quantidade": 25600,
-                        "nome": "Vodacom 25GB + Minutos",
-                        "quantidade_mb": 25600,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 25600,
-                        "input_val": "1"
-                    },
-                    "950": {
-                        "quantidade": 23552,
-                        "nome": "Movitel 23GB + Minutos",
-                        "quantidade_mb": 23552,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 23552
-                    },
-                    "1450": {
-                        "quantidade": 38912,
-                        "nome": "Movitel 38GB + Minutos",
-                        "quantidade_mb": 38912,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 38912
-                    }
-                },
+                "semanal": {},
+                "mensal": {},
+                "ilimitado": {},
                 "saldo": {
                     "183": {
                         "quantidade": 100,
@@ -1594,14 +919,14 @@
         "120363426787478258@g.us": {
             "TABELAS": {
                 "24hrs": {
-                    "12": {
+                    "10": {
                         "quantidade": 350,
                         "nome": "350 MB 24h",
                         "quantidade_mb": 350,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "17": {
+                    "16": {
                         "quantidade": 550,
                         "nome": "550 MB 24h",
                         "quantidade_mb": 550,
@@ -1622,91 +947,91 @@
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "28": {
+                    "30": {
                         "quantidade": 1024,
                         "nome": "1.0 GB 24h",
                         "quantidade_mb": 1024,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "33": {
+                    "36": {
                         "quantidade": 1228,
                         "nome": "1.2 GB 24h",
                         "quantidade_mb": 1228,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "36": {
+                    "39": {
                         "quantidade": 1331,
                         "nome": "1.3 GB 24h",
                         "quantidade_mb": 1331,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "44": {
+                    "48": {
                         "quantidade": 1638,
                         "nome": "1.6 GB 24h",
                         "quantidade_mb": 1638,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "56": {
+                    "60": {
                         "quantidade": 2048,
                         "nome": "2.0 GB 24h",
                         "quantidade_mb": 2048,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "84": {
+                    "90": {
                         "quantidade": 3072,
                         "nome": "3.0 GB 24h",
                         "quantidade_mb": 3072,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "112": {
+                    "120": {
                         "quantidade": 4096,
                         "nome": "4.0 GB 24h",
                         "quantidade_mb": 4096,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "136": {
+                    "150": {
                         "quantidade": 5120,
                         "nome": "5.0 GB 24h",
                         "quantidade_mb": 5120,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "168": {
+                    "180": {
                         "quantidade": 6144,
                         "nome": "6.0 GB 24h",
                         "quantidade_mb": 6144,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "196": {
+                    "210": {
                         "quantidade": 7168,
                         "nome": "7.0 GB 24h",
                         "quantidade_mb": 7168,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "224": {
+                    "240": {
                         "quantidade": 8192,
                         "nome": "8.0 GB 24h",
                         "quantidade_mb": 8192,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "252": {
+                    "270": {
                         "quantidade": 9216,
                         "nome": "9.0 GB 24h",
                         "quantidade_mb": 9216,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "280": {
+                    "300": {
                         "quantidade": 10240,
                         "nome": "10.0 GB 24h",
                         "quantidade_mb": 10240,
@@ -1714,253 +1039,9 @@
                         "tipo": "diario"
                     }
                 },
-                "semanal": {
-                    "47": {
-                        "quantidade": 1741,
-                        "nome": "1.7GB 7 Dias",
-                        "quantidade_mb": 1741,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 3,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "80": {
-                        "quantidade": 2970,
-                        "nome": "2.9GB 7 Dias",
-                        "quantidade_mb": 2970,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 4,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "90": {
-                        "quantidade": 3482,
-                        "nome": "3.4GB 7 Dias",
-                        "quantidade_mb": 3482,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 5,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "140": {
-                        "quantidade": 5427,
-                        "nome": "5.3GB 7 Dias",
-                        "quantidade_mb": 5427,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 6,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "190": {
-                        "quantidade": 7373,
-                        "nome": "7.2GB 7 Dias",
-                        "quantidade_mb": 7373,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 7,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "290": {
-                        "quantidade": 10957,
-                        "nome": "10.7GB 7 Dias",
-                        "quantidade_mb": 10957,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 8,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "380": {
-                        "quantidade": 14438,
-                        "nome": "14.1GB 7 Dias",
-                        "quantidade_mb": 14438,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 9,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "470": {
-                        "quantidade": 18022,
-                        "nome": "17.6GB 7 Dias",
-                        "quantidade_mb": 18022,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 10,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    }
-                },
-                "mensal": {
-                    "95": {
-                        "quantidade": 2867,
-                        "nome": "2.8GB Mensal",
-                        "quantidade_mb": 2867,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 1,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "170": {
-                        "quantidade": 5120,
-                        "nome": "5GB Mensal",
-                        "quantidade_mb": 5120,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 2,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "250": {
-                        "quantidade": 8192,
-                        "nome": "8GB Mensal",
-                        "quantidade_mb": 8192,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 3,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "285": {
-                        "quantidade": 10240,
-                        "nome": "10GB Mensal",
-                        "quantidade_mb": 10240,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 4,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "390": {
-                        "quantidade": 13312,
-                        "nome": "13GB Mensal",
-                        "quantidade_mb": 13312,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 5,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "550": {
-                        "quantidade": 15360,
-                        "nome": "15GB Mensal",
-                        "quantidade_mb": 15360,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 6,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "585": {
-                        "quantidade": 20480,
-                        "nome": "20GB Mensal",
-                        "quantidade_mb": 20480,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 7,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "800": {
-                        "quantidade": 25600,
-                        "nome": "25GB Mensal",
-                        "quantidade_mb": 25600,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 8,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "890": {
-                        "quantidade": 30720,
-                        "nome": "30GB Mensal",
-                        "quantidade_mb": 30720,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 9,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "1455": {
-                        "quantidade": 52224,
-                        "nome": "51GB Mensal",
-                        "quantidade_mb": 52224,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 10,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "2890": {
-                        "quantidade": 104448,
-                        "nome": "102GB Mensal",
-                        "quantidade_mb": 104448,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 11,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    }
-                },
-                "ilimitado": {
-                    "450": {
-                        "quantidade": 11264,
-                        "nome": "Vodacom 11GB + Minutos",
-                        "quantidade_mb": 11264,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 11264,
-                        "input_val": "1"
-                    },
-                    "469": {
-                        "quantidade": 9216,
-                        "nome": "Movitel 9GB + Minutos",
-                        "quantidade_mb": 9216,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 9216
-                    },
-                    "570": {
-                        "quantidade": 15360,
-                        "nome": "Vodacom 15GB + Minutos",
-                        "quantidade_mb": 15360,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 15360,
-                        "input_val": "1"
-                    },
-                    "850": {
-                        "quantidade": 25600,
-                        "nome": "Vodacom 25GB + Minutos",
-                        "quantidade_mb": 25600,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 25600,
-                        "input_val": "1"
-                    },
-                    "950": {
-                        "quantidade": 23552,
-                        "nome": "Movitel 23GB + Minutos",
-                        "quantidade_mb": 23552,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 23552
-                    },
-                    "1450": {
-                        "quantidade": 38912,
-                        "nome": "Movitel 38GB + Minutos",
-                        "quantidade_mb": 38912,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 38912
-                    }
-                },
+                "semanal": {},
+                "mensal": {},
+                "ilimitado": {},
                 "saldo": {
                     "183": {
                         "quantidade": 100,
@@ -2107,14 +1188,14 @@
         "120363424819563179@g.us": {
             "TABELAS": {
                 "24hrs": {
-                    "12": {
+                    "10": {
                         "quantidade": 350,
                         "nome": "350 MB 24h",
                         "quantidade_mb": 350,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "17": {
+                    "16": {
                         "quantidade": 550,
                         "nome": "550 MB 24h",
                         "quantidade_mb": 550,
@@ -2135,91 +1216,91 @@
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "28": {
+                    "30": {
                         "quantidade": 1024,
                         "nome": "1.0 GB 24h",
                         "quantidade_mb": 1024,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "33": {
+                    "36": {
                         "quantidade": 1228,
                         "nome": "1.2 GB 24h",
                         "quantidade_mb": 1228,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "36": {
+                    "39": {
                         "quantidade": 1331,
                         "nome": "1.3 GB 24h",
                         "quantidade_mb": 1331,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "44": {
+                    "48": {
                         "quantidade": 1638,
                         "nome": "1.6 GB 24h",
                         "quantidade_mb": 1638,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "56": {
+                    "60": {
                         "quantidade": 2048,
                         "nome": "2.0 GB 24h",
                         "quantidade_mb": 2048,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "84": {
+                    "90": {
                         "quantidade": 3072,
                         "nome": "3.0 GB 24h",
                         "quantidade_mb": 3072,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "112": {
+                    "120": {
                         "quantidade": 4096,
                         "nome": "4.0 GB 24h",
                         "quantidade_mb": 4096,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "136": {
+                    "150": {
                         "quantidade": 5120,
                         "nome": "5.0 GB 24h",
                         "quantidade_mb": 5120,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "168": {
+                    "180": {
                         "quantidade": 6144,
                         "nome": "6.0 GB 24h",
                         "quantidade_mb": 6144,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "196": {
+                    "210": {
                         "quantidade": 7168,
                         "nome": "7.0 GB 24h",
                         "quantidade_mb": 7168,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "224": {
+                    "240": {
                         "quantidade": 8192,
                         "nome": "8.0 GB 24h",
                         "quantidade_mb": 8192,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "252": {
+                    "270": {
                         "quantidade": 9216,
                         "nome": "9.0 GB 24h",
                         "quantidade_mb": 9216,
                         "periodo": "24hrs",
                         "tipo": "diario"
                     },
-                    "280": {
+                    "300": {
                         "quantidade": 10240,
                         "nome": "10.0 GB 24h",
                         "quantidade_mb": 10240,
@@ -2227,253 +1308,9 @@
                         "tipo": "diario"
                     }
                 },
-                "semanal": {
-                    "47": {
-                        "quantidade": 1741,
-                        "nome": "1.7GB 7 Dias",
-                        "quantidade_mb": 1741,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 3,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "80": {
-                        "quantidade": 2970,
-                        "nome": "2.9GB 7 Dias",
-                        "quantidade_mb": 2970,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 4,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "90": {
-                        "quantidade": 3482,
-                        "nome": "3.4GB 7 Dias",
-                        "quantidade_mb": 3482,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 5,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "140": {
-                        "quantidade": 5427,
-                        "nome": "5.3GB 7 Dias",
-                        "quantidade_mb": 5427,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 6,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "190": {
-                        "quantidade": 7373,
-                        "nome": "7.2GB 7 Dias",
-                        "quantidade_mb": 7373,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 7,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "290": {
-                        "quantidade": 10957,
-                        "nome": "10.7GB 7 Dias",
-                        "quantidade_mb": 10957,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 8,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "380": {
-                        "quantidade": 14438,
-                        "nome": "14.1GB 7 Dias",
-                        "quantidade_mb": 14438,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 9,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "470": {
-                        "quantidade": 18022,
-                        "nome": "17.6GB 7 Dias",
-                        "quantidade_mb": 18022,
-                        "periodo": "semanal",
-                        "tipo": "semanal",
-                        "input_val": 10,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    }
-                },
-                "mensal": {
-                    "95": {
-                        "quantidade": 2867,
-                        "nome": "2.8GB Mensal",
-                        "quantidade_mb": 2867,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 1,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "170": {
-                        "quantidade": 5120,
-                        "nome": "5GB Mensal",
-                        "quantidade_mb": 5120,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 2,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "250": {
-                        "quantidade": 8192,
-                        "nome": "8GB Mensal",
-                        "quantidade_mb": 8192,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 3,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "285": {
-                        "quantidade": 10240,
-                        "nome": "10GB Mensal",
-                        "quantidade_mb": 10240,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 4,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "390": {
-                        "quantidade": 13312,
-                        "nome": "13GB Mensal",
-                        "quantidade_mb": 13312,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 5,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "550": {
-                        "quantidade": 15360,
-                        "nome": "15GB Mensal",
-                        "quantidade_mb": 15360,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 6,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "585": {
-                        "quantidade": 20480,
-                        "nome": "20GB Mensal",
-                        "quantidade_mb": 20480,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 7,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "800": {
-                        "quantidade": 25600,
-                        "nome": "25GB Mensal",
-                        "quantidade_mb": 25600,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 8,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "890": {
-                        "quantidade": 30720,
-                        "nome": "30GB Mensal",
-                        "quantidade_mb": 30720,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 9,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "1450": {
-                        "quantidade": 52224,
-                        "nome": "51GB Mensal",
-                        "quantidade_mb": 52224,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 10,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    },
-                    "2890": {
-                        "quantidade": 104448,
-                        "nome": "102GB Mensal",
-                        "quantidade_mb": 104448,
-                        "periodo": "mensal",
-                        "tipo": "mensal",
-                        "input_val": 11,
-                        "porta_obrigatoria": 8077,
-                        "permite_retry": false
-                    }
-                },
-                "ilimitado": {
-                    "450": {
-                        "quantidade": 11264,
-                        "nome": "Vodacom 11GB + Minutos",
-                        "quantidade_mb": 11264,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 11264,
-                        "input_val": "1"
-                    },
-                    "469": {
-                        "quantidade": 9216,
-                        "nome": "Movitel 9GB + Minutos",
-                        "quantidade_mb": 9216,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 9216
-                    },
-                    "570": {
-                        "quantidade": 15360,
-                        "nome": "Vodacom 15GB + Minutos",
-                        "quantidade_mb": 15360,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 15360,
-                        "input_val": "1"
-                    },
-                    "850": {
-                        "quantidade": 25600,
-                        "nome": "Vodacom 25GB + Minutos",
-                        "quantidade_mb": 25600,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 25600,
-                        "input_val": "1"
-                    },
-                    "950": {
-                        "quantidade": 23552,
-                        "nome": "Movitel 23GB + Minutos",
-                        "quantidade_mb": 23552,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 23552
-                    },
-                    "1450": {
-                        "quantidade": 38912,
-                        "nome": "Movitel 38GB + Minutos",
-                        "quantidade_mb": 38912,
-                        "periodo": "ilimitado",
-                        "tipo": "ilimitado",
-                        "ativacao_mb": 38912
-                    }
-                },
+                "semanal": {},
+                "mensal": {},
+                "ilimitado": {},
                 "saldo": {}
             },
             "PLANOS_ESPECIAIS": {

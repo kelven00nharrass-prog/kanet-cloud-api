@@ -6575,21 +6575,17 @@ const scheduledPlans   = new Map(); // planId ? planDoc
 
 // -- Tabela Oficial de Planos Especiais com Fallback Permanente ---------------
 const DEFAULT_PLANOS_ESPECIAIS = {
-  // -- Renovável -------------------------------------------------------------
-  "76":   { nome: "?? 3GB+700 (Renovação)",   tipo: "renovavel",      total: 3772,  inicial: 3072,  diaria: 100  },
-  "120":  { nome: "?? 5GB+700 (Renovação)",   tipo: "renovavel",      total: 5820,  inicial: 5120,  diaria: 100  },
-  "195":  { nome: "?? 8GB+700 (Renovação)",   tipo: "renovavel",      total: 8892,  inicial: 8192,  diaria: 100  },
-  "240":  { nome: "?? 10GB+700 (Renovação)",  tipo: "renovavel",      total: 10940, inicial: 10240, diaria: 100  },
-  // -- Faseado Automático ----------------------------------------------------
-  "130":  { nome: "?? 5GB Faseado (1GB/dia)",  tipo: "faseado",        total: 5120,  inicial: 1024,  diaria: 1024 },
-  "255":  { nome: "?? 10GB Faseado (1GB/dia)", tipo: "faseado",        total: 10240, inicial: 1024,  diaria: 1024 },
-  "381":  { nome: "?? 15GB Faseado (1GB/dia)", tipo: "faseado",        total: 15360, inicial: 1024,  diaria: 1024 },
-  "510":  { nome: "?? 20GB Faseado (1GB/dia)", tipo: "faseado",        total: 20480, inicial: 1024,  diaria: 1024 },
-  // -- Faseado Mensal Interativo (cliente define quanto quer por dia) ----------
-  // Base: 1GB/dia � cliente pode definir outra quantidade ao subscrever
-  "232": { nome: "?? 10GB Faseado Mensal", tipo: "faseado_mensal", total: 10240, inicial: 1024, diaria: 1024 },
-  "461": { nome: "?? 20GB Faseado Mensal", tipo: "faseado_mensal", total: 20480, inicial: 1024, diaria: 1024 },
-  "700": { nome: "?? 30GB Faseado Mensal", tipo: "faseado_mensal", total: 30720, inicial: 1024, diaria: 1024 }
+  "110":  { nome: "♻️ 3GB+700 (Renovação)",   tipo: "renovavel",      total: 3772,  inicial: 3072,  diaria: 100  },
+  "170":  { nome: "♻️ 5GB+700 (Renovação)",   tipo: "renovavel",      total: 5820,  inicial: 5120,  diaria: 100  },
+  "260":  { nome: "♻️ 8GB+700 (Renovação)",   tipo: "renovavel",      total: 8892,  inicial: 8192,  diaria: 100  },
+  "320":  { nome: "♻️ 10GB+700 (Renovação)",  tipo: "renovavel",      total: 10940, inicial: 10240, diaria: 100  },
+  "155":  { nome: "📉 5GB Faseado (1GB/dia)",  tipo: "faseado",        total: 5120,  inicial: 1024,  diaria: 1024 },
+  "305":  { nome: "📉 10GB Faseado (1GB/dia)", tipo: "faseado",        total: 10240, inicial: 1024,  diaria: 1024 },
+  "450":  { nome: "📉 15GB Faseado (1GB/dia)", tipo: "faseado",        total: 15360, inicial: 1024,  diaria: 1024 },
+  "600":  { nome: "📉 20GB Faseado (1GB/dia)", tipo: "faseado",        total: 20480, inicial: 1024,  diaria: 1024 },
+  "295":  { nome: "📆 10GB Faseado Mensal",    tipo: "faseado_mensal", total: 10240, inicial: 1024,  diaria: 1024 },
+  "590":  { nome: "📆 20GB Faseado Mensal",    tipo: "faseado_mensal", total: 20480, inicial: 1024,  diaria: 1024 },
+  "890":  { nome: "📆 30GB Faseado Mensal",    tipo: "faseado_mensal", total: 30720, inicial: 1024,  diaria: 1024 }
 };
 
 function getPlanosEspeciaisConfig() {
@@ -6612,7 +6608,7 @@ function getPlanosEspeciaisConfig() {
       }
     } catch(e) { console.warn('?? [CONFIG] Falha ao carregar PLANOS_ESPECIAIS de ../bot_config.js:', e.message); }
   }
-  return { ...DEFAULT_PLANOS_ESPECIAIS, ...planos };
+  return Object.keys(planos).length > 0 ? planos : DEFAULT_PLANOS_ESPECIAIS;
 }
 
 // -- Persist�ncia --------------------------------------------------------------
