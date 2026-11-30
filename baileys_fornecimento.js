@@ -110,12 +110,19 @@ function getFornecimentoConfig() {
     const cfg = loadLiveBotConfig();
     let localCfg = {};
     try { localCfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'local_config.json'), 'utf8')); } catch (_) {}
-    const mpesaNum = cfg.FORNECIMENTO_MPESA_NUMBER || localCfg.mpesa_number || cfg.MPESA_NUMBER || '856268811';
-    const mpesaName = cfg.FORNECIMENTO_MPESA_NAME || localCfg.mpesa_name || cfg.MPESA_NAME || 'Kelven Junior Anabela Nharrava';
-    const emolaNum = cfg.FORNECIMENTO_EMOLA_NUMBER || localCfg.emola_number || cfg.EMOLA_NUMBER || '879691565';
-    const emolaName = cfg.FORNECIMENTO_EMOLA_NAME || localCfg.emola_name || cfg.EMOLA_NAME || 'Kelven Junior Anabela Nharrava';
-    const sysName = (localCfg.nome_sistema || cfg.NOME_SISTEMA || 'KA-NET').toUpperCase();
-    return { cfg, mpesaNum, mpesaName, emolaNum, emolaName, sysName };
+
+    // Números de pagamento exclusivos do Fornecimento — SEM fallback para números hardcoded
+    const mpesaNum  = cfg.FORNECIMENTO_MPESA_NUMBER  || localCfg.fornecimento_mpesa_number  || '';
+    const mpesaName = cfg.FORNECIMENTO_MPESA_NAME    || localCfg.fornecimento_mpesa_name    || '';
+    const emolaNum  = cfg.FORNECIMENTO_EMOLA_NUMBER  || localCfg.fornecimento_emola_number  || '';
+    const emolaName = cfg.FORNECIMENTO_EMOLA_NAME    || localCfg.fornecimento_emola_name    || '';
+    const sysName   = (localCfg.nome_sistema || cfg.NOME_SISTEMA || 'KA-NET').toUpperCase();
+
+    // Grupos de notificações e erros exclusivos do Fornecimento
+    const grupoNotif  = cfg.FORNECIMENTO_GRUPO_NOTIFICACOES || localCfg.fornecimento_grupo_notificacoes || '';
+    const grupoErros  = cfg.FORNECIMENTO_GRUPO_ERROS        || localCfg.fornecimento_grupo_erros        || '';
+
+    return { cfg, mpesaNum, mpesaName, emolaNum, emolaName, sysName, grupoNotif, grupoErros };
 }
 
 function isSenderMaster(msg, senderJid) {
@@ -133,17 +140,20 @@ function isSenderMaster(msg, senderJid) {
     return Boolean(msg.key.fromMe) || (senderClean && masterList.some(m => senderClean.endsWith(m) || m.endsWith(senderClean)));
 }
 
-// Faz um pedido HTTP ao servidor local (server.js) sem depender de axios
-function httpLocal(method, path, body = null) {
+// Faz pedido HTTP ao server.js local sem precisar de axios
+function httpLocal(method, urlPath, body = null) {
     return new Promise((resolve, reject) => {
         const port = process.env.PORT || 3000;
         const data = body ? JSON.stringify(body) : null;
         const opts = {
             hostname: '127.0.0.1',
             port,
-            path,
+            path: urlPath,
             method,
-            headers: { 'Content-Type': 'application/json', ...(data ? { 'Content-Length': Buffer.byteLength(data) } : {}) }
+            headers: {
+                'Content-Type': 'application/json',
+                ...(data ? { 'Content-Length': Buffer.byteLength(data) } : {})
+            }
         };
         const req = http.request(opts, res => {
             let raw = '';
@@ -162,14 +172,14 @@ function getMenuFornecimento() {
     const tabInternet = (cfg.TABELAS_FORNECIMENTO_INTERNET && Object.keys(cfg.TABELAS_FORNECIMENTO_INTERNET).length > 0)
         ? cfg.TABELAS_FORNECIMENTO_INTERNET
         : {
-            "254": { quantidade_mb: 10240, nome: "10.0 GB Fornecimento" },
-            "508": { quantidade_mb: 20480, nome: "20.0 GB Fornecimento" },
-            "762": { quantidade_mb: 30720, nome: "30.0 GB Fornecimento" },
-            "1016": { quantidade_mb: 40960, nome: "40.0 GB Fornecimento" },
-            "1270": { quantidade_mb: 51200, nome: "50.0 GB Fornecimento" },
-            "1524": { quantidade_mb: 61440, nome: "60.0 GB Fornecimento" },
-            "1778": { quantidade_mb: 71680, nome: "70.0 GB Fornecimento" },
-            "2032": { quantidade_mb: 81920, nome: "80.0 GB Fornecimento" }
+            '254':  { quantidade_mb: 10240, nome: '10.0 GB Fornecimento' },
+            '508':  { quantidade_mb: 20480, nome: '20.0 GB Fornecimento' },
+            '762':  { quantidade_mb: 30720, nome: '30.0 GB Fornecimento' },
+            '1016': { quantidade_mb: 40960, nome: '40.0 GB Fornecimento' },
+            '1270': { quantidade_mb: 51200, nome: '50.0 GB Fornecimento' },
+            '1524': { quantidade_mb: 61440, nome: '60.0 GB Fornecimento' },
+            '1778': { quantidade_mb: 71680, nome: '70.0 GB Fornecimento' },
+            '2032': { quantidade_mb: 81920, nome: '80.0 GB Fornecimento' }
         };
 
     let internetBlock = '';
@@ -180,6 +190,13 @@ function getMenuFornecimento() {
         internetBlock += `│ 🔹 *${gbLabel.padEnd(7)}* ➔ *${preco} MT*\n`;
     }
 
+    const pagBlock = (mpesaNum || emolaNum)
+        ? `💳 *FORMAS DE PAGAMENTO*\n` +
+          (mpesaNum ? `▫️ *M-Pesa:* \`${mpesaNum}\`${mpesaName ? ` (${mpesaName})` : ''}\n` : '') +
+          (emolaNum ? `▫️ *e-Mola:* \`${emolaNum}\`${emolaName ? ` (${emolaName})` : ''}\n` : '') +
+          `\n`
+        : `⚠️ _Pagamento ainda não configurado. Contacte o administrador._\n\n`;
+
     return `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
            `  🚀 *${sysName} • FORNECIMENTO INTERNET*\n` +
            `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n` +
@@ -188,13 +205,11 @@ function getMenuFornecimento() {
            `╭─────────────────────────────╮\n` +
            `${internetBlock}` +
            `╰─────────────────────────────╯\n\n` +
-           `💳 *FORMAS DE PAGAMENTO*\n` +
-           `▫️ *M-Pesa:* \`${mpesaNum}\` (${mpesaName})\n` +
-           `▫️ *e-Mola:* \`${emolaNum}\` (${emolaName})\n\n` +
+           `${pagBlock}` +
            `⚡ *COMO COMPRAR*\n` +
            `1️⃣ Transfira o valor exato do pacote.\n` +
            `2️⃣ Envie o comprovativo aqui para ativação automática.\n\n` +
-           `💡 _Para ver a tabela de saldo/crédito, envie *Saldo* ou *Crédito*._\n` +
+           `💡 _Para saldo/crédito, envie *Saldo*. Para pagamentos, envie *Pagamento*._\n` +
            `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
 }
 
@@ -213,6 +228,13 @@ function getMenuSaldoFornecimento() {
         saldoBlock = `│ ⚠️ _Tabela de saldo ainda não configurada._\n`;
     }
 
+    const pagBlock = (mpesaNum || emolaNum)
+        ? `💳 *FORMAS DE PAGAMENTO*\n` +
+          (mpesaNum ? `▫️ *M-Pesa:* \`${mpesaNum}\`${mpesaName ? ` (${mpesaName})` : ''}\n` : '') +
+          (emolaNum ? `▫️ *e-Mola:* \`${emolaNum}\`${emolaName ? ` (${emolaName})` : ''}\n` : '') +
+          `\n`
+        : `⚠️ _Pagamento ainda não configurado. Contacte o administrador._\n\n`;
+
     return `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
            `  💳 *${sysName} • FORNECIMENTO DE SALDO*\n` +
            `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n` +
@@ -221,29 +243,31 @@ function getMenuSaldoFornecimento() {
            `╭─────────────────────────────╮\n` +
            `${saldoBlock}` +
            `╰─────────────────────────────╯\n\n` +
-           `💳 *FORMAS DE PAGAMENTO*\n` +
-           `▫️ *M-Pesa:* \`${mpesaNum}\` (${mpesaName})\n` +
-           `▫️ *e-Mola:* \`${emolaNum}\` (${emolaName})\n\n` +
+           `${pagBlock}` +
            `⚡ *COMO COMPRAR*\n` +
            `1️⃣ Transfira o valor exato da tabela.\n` +
            `2️⃣ Envie o comprovativo aqui para entrega automática.\n\n` +
-           `💡 _Para ver a tabela de internet, envie *Tabela*._\n` +
+           `💡 _Para internet, envie *Tabela*._\n` +
            `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
 }
 
 function getPagamentoFornecimento() {
     const { mpesaNum, mpesaName, emolaNum, emolaName, sysName } = getFornecimentoConfig();
 
+    const mpesaBlock = mpesaNum
+        ? `📱 *M-PESA*\n▫️ *Número:* \`${mpesaNum}\`\n` + (mpesaName ? `▫️ *Titular:* *${mpesaName}*\n\n` : '\n')
+        : `📱 *M-PESA*\n⚠️ _Não configurado_\n\n`;
+
+    const emolaBlock = emolaNum
+        ? `📱 *E-MOLA*\n▫️ *Número:* \`${emolaNum}\`\n` + (emolaName ? `▫️ *Titular:* *${emolaName}*\n\n` : '\n')
+        : `📱 *E-MOLA*\n⚠️ _Não configurado_\n\n`;
+
     return `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
            `  💳 *${sysName} • FORMAS DE PAGAMENTO*\n` +
            `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n` +
            `_Contas oficiais para pagamentos de Fornecimento_\n\n` +
-           `📱 *M-PESA*\n` +
-           `▫️ *Número:* \`${mpesaNum}\`\n` +
-           (mpesaName ? `▫️ *Titular:* *${mpesaName}*\n\n` : '\n') +
-           `📱 *E-MOLA*\n` +
-           `▫️ *Número:* \`${emolaNum}\`\n` +
-           (emolaName ? `▫️ *Titular:* *${emolaName}*\n\n` : '\n') +
+           `${mpesaBlock}` +
+           `${emolaBlock}` +
            `⚡ *COMO FINALIZAR*\n` +
            `1️⃣ Transfira o valor exato do pacote ou saldo.\n` +
            `2️⃣ Encaminhe o SMS comprovativo para este WhatsApp.\n\n` +
@@ -285,7 +309,7 @@ async function startWhatsApp(orderCallback, db = null) {
             logger: pino({ level: 'silent' }),
             printQRInTerminal: false,
             auth: state,
-            browser: ['Axion Fornecimento', 'Chrome', '1.0.0'],
+            browser: ['KaNet Fornecimento', 'Chrome', '1.0.0'],
             syncFullHistory: false,
             markOnlineOnConnect: false,
             generateHighQualityLinkPreview: false,
@@ -294,9 +318,7 @@ async function startWhatsApp(orderCallback, db = null) {
 
         sock.ev.on('creds.update', async () => {
             await saveCreds();
-            if (firestoreDbInstance) {
-                backupAuthToFirestore(firestoreDbInstance);
-            }
+            if (firestoreDbInstance) backupAuthToFirestore(firestoreDbInstance);
         });
 
         sock.ev.on('connection.update', async (update) => {
@@ -337,29 +359,29 @@ async function startWhatsApp(orderCallback, db = null) {
                 currentQrBase64 = null;
                 reconnectAttempts = 0;
                 connectedUser = sock?.user?.id?.split(':')[0] || sock?.user?.id || 'Conectado';
-                addLog(`✅ WhatsApp Fornecimento CONECTADO com SUCESSO! Número: ${connectedUser}`);
-                if (firestoreDbInstance) {
-                    backupAuthToFirestore(firestoreDbInstance);
-                }
+                addLog(`✅ WhatsApp Fornecimento CONECTADO! Número: ${connectedUser}`);
+                if (firestoreDbInstance) backupAuthToFirestore(firestoreDbInstance);
             }
         });
 
-        // Receptor de Mensagens
+        // ── RECEPTOR DE MENSAGENS ──────────────────────────────────────────────
         sock.ev.on('messages.upsert', async ({ messages, type }) => {
             if (type !== 'notify') return;
             for (const msg of messages) {
                 if (!msg.message || msg.key.fromMe) continue;
 
                 const senderJid = msg.key.remoteJid;
-                const text = (msg.message.conversation ||
-                              msg.message.extendedTextMessage?.text ||
-                              msg.message.imageMessage?.caption || '').trim();
+                const text = (
+                    msg.message.conversation ||
+                    msg.message.extendedTextMessage?.text ||
+                    msg.message.imageMessage?.caption || ''
+                ).trim();
 
                 if (!text) continue;
 
                 const textLower = text.toLowerCase();
 
-                // ── COMANDO .fila (VER FILA DE ORDENS) ──
+                // ── .fila (VER FILA DE ORDENS) ──────────────────────────────
                 if (textLower === '.fila' || textLower === '!fila' || textLower === '/fila' || textLower === 'fila') {
                     if (!isSenderMaster(msg, senderJid)) {
                         await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
@@ -371,51 +393,49 @@ async function startWhatsApp(orderCallback, db = null) {
                         const pending  = orders.filter(o => o.status === 'pending');
                         const assigned = orders.filter(o => o.status === 'assigned' || o.status === 'processing');
                         const done     = orders.filter(o => o.status === 'completed');
-                        const failed   = orders.filter(o => o.status === 'failed' || o.status === 'cancelled' || o.status === 'expired');
+                        const failed   = orders.filter(o => ['failed','cancelled','expired'].includes(o.status));
 
                         const fmt = (list, max = 5) => list.slice(0, max).map(o => {
-                            const isForn = o.isFornecimento ? '🏭' : '🛒';
-                            return `${isForn} \`${(o.id || o.ref || '').slice(-10)}\` • *${o.numero || '?'}* • ${o.volume || o.quantidade + 'MB'} • _${o.status}_`;
+                            const tag = o.isFornecimento ? '🏭' : '🛒';
+                            return `${tag} \`${(o.id || o.ref || '').slice(-10)}\` • *${o.numero || '?'}* • ${o.volume || (o.quantidade + 'MB')} • _${o.status}_`;
                         }).join('\n') || '_nenhuma_';
 
-                        let msg2 = `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n`;
-                        msg2 +=    `  📋 *FILA DE ORDENS — KA-NET*\n`;
-                        msg2 +=    `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n`;
-                        msg2 +=    `🟡 *PENDENTES (${pending.length})*\n${fmt(pending)}\n\n`;
-                        msg2 +=    `🔵 *EM PROCESSO (${assigned.length})*\n${fmt(assigned)}\n\n`;
-                        msg2 +=    `✅ *CONCLUÍDAS (${done.length})*\n${fmt(done)}\n\n`;
-                        msg2 +=    `❌ *FALHADAS/CANCELADAS (${failed.length})*\n${fmt(failed)}\n\n`;
-                        msg2 +=    `📊 *Total na fila:* ${orders.length} ordens\n`;
-                        msg2 +=    `🏭 _🏭 = Fornecimento  |  🛒 = Retalho_\n`;
-                        msg2 +=    `💡 _Para limpar: .limpafila [pending|failed|all]_\n`;
-                        msg2 +=    `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
-                        await sock.sendMessage(senderJid, { text: msg2 }, { quoted: msg });
+                        const reply =
+                            `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
+                            `  📋 *FILA DE ORDENS — KA-NET*\n` +
+                            `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
+                            `🟡 *PENDENTES (${pending.length})*\n${fmt(pending)}\n\n` +
+                            `🔵 *EM PROCESSO (${assigned.length})*\n${fmt(assigned)}\n\n` +
+                            `✅ *CONCLUÍDAS (${done.length})*\n${fmt(done)}\n\n` +
+                            `❌ *FALHADAS (${failed.length})*\n${fmt(failed)}\n\n` +
+                            `📊 *Total:* ${orders.length} ordens\n` +
+                            `🏭 _Fornecimento_  |  🛒 _Retalho_\n` +
+                            `💡 _.limpafila [pending|failed|all]_\n` +
+                            `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
+                        await sock.sendMessage(senderJid, { text: reply }, { quoted: msg });
                     } catch (e) {
                         await sock.sendMessage(senderJid, { text: `⚠️ Erro ao obter fila: ${e.message}` }, { quoted: msg });
                     }
                     continue;
                 }
 
-                // ── COMANDO .limpafila (LIMPAR FILA DE ORDENS) ──
+                // ── .limpafila (LIMPAR FILA DE ORDENS) ──────────────────────
                 if (textLower.startsWith('.limpafila') || textLower.startsWith('!limpafila') || textLower.startsWith('/limpafila')) {
                     if (!isSenderMaster(msg, senderJid)) {
                         await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
                         continue;
                     }
-
-                    // tipo: pending | failed | all  (default: failed)
                     const arg = text.replace(/^[.!/]limpafila\s*/i, '').trim().toLowerCase();
                     const tipo = ['pending', 'failed', 'all', 'finalized'].includes(arg) ? arg : 'failed';
-
-                    const labels = { pending: 'PENDENTES', failed: 'FALHADAS/CANCELADAS', all: 'TODAS', finalized: 'CONCLUÍDAS/CANCELADAS' };
-
+                    const labels = { pending: 'PENDENTES', failed: 'FALHADAS/CANCELADAS', all: 'TODAS', finalized: 'CONCLUÍDAS' };
                     try {
                         const data = await httpLocal('POST', `/api/orders/clear?type=${tipo}`);
                         await sock.sendMessage(senderJid, {
-                            text: `🧹 *FILA LIMPA — ${labels[tipo] || tipo.toUpperCase()}*\n━━━━━━━━━━━━━━━━━━━\n` +
+                            text: `🧹 *FILA LIMPA — ${labels[tipo] || tipo.toUpperCase()}*\n` +
+                                  `━━━━━━━━━━━━━━━━━━━\n` +
                                   `🗑️ *Removidas:* ${data.cleared ?? '?'} ordens\n` +
-                                  `📋 *Restantes na fila:* ${data.remaining ?? '?'}\n\n` +
-                                  `💡 _Tipos disponíveis: .limpafila failed | pending | all_`
+                                  `📋 *Restantes:* ${data.remaining ?? '?'}\n\n` +
+                                  `💡 _.limpafila failed | pending | all_`
                         }, { quoted: msg });
                     } catch (e) {
                         await sock.sendMessage(senderJid, { text: `⚠️ Erro ao limpar fila: ${e.message}` }, { quoted: msg });
@@ -423,7 +443,55 @@ async function startWhatsApp(orderCallback, db = null) {
                     continue;
                 }
 
-                // Comando .addpagamento diretamente na sessão de Fornecimento (Admin Master)
+                // ── .addgrupo (CONFIGURAR GRUPOS DE NOTIF/ERROS) ────────────
+                if (textLower.startsWith('.addgrupo') || textLower.startsWith('!addgrupo')) {
+                    if (!isSenderMaster(msg, senderJid)) {
+                        await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
+                        continue;
+                    }
+                    // uso: .addgrupo notif  (dentro do grupo) ou .addgrupo erros (dentro do grupo)
+                    const arg = text.replace(/^[.!]addgrupo\s*/i, '').trim().toLowerCase();
+                    if (!senderJid.endsWith('@g.us')) {
+                        await sock.sendMessage(senderJid, {
+                            text: `ℹ️ *Como configurar grupos do Fornecimento:*\n\n` +
+                                  `1️⃣ Entra no grupo desejado\n` +
+                                  `2️⃣ Envia:\n` +
+                                  `   • \`.addgrupo notif\` — grupo de notificações\n` +
+                                  `   • \`.addgrupo erros\` — grupo de erros`
+                        }, { quoted: msg });
+                        continue;
+                    }
+                    if (!['notif', 'notificacoes', 'erros', 'erro'].includes(arg)) {
+                        await sock.sendMessage(senderJid, {
+                            text: `💡 *Uso:* \`.addgrupo notif\` ou \`.addgrupo erros\``
+                        }, { quoted: msg });
+                        continue;
+                    }
+                    const isTipoNotif = arg === 'notif' || arg === 'notificacoes';
+                    const campo = isTipoNotif ? 'FORNECIMENTO_GRUPO_NOTIFICACOES' : 'FORNECIMENTO_GRUPO_ERROS';
+                    const label = isTipoNotif ? 'Notificações' : 'Erros';
+                    try {
+                        const mainEngine = require('./baileys_engine');
+                        const targetCfg = (mainEngine && mainEngine.DYN_CFG) ? mainEngine.DYN_CFG : loadLiveBotConfig();
+                        targetCfg[campo] = senderJid;
+                        if (mainEngine && typeof mainEngine.salvarBotConfig === 'function') {
+                            mainEngine.salvarBotConfig();
+                        } else {
+                            const content = '// GERADO PELO SISTEMA KA-NET\nmodule.exports = ' + JSON.stringify(targetCfg, null, 4) + ';\n';
+                            fs.writeFileSync(BOT_CONFIG_PATH, content, 'utf8');
+                        }
+                        await sock.sendMessage(senderJid, {
+                            text: `✅ *Grupo de ${label} do Fornecimento configurado!*\n\n` +
+                                  `📋 *ID:* \`${senderJid}\`\n` +
+                                  `🔔 As ${label.toLowerCase()} do Fornecimento serão enviadas aqui.`
+                        }, { quoted: msg });
+                    } catch (e) {
+                        await sock.sendMessage(senderJid, { text: `⚠️ Erro ao guardar grupo: ${e.message}` }, { quoted: msg });
+                    }
+                    continue;
+                }
+
+                // ── .addpagamento (CONFIGURAR M-PESA / E-MOLA) ──────────────
                 if (textLower.startsWith('.addpagamento') || textLower.startsWith('!addpagamento') || textLower.startsWith('/addpagamento')) {
                     if (!isSenderMaster(msg, senderJid)) {
                         await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
@@ -451,12 +519,14 @@ async function startWhatsApp(orderCallback, db = null) {
                                 if (mainEngine && typeof mainEngine.salvarBotConfig === 'function') {
                                     mainEngine.salvarBotConfig();
                                 } else {
-                                    const content = '// GERADO PELO SISTEMA AXION CLOUD\nmodule.exports = ' + JSON.stringify(targetCfg, null, 4) + ';\n';
+                                    const content = '// GERADO PELO SISTEMA KA-NET\nmodule.exports = ' + JSON.stringify(targetCfg, null, 4) + ';\n';
                                     fs.writeFileSync(BOT_CONFIG_PATH, content, 'utf8');
                                 }
                                 const label = tipo.includes('mpesa') ? 'M-Pesa' : 'e-Mola';
                                 await sock.sendMessage(senderJid, {
-                                    text: `✅ *${label} do Fornecimento Atualizado!*\n\n📱 *Número:* \`${num}\`\n👤 *Titular:* *${nomeTitular}*`
+                                    text: `✅ *${label} do Fornecimento Atualizado!*\n\n` +
+                                          `📱 *Número:* \`${num}\`\n` +
+                                          `👤 *Titular:* *${nomeTitular}*`
                                 }, { quoted: msg });
                             } catch (e) {
                                 await sock.sendMessage(senderJid, { text: `⚠️ Erro ao guardar pagamento: ${e.message}` }, { quoted: msg });
@@ -464,32 +534,30 @@ async function startWhatsApp(orderCallback, db = null) {
                             continue;
                         }
                     }
-
                     await sock.sendMessage(senderJid, {
-                        text: '💡 *USO DO .addpagamento NO FORNECIMENTO*\n\n`.addpagamento mpesa 841234567 Nome do Titular`\n`.addpagamento emola 861234567 Nome do Titular`'
+                        text: '💡 *USO DO .addpagamento*\n\n' +
+                              '`.addpagamento mpesa 841234567 Nome do Titular`\n' +
+                              '`.addpagamento emola 861234567 Nome do Titular`'
                     }, { quoted: msg });
                     continue;
                 }
 
-                // Comando .addtabela diretamente na sessão de Fornecimento (Admin Master)
+                // ── .addtabela (CONFIGURAR TABELA) ───────────────────────────
                 if (textLower.startsWith('.addtabela') || textLower.startsWith('!addtabela')) {
                     if (!isSenderMaster(msg, senderJid)) {
                         await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
                         continue;
                     }
-
                     let body = text.replace(/^[.!]addtabela\s*/i, '').trim();
                     if (!body) {
                         await sock.sendMessage(senderJid, {
-                            text: '💡 *USO DO .addtabela NO FORNECIMENTO*\n\nCole a tabela após o comando:\n`.addtabela\nTabela de Fornecimento\n10.0 GB ➤ 254 MT`'
+                            text: '💡 *USO DO .addtabela*\n\nCole a tabela após o comando:\n`.addtabela\nTabela de Fornecimento\n10.0 GB ➤ 254 MT`'
                         }, { quoted: msg });
                         continue;
                     }
-
                     if (!/FORNEC|SALDO|DI[AÁ]R|SEMAN|MENS|ILIMIT|TUDO\s*TOP/i.test(body)) {
                         body = `TABELA DE FORNECIMENTO\n${body}`;
                     }
-
                     try {
                         const mainEngine = require('./baileys_engine');
                         if (mainEngine && typeof mainEngine.processarAddTabelaCompleta === 'function') {
@@ -504,52 +572,24 @@ async function startWhatsApp(orderCallback, db = null) {
                     continue;
                 }
 
-                // Comando de Formas de Pagamento (Fornecimento)
-                if (['pagamento', 'pagamentos', '#pagamento', 'formas de pagamento', 'forma de pagamento', 'conta', 'contas', 'mpesa', 'm-pesa', 'emola', 'e-mola'].some(k => textLower === k || textLower.startsWith(k + ' '))) {
-                    await sock.sendMessage(senderJid, { text: getPagamentoFornecimento() }, { quoted: msg });
-                    continue;
-                }
-
-                // Comando de Tabela de Saldo / Crédito (Fornecimento)
-                if (['saldo', '#saldo', 'credito', 'crédito', '#credito', '#crédito', 'tabela saldo', 'tabela de saldo', 'tabela credito', 'tabela crédito'].some(k => textLower === k || textLower.startsWith(k + ' '))) {
-                    await sock.sendMessage(senderJid, { text: getMenuSaldoFornecimento() }, { quoted: msg });
-                    continue;
-                }
-
-                // Comandos de Ajuda / Menu / Tabela de Internet de Fornecimento
-                if (['menu', '#menu', 'fornecimento', '#fornecimento', 'tabela', 'internet', 'precos', 'preços', 'ola', 'olá', 'bom dia', 'boa tarde', 'boa noite', 'ajuda'].some(k => textLower === k || textLower.startsWith(k + ' '))) {
-                    await sock.sendMessage(senderJid, { text: getMenuFornecimento() }, { quoted: msg });
-                    continue;
-                }
-
-                // ── COMANDO .enviar (ENVIO MANUAL DE MEGAS — FORNECIMENTO) ──
+                // ── .enviar (ENVIO MANUAL DE MEGAS) ─────────────────────────
                 if (textLower.startsWith('.enviar') || textLower.startsWith('!enviar') || textLower.startsWith('/enviar')) {
                     if (!isSenderMaster(msg, senderJid)) {
                         await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
                         continue;
                     }
-
                     const body = text.replace(/^[.!/]enviar\s*/i, '').trim();
                     const parts = body.split(/\s+/);
-
                     if (parts.length >= 2) {
                         let numDest = '';
                         let megas = 0;
-
                         const p0 = parts[0].replace(/\D/g, '').replace(/^258/, '');
                         const p1 = parts[1].replace(/\D/g, '').replace(/^258/, '');
-
-                        if (p0.length >= 9 && /^8[234567]/.test(p0)) {
-                            numDest = p0;
-                            megas = parseInt(p1);
-                        } else if (p1.length >= 9 && /^8[234567]/.test(p1)) {
-                            megas = parseInt(p0);
-                            numDest = p1;
-                        }
-
+                        if (p0.length >= 9 && /^8[234567]/.test(p0)) { numDest = p0; megas = parseInt(p1); }
+                        else if (p1.length >= 9 && /^8[234567]/.test(p1)) { megas = parseInt(p0); numDest = p1; }
                         if (numDest && megas > 0) {
                             const orderId = 'FORN-MANUAL-' + Date.now();
-                            addLog(`👑 [FORNECIMENTO .enviar] Destino: ${numDest} | Megas: ${megas} MB | Ref: ${orderId}`);
+                            addLog(`👑 [FORNECIMENTO .enviar] Destino: ${numDest} | Megas: ${megas}MB | Ref: ${orderId}`);
                             await sock.sendMessage(senderJid, {
                                 text: `⚡ *ENVIO MANUAL DISPACHADO!*\n━━━━━━━━━━━━━━━━━━━\n` +
                                       `📱 Destino: *${numDest}*\n` +
@@ -557,55 +597,34 @@ async function startWhatsApp(orderCallback, db = null) {
                                       `🆔 Ordem: \`${orderId}\`\n\n` +
                                       `⏳ A enviar ordem ao celular ativo...`
                             }, { quoted: msg });
-
                             if (orderDispatchCallback) {
-                                orderDispatchCallback({
-                                    orderId,
-                                    numero: numDest,
-                                    quantidade: megas,
-                                    modo: 'diario',
-                                    isFornecimento: true,
-                                    jid: senderJid
-                                });
+                                orderDispatchCallback({ orderId, numero: numDest, quantidade: megas, modo: 'diario', isFornecimento: true, jid: senderJid });
                             }
                             continue;
                         }
                     }
-
-                    await sock.sendMessage(senderJid, {
-                        text: '💡 *Formato:* `.enviar [número] [MB]`\n_Exemplo:_ `.enviar 841234567 1024`'
-                    }, { quoted: msg });
+                    await sock.sendMessage(senderJid, { text: '💡 *Formato:* `.enviar [número] [MB]`\n_Exemplo:_ `.enviar 841234567 1024`' }, { quoted: msg });
                     continue;
                 }
 
-                // ── COMANDO .enviarsaldo (ENVIO MANUAL DE SALDO — FORNECIMENTO) ──
+                // ── .enviarsaldo (ENVIO MANUAL DE SALDO) ────────────────────
                 if (textLower.startsWith('.enviarsaldo') || textLower.startsWith('!enviarsaldo') || textLower.startsWith('/enviarsaldo')) {
                     if (!isSenderMaster(msg, senderJid)) {
                         await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
                         continue;
                     }
-
                     const body = text.replace(/^[.!/]enviarsaldo\s*/i, '').trim();
                     const parts = body.split(/\s+/);
-
                     if (parts.length >= 2) {
                         let numDest = '';
                         let valorSaldo = 0;
-
                         const p0 = parts[0].replace(/\D/g, '').replace(/^258/, '');
                         const p1 = parts[1].replace(/\D/g, '').replace(/^258/, '');
-
-                        if (p0.length === 9 && /^8[234567]/.test(p0)) {
-                            numDest = p0;
-                            valorSaldo = Math.round(parseFloat(parts[1].replace(',', '.')));
-                        } else if (p1.length === 9 && /^8[234567]/.test(p1)) {
-                            valorSaldo = Math.round(parseFloat(parts[0].replace(',', '.')));
-                            numDest = p1;
-                        }
-
+                        if (p0.length === 9 && /^8[234567]/.test(p0)) { numDest = p0; valorSaldo = Math.round(parseFloat(parts[1].replace(',', '.'))); }
+                        else if (p1.length === 9 && /^8[234567]/.test(p1)) { valorSaldo = Math.round(parseFloat(parts[0].replace(',', '.'))); numDest = p1; }
                         if (numDest && valorSaldo > 0) {
                             const orderId = 'FORN-SALDO-' + Date.now();
-                            addLog(`💳 [FORNECIMENTO .enviarsaldo] Destino: ${numDest} | Saldo: ${valorSaldo} MT | Ref: ${orderId}`);
+                            addLog(`💳 [FORNECIMENTO .enviarsaldo] Destino: ${numDest} | Saldo: ${valorSaldo}MT | Ref: ${orderId}`);
                             await sock.sendMessage(senderJid, {
                                 text: `💳 *ENVIO MANUAL DE SALDO DISPACHADO!*\n━━━━━━━━━━━━━━━━━━━\n` +
                                       `📱 Destino: *${numDest}*\n` +
@@ -613,34 +632,38 @@ async function startWhatsApp(orderCallback, db = null) {
                                       `🆔 Ordem: \`${orderId}\`\n\n` +
                                       `⏳ A enviar ordem para a Porta 8777...`
                             }, { quoted: msg });
-
                             if (orderDispatchCallback) {
-                                orderDispatchCallback({
-                                    orderId,
-                                    numero: numDest,
-                                    quantidade: valorSaldo,
-                                    modo: 'saldo',
-                                    tipo: 'saldo',
-                                    input_val: String(valorSaldo),
-                                    porta_obrigatoria: 8777,
-                                    permite_retry: true,
-                                    isFornecimento: true,
-                                    jid: senderJid
-                                });
+                                orderDispatchCallback({ orderId, numero: numDest, quantidade: valorSaldo, modo: 'saldo', tipo: 'saldo', input_val: String(valorSaldo), porta_obrigatoria: 8777, permite_retry: true, isFornecimento: true, jid: senderJid });
                             }
                             continue;
                         }
                     }
-
-                    await sock.sendMessage(senderJid, {
-                        text: '💡 *Formato:* `.enviarsaldo [número] [MT]`\n_Exemplo:_ `.enviarsaldo 841234567 100`'
-                    }, { quoted: msg });
+                    await sock.sendMessage(senderJid, { text: '💡 *Formato:* `.enviarsaldo [número] [MT]`\n_Exemplo:_ `.enviarsaldo 841234567 100`' }, { quoted: msg });
                     continue;
                 }
 
-                // Deteção de Comprovativo M-Pesa / e-Mola para Fornecimento
-                const mpesaMatch = text.match(/([A-Z0-9]{10,12})\s*Confirmado\.?\s*(?:Voce\s+transferiu|Transferiste)\s*([\d,.]+)\s*MT/i) ||
-                                   text.match(/Confirmado\.\s*([\d,.]+)\s*MT\s*transferido\s*para.*(?:Ref|TxId|Transaccao)[:\s]*([A-Z0-9]+)/i);
+                // ── FORMAS DE PAGAMENTO ──────────────────────────────────────
+                if (['pagamento', 'pagamentos', '#pagamento', 'formas de pagamento', 'conta', 'contas', 'mpesa', 'm-pesa', 'emola', 'e-mola'].some(k => textLower === k || textLower.startsWith(k + ' '))) {
+                    await sock.sendMessage(senderJid, { text: getPagamentoFornecimento() }, { quoted: msg });
+                    continue;
+                }
+
+                // ── TABELA DE SALDO / CRÉDITO ────────────────────────────────
+                if (['saldo', '#saldo', 'credito', 'crédito', '#credito', '#crédito', 'tabela saldo', 'tabela de saldo', 'tabela credito', 'tabela crédito'].some(k => textLower === k || textLower.startsWith(k + ' '))) {
+                    await sock.sendMessage(senderJid, { text: getMenuSaldoFornecimento() }, { quoted: msg });
+                    continue;
+                }
+
+                // ── MENU PRINCIPAL / TABELA INTERNET ────────────────────────
+                if (['menu', '#menu', 'fornecimento', '#fornecimento', 'tabela', 'internet', 'precos', 'preços', 'ola', 'olá', 'bom dia', 'boa tarde', 'boa noite', 'ajuda'].some(k => textLower === k || textLower.startsWith(k + ' '))) {
+                    await sock.sendMessage(senderJid, { text: getMenuFornecimento() }, { quoted: msg });
+                    continue;
+                }
+
+                // ── DETEÇÃO DE COMPROVATIVO M-PESA / E-MOLA ─────────────────
+                const mpesaMatch =
+                    text.match(/([A-Z0-9]{10,12})\s*Confirmado\.?\s*(?:Voce\s+transferiu|Transferiste)\s*([\d,.]+)\s*MT/i) ||
+                    text.match(/Confirmado\.\s*([\d,.]+)\s*MT\s*transferido\s*para.*(?:Ref|TxId|Transaccao)[:\s]*([A-Z0-9]+)/i);
 
                 if (mpesaMatch) {
                     const valorStr = (mpesaMatch[1].match(/^\d/) ? mpesaMatch[1] : mpesaMatch[2]).replace(',', '.');
@@ -653,26 +676,18 @@ async function startWhatsApp(orderCallback, db = null) {
                     const pkg = pkgInternet || pkgSaldo || null;
                     const tipoFornec = pkgInternet ? 'fornecimento' : (pkgSaldo ? 'saldo' : 'fornecimento');
 
-                    addLog(`📥 [FORNECIMENTO COMPROVATIVO] Txn: ${txnId} | Valor: ${valor} MT | Pacote: ${pkg ? pkg.nome : 'Personalizado'} de ${senderJid}`);
+                    addLog(`📥 [FORNECIMENTO COMPROVATIVO] Txn: ${txnId} | Valor: ${valor}MT | Pacote: ${pkg ? pkg.nome : 'Personalizado'}`);
 
-                    // Notificar entrega se corresponder a pacote de fornecimento
                     await sock.sendMessage(senderJid, {
-                        text: `✅ *COMPROVATIVO DE FORNECIMENTO DETETADO!* \n\n` +
+                        text: `✅ *COMPROVATIVO DE FORNECIMENTO DETETADO!*\n\n` +
                               `📋 *Transação:* \`${txnId}\`\n` +
                               `💰 *Valor:* \`${valor} MT\`\n` +
                               (pkg ? `📦 *Pacote:* *${pkg.nome}*\n` : '') +
-                              `⏳ *Estado:* O seu pedido está a ser processado pela central Axion!`
+                              `⏳ *Estado:* O seu pedido está a ser processado!`
                     }, { quoted: msg });
 
                     if (orderDispatchCallback) {
-                        orderDispatchCallback({
-                            type: tipoFornec,
-                            txnId,
-                            valor,
-                            pkg,
-                            senderJid,
-                            raw: text
-                        });
+                        orderDispatchCallback({ type: tipoFornec, txnId, valor, pkg, senderJid, raw: text });
                     }
                 }
             }
@@ -711,11 +726,7 @@ async function resetSession(db = null) {
     console.log('🔄 [FORNECIMENTO] Reset total da sessão solicitado.');
     try {
         if (sock) {
-            try {
-                sock.ev.removeAllListeners();
-                sock.ws?.close();
-                sock.end?.(undefined);
-            } catch (e) {}
+            try { sock.ev.removeAllListeners(); sock.ws?.close(); sock.end?.(undefined); } catch (e) {}
             sock = null;
         }
         if (fs.existsSync(AUTH_DIR)) {
