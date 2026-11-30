@@ -121,6 +121,30 @@ router.get('/licenses', requireMaster, (req, res) => {
   }
 });
 
+// ─── Seed manual do Firestore (apenas Kelven) ────────────────────────────────
+// Força upload de todas as licenças locais para o Firestore sem precisar reiniciar
+router.post('/seed-firestore', requireMaster, async (req, res) => {
+  try {
+    const licMgr = require('./license_manager');
+    // Reutiliza o firestoreDb já inicializado dentro do license_manager (via initFirestore chamado no boot)
+    // Chamamos initFirestore novamente — ele é idempotente e faz merge+seed
+    if (typeof licMgr._getFirestoreDb === 'function') {
+      const dbInstance = licMgr._getFirestoreDb();
+      if (!dbInstance) {
+        return res.status(503).json({ success: false, error: 'Firestore ainda não inicializado. Aguarde o boot ou reinicie.' });
+      }
+      await licMgr.initFirestore(dbInstance);
+    } else {
+      // fallback: chama seed directo se já foi inicializado internamente
+      await licMgr.initFirestore(licMgr._firestoreDb || null);
+    }
+    const all = getAllLicenses();
+    res.json({ success: true, message: `Seed concluído. ${all.length} licença(s) sincronizada(s).`, licenses: all });
+  } catch (e) {
+    res.status(500).json({ success: false, error: e.message });
+  }
+});
+
 // ─── Criar licença (apenas Kelven) ───────────────────────────────────────────
 router.post('/licenses', requireMaster, (req, res) => {
   try {

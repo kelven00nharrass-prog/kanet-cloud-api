@@ -413,5 +413,6 @@ module.exports = {
   registerWhatsappSession,
   unregisterWhatsappSession,
   getStats,
-  initFirestore
+  initFirestore,
+  _getFirestoreDb: () => firestoreDb
 };
