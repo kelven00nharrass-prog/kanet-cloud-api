@@ -4206,7 +4206,55 @@ let baileysAnticoncorrencia = null;
 try {
   baileysFornecimento = require('./baileys_fornecimento');
   baileysFornecimento.startWhatsApp((order) => {
-    console.log('?? [FORNECIMENTO NUVEM] Nova ordem atacado recebida:', order);
+    console.log(`🏭 [FORNECIMENTO NUVEM] Nova ordem atacado recebida: ${order.orderId} (${order.tipo || order.modo} | ${order.quantidade} para ${order.numero})`);
+
+    const valPago = Number(order.valor) || Number(order.valor_pago) || 0;
+    const orderDoc = {
+      ...order,
+      id: order.orderId,
+      valor: valPago,
+      valor_pago: valPago,
+      status: 'pending',
+      isFornecimento: true,
+      createdAt: new Date().toISOString()
+    };
+
+    inMemoryOrders.set(order.orderId, orderDoc);
+    saveOrdersToCache();
+
+    if (db) {
+      db.collection('orders').doc(order.orderId).set(orderDoc).catch(e => {
+        console.warn('⚠️ [FORNECIMENTO FIREBASE] Falha ao salvar ordem no Firestore:', e.message);
+      });
+    }
+
+    // Roteamento: saldo → porta 8777 | megas → porta inteligente por modo/quantidade
+    const targetPort = order.porta_obrigatoria || getPortForModo(orderDoc.modo, orderDoc.quantidade);
+    const isDiario = (orderDoc.modo || 'diario').toLowerCase().trim() === 'diario' || (orderDoc.modo || 'diario').toLowerCase().trim() === '24hrs';
+    const dev = inMemoryDevices[targetPort];
+    const devAvailable = dev ? getDeviceAvailableMb(dev) : 0;
+    const canDeviceHandle = isDeviceApto(dev) && (isDiario ? devAvailable >= orderDoc.quantidade : true);
+
+    if (canDeviceHandle) {
+      orderDoc.targetPort = targetPort;
+      orderDoc.status = 'assigned';
+      orderDoc.assignedToPort = targetPort;
+      dev.pending_order = {
+        id: orderDoc.id || orderDoc.orderId,
+        orderId: orderDoc.id || orderDoc.orderId,
+        numero: orderDoc.numero,
+        quantidade: orderDoc.quantidade,
+        modo: orderDoc.modo || 'diario',
+        input_val: orderDoc.input_val || '',
+        jid: orderDoc.jid,
+        timestamp: Date.now()
+      };
+      console.log(`✅ [FORNECIMENTO NUVEM] Ordem entregue ao Celular ${targetPort} (Modo: ${orderDoc.modo}, Qtd: ${orderDoc.quantidade}, Saldo disp.: ${devAvailable}MB)`);
+    } else {
+      orderDoc.targetPort = isDiario ? null : targetPort;
+      orderDoc.status = 'pending';
+      console.log(`⚠️ [FORNECIMENTO NUVEM] Celular ${targetPort} sem saldo suficiente para ${orderDoc.quantidade}. Ordem ficou PENDENTE na fila.`);
+    }
   }, db);
   console.log('?? [FORNECIMENTO NUVEM] Motor WhatsApp Fornecimento inicializado com sucesso!');
 } catch (e) {
