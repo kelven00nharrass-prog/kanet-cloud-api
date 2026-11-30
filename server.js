@@ -7771,7 +7771,7 @@ require('./licensing/license_checker').startChecker();
 
 // -- Verificador Remoto de Licença (para instâncias separadas de revendedores) --
 const RESELLER_LICENSE_TOKEN = (process.env.LICENSE_TOKEN || '').trim();
-const RESELLER_LICENSE_URL = (process.env.LICENSE_SERVER_URL || 'https://kanet-cloud-api.onrender.com').replace(/\/$/, '');
+const RESELLER_LICENSE_URL = (process.env.LICENSE_SERVER_URL || 'https://kanet-cloud-api-xrl2.onrender.com').replace(/\/$/, '');
 let resellerLicenseState = { checked: false, valid: true, reason: null, lastCheck: null };
 
 async function checkRemoteResellerLicense() {

@@ -27,7 +27,7 @@ function _setMemCache(db) {
 
 function readDB() {
   try {
-    const raw = fs.readFileSync(DB_PATH, 'utf8');
+    const raw = fs.readFileSync(DB_PATH, 'utf8').replace(/^\uFEFF/, '');
     const parsed = JSON.parse(raw);
     // Se o ficheiro tem dados, actualiza cache
     if (parsed && Array.isArray(parsed.licenses) && parsed.licenses.length > 0) {
