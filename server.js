@@ -735,12 +735,12 @@ function getPortForModo(modo, requiredMb = 0) {
 }
 
 // -- REGRA OFICIAL AXION: DIVISÃO INTELIGENTE DE PACOTES ESPECIAIS (SPLIT) --
-// 1. Mensal: Vodacom *162# -> 5 -> 1 entrega 2.8GB (2867MB) por 95 MT.
-//    Se pedido > 2867MB (ex: 5GB, 8GB, 10GB): Parte 1 (2867MB) via Porta 8077 + Parte 2 (Resto) via Portas Diárias.
+// 1. Mensal: Vodacom *162# -> 5 -> 1 entrega 3GB (3072MB).
+//    Se pedido > 3072MB (ex: 5GB, 8GB, 10GB): Parte 1 (3072MB) via Porta 8077 + Parte 2 (Resto) via Portas Diárias.
 // 2. Tudo Top: Vodacom *111# -> 4 -> 3 -> 1 entrega 11GB (11264MB) + Minutos por 500 MT.
 //    Se pedido > 11264MB (ex: 15GB, 25GB): Parte 1 (11264MB) via Porta 8077 + Parte 2 (Resto) via Portas Diárias.
-const MENSAL_BASE_MB = 2867;     // 2.8 GB
-const TUDO_TOP_BASE_MB = 11264;  // 11 GB
+const MENSAL_BASE_MB = 3072;     // 3 GB
+const TUDO_TOP_BASE_MB = 12083;  // 11.8 GB
 
 function splitSpecialOrderIfEligible(orderDoc) {
   if (!orderDoc || orderDoc.isSplit) return false;
@@ -1688,10 +1688,13 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
             console.error(`? [NOTIFICAçãO WA PARTE 1 CRASH]:`, errSendSync.message);
           }
         } else {
-          let headerConclusao = `✅ *RECARGA CONCLUÍDA* ⚡\n`;
-          let pacoteLinha = `📦 *Pacote:* *${volStr}*${modoBadge}\n`;
+          const isSaldoTransfer = (modoStr === 'saldo' || modoStr === 'credito' || modoStr === 'saldo_ussd' || (order && order.tipo === 'saldo'));
+          const qtdSaldoMt = (order && (order.quantidade || order.quantidade_mb)) || (req.body.last_result && req.body.last_result.quantidade) || 0;
+          let headerConclusao = isSaldoTransfer ? `✅ *TRANSFERÊNCIA DE SALDO CONCLUÍDA* 💳\n` : `✅ *RECARGA CONCLUÍDA* ⚡\n`;
+          let pacoteLinha = isSaldoTransfer ? `💵 *Saldo Enviado:* *${qtdSaldoMt} MT*\n` : `📦 *Pacote:* *${volStr}*${modoBadge}\n`;
+          let consultaSaldoLinha = isSaldoTransfer ? `📊 *Consultar Saldo:* \`*100#\`\n` : `📊 *Consultar Saldo:* \`*100*03#\`\n`;
 
-          if (order && order.isSplit && order.splitPart === 2) {
+          if (!isSaldoTransfer && order && order.isSplit && order.splitPart === 2) {
             headerConclusao = `✅ *RECARGA 100% CONCLUÍDA (2/2)* ⚡\n`;
             pacoteLinha = `📦 *Pacote Total:* *${volStr}*${modoBadge} _(Entregue em 2 partes)_\n`;
           }
@@ -1706,7 +1709,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
               valorLinha +
               `🔑 *Ref:* \`${cleanRef}\`\n` +
               `━━━━━━━━━━━━━━━━━━\n` +
-              `📊 *Consultar Saldo:* \`*100*03#\`\n` +
+              consultaSaldoLinha +
               `_Obrigado por escolher a Axion!_`,
               { mentions: mentionsList }
             ).catch(errSend => {
@@ -3070,7 +3073,7 @@ app.get('/api/admin/reports', async (req, res) => {
 
     let custoGb = 20;
     try {
-      const cfg = require('./bot_config.js');
+      const cfg = (baileysEngine && baileysEngine.DYN_CFG) ? baileysEngine.DYN_CFG : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
       if (cfg && cfg.CUSTO_GB_MT) custoGb = Number(cfg.CUSTO_GB_MT);
     } catch (_) { console.warn('?? [CONFIG] Falha ao ler CUSTO_GB_MT em /admin/reports:', _.message); }
 
@@ -3529,7 +3532,7 @@ app.get('/api/reports', async (req, res) => {
 
     let custoGb = 20;
     try {
-      const cfg = require('./bot_config.js');
+      const cfg = (baileysEngine && baileysEngine.DYN_CFG) ? baileysEngine.DYN_CFG : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
       if (cfg && cfg.CUSTO_GB_MT) custoGb = Number(cfg.CUSTO_GB_MT);
     } catch (_) { console.warn('?? [CONFIG] Falha ao ler CUSTO_GB_MT em /api/reports:', _.message); }
 
@@ -3579,7 +3582,7 @@ app.get('/api/reports', async (req, res) => {
 app.get('/api/admin/config/custo-gb', (req, res) => {
   let custo = 20;
   try {
-    const cfg = require('./bot_config.js');
+    const cfg = (baileysEngine && baileysEngine.DYN_CFG) ? baileysEngine.DYN_CFG : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
     if (cfg && cfg.CUSTO_GB_MT) custo = Number(cfg.CUSTO_GB_MT);
   } catch (_) { console.warn('?? [CONFIG] Falha ao obter CUSTO_GB_MT de bot_config.js:', _.message); }
   return res.json({ success: true, custo_gb_mt: custo });
@@ -4690,7 +4693,7 @@ function getMbFromValor(valor) {
 
   // 1. Tentar ler do bot_config.js (todas as categorias)
   try {
-    const cfg = require('./bot_config.js');
+    const cfg = (baileysEngine && baileysEngine.DYN_CFG) ? baileysEngine.DYN_CFG : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
     const tabelas = cfg.TABELAS || {};
     const vStr = String(Math.round(v));
 
@@ -4778,7 +4781,7 @@ function getValorFromMb(mb, modo = 'diario') {
   const m = String(modo || 'diario').toLowerCase().trim();
 
   try {
-    const cfg = require('./bot_config.js');
+    const cfg = (baileysEngine && baileysEngine.DYN_CFG) ? baileysEngine.DYN_CFG : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
     const tabelas = cfg.TABELAS || {};
     let tab = tabelas['24hrs'];
     if (m === 'semanal') tab = tabelas['semanal'];
@@ -5420,28 +5423,24 @@ const DEFAULT_SERVER_PACKAGES = {
     { preco: 105, nome: "5.0 GB (24h)", quantidade_mb: 5120, display_size: "5.0 GB", periodo: "24 Horas", modo: "diario" }
   ],
   semanal: [
-    { preco: 47, nome: "1.7 GB (7 Dias)", quantidade_mb: 1740, display_size: "1.7 GB", periodo: "7 Dias (Semanal)", modo: "semanal" },
-    { preco: 70, nome: "2.9 GB (7 Dias)", quantidade_mb: 2969, display_size: "2.9 GB", periodo: "7 Dias (Semanal)", modo: "semanal" },
-    { preco: 85, nome: "3.4 GB (7 Dias)", quantidade_mb: 3481, display_size: "3.4 GB", periodo: "7 Dias (Semanal)", modo: "semanal" },
-    { preco: 130, nome: "5.3 GB (7 Dias)", quantidade_mb: 5427, display_size: "5.3 GB", periodo: "7 Dias (Semanal)", modo: "semanal" },
-    { preco: 180, nome: "7.2 GB (7 Dias)", quantidade_mb: 7372, display_size: "7.2 GB", periodo: "7 Dias (Semanal)", modo: "semanal" },
-    { preco: 250, nome: "10.7 GB (7 Dias)", quantidade_mb: 10956, display_size: "10.7 GB", periodo: "7 Dias (Semanal)", modo: "semanal" },
-    { preco: 330, nome: "14.1 GB (7 Dias)", quantidade_mb: 14438, display_size: "14.1 GB", periodo: "7 Dias (Semanal)", modo: "semanal" },
-    { preco: 400, nome: "17.6 GB (7 Dias)", quantidade_mb: 18022, display_size: "17.6 GB", periodo: "7 Dias (Semanal)", modo: "semanal" }
+    { preco: 25, nome: "600 MB (7 Dias)", quantidade_mb: 600, display_size: "600 MB", periodo: "7 Dias (Semanal)", modo: "semanal" },
+    { preco: 60, nome: "1.5 GB (7 Dias)", quantidade_mb: 1536, display_size: "1.5 GB", periodo: "7 Dias (Semanal)", modo: "semanal" },
+    { preco: 115, nome: "3.2 GB (7 Dias)", quantidade_mb: 3277, display_size: "3.2 GB", periodo: "7 Dias (Semanal)", modo: "semanal" },
+    { preco: 225, nome: "6.5 GB (7 Dias)", quantidade_mb: 6656, display_size: "6.5 GB", periodo: "7 Dias (Semanal)", modo: "semanal" }
   ],
   mensal: [
-    { preco: 75, nome: "2.8 GB (30 Dias)", quantidade_mb: 2867, display_size: "2.8 GB", periodo: "30 Dias (Mensal)", modo: "mensal" },
-    { preco: 130, nome: "5.0 GB (30 Dias)", quantidade_mb: 5120, display_size: "5.0 GB", periodo: "30 Dias (Mensal)", modo: "mensal" },
-    { preco: 215, nome: "8.5 GB (30 Dias)", quantidade_mb: 8704, display_size: "8.5 GB", periodo: "30 Dias (Mensal)", modo: "mensal" },
-    { preco: 285, nome: "11.4 GB (30 Dias)", quantidade_mb: 11673, display_size: "11.4 GB", periodo: "30 Dias (Mensal)", modo: "mensal" },
-    { preco: 350, nome: "14.3 GB (30 Dias)", quantidade_mb: 14643, display_size: "14.3 GB", periodo: "30 Dias (Mensal)", modo: "mensal" },
-    { preco: 420, nome: "17.2 GB (30 Dias)", quantidade_mb: 17612, display_size: "17.2 GB", periodo: "30 Dias (Mensal)", modo: "mensal" },
-    { preco: 480, nome: "20.0 GB (30 Dias)", quantidade_mb: 20480, display_size: "20.0 GB", periodo: "30 Dias (Mensal)", modo: "mensal" }
+    { preco: 97, nome: "3 GB (30 Dias)", quantidade_mb: 3072, display_size: "3 GB", periodo: "30 Dias (Mensal)", modo: "mensal" },
+    { preco: 157, nome: "5.0 GB (30 Dias)", quantidade_mb: 5120, display_size: "5.0 GB", periodo: "30 Dias (Mensal)", modo: "mensal" },
+    { preco: 262, nome: "8.5 GB (30 Dias)", quantidade_mb: 8704, display_size: "8.5 GB", periodo: "30 Dias (Mensal)", modo: "mensal" },
+    { preco: 310, nome: "11.4 GB (30 Dias)", quantidade_mb: 11673, display_size: "11.4 GB", periodo: "30 Dias (Mensal)", modo: "mensal" },
+    { preco: 397, nome: "14.3 GB (30 Dias)", quantidade_mb: 14643, display_size: "14.3 GB", periodo: "30 Dias (Mensal)", modo: "mensal" },
+    { preco: 517, nome: "17.2 GB (30 Dias)", quantidade_mb: 17612, display_size: "17.2 GB", periodo: "30 Dias (Mensal)", modo: "mensal" },
+    { preco: 607, nome: "20.0 GB (30 Dias)", quantidade_mb: 20480, display_size: "20.0 GB", periodo: "30 Dias (Mensal)", modo: "mensal" }
   ],
   diamante: [
-    { preco: 450, nome: "11 GB + Minutos", quantidade_mb: 11264, display_size: "11 GB + Voz", periodo: "?? Vodacom (30 Dias)", modo: "diamante" },
-    { preco: 570, nome: "15 GB + Minutos", quantidade_mb: 15360, display_size: "15 GB + Voz", periodo: "?? Vodacom (30 Dias)", modo: "diamante" },
-    { preco: 850, nome: "25 GB + Minutos", quantidade_mb: 25600, display_size: "25 GB + Voz", periodo: "?? Vodacom (30 Dias)", modo: "diamante" }
+    { preco: 460, nome: "11.8 GB + Minutos", quantidade_mb: 12083, display_size: "11.8 GB + Voz", periodo: "?? Vodacom (30 Dias)", modo: "diamante" },
+    { preco: 580, nome: "15 GB + Minutos", quantidade_mb: 15360, display_size: "15 GB + Voz", periodo: "?? Vodacom (30 Dias)", modo: "diamante" },
+    { preco: 880, nome: "25 GB + Minutos", quantidade_mb: 25600, display_size: "25 GB + Voz", periodo: "?? Vodacom (30 Dias)", modo: "diamante" }
   ],
   especiais: [
     { preco: 76, nome: "?? 3GB+700 (Renovação)", quantidade_mb: 3772, display_size: "3.7 GB", periodo: "Renovação (+100MB/dia)", modo: "renovavel" },
