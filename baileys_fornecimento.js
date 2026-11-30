@@ -207,6 +207,26 @@ function getMenuSaldoFornecimento() {
            `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
 }
 
+function getPagamentoFornecimento() {
+    const { mpesaNum, mpesaName, emolaNum, emolaName, sysName } = getFornecimentoConfig();
+
+    return `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
+           `  💳 *${sysName} • FORMAS DE PAGAMENTO*\n` +
+           `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n` +
+           `_Contas oficiais para pagamentos de Fornecimento_\n\n` +
+           `📱 *M-PESA*\n` +
+           `▫️ *Número:* \`${mpesaNum}\`\n` +
+           (mpesaName ? `▫️ *Titular:* *${mpesaName}*\n\n` : '\n') +
+           `📱 *E-MOLA*\n` +
+           `▫️ *Número:* \`${emolaNum}\`\n` +
+           (emolaName ? `▫️ *Titular:* *${emolaName}*\n\n` : '\n') +
+           `⚡ *COMO FINALIZAR*\n` +
+           `1️⃣ Transfira o valor exato do pacote ou saldo.\n` +
+           `2️⃣ Encaminhe o SMS comprovativo para este WhatsApp.\n\n` +
+           `💡 _Envie *Tabela* para internet ou *Saldo* para crédito._\n` +
+           `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
+}
+
 async function startWhatsApp(orderCallback, db = null) {
     if (db) firestoreDbInstance = db;
     if (orderCallback) orderDispatchCallback = orderCallback;
@@ -393,6 +413,12 @@ async function startWhatsApp(orderCallback, db = null) {
                     } catch (e) {
                         await sock.sendMessage(senderJid, { text: `⚠️ Erro ao aplicar tabela: ${e.message}` }, { quoted: msg });
                     }
+                    continue;
+                }
+
+                // Comando de Formas de Pagamento (Fornecimento)
+                if (['pagamento', 'pagamentos', '#pagamento', 'formas de pagamento', 'forma de pagamento', 'conta', 'contas', 'mpesa', 'm-pesa', 'emola', 'e-mola'].some(k => textLower === k || textLower.startsWith(k + ' '))) {
+                    await sock.sendMessage(senderJid, { text: getPagamentoFornecimento() }, { quoted: msg });
                     continue;
                 }
 
