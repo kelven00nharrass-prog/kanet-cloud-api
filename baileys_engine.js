@@ -764,8 +764,15 @@ function gerarMenuOriginal(jid = null) {
 
     if (jid && String(jid).endsWith('@g.us') && DYN_CFG.TABELAS_GRUPO && DYN_CFG.TABELAS_GRUPO[jid]) {
         const grpCfg = DYN_CFG.TABELAS_GRUPO[jid];
-        if (grpCfg.TABELAS) _tabelas = grpCfg.TABELAS;
-        else _tabelas = grpCfg;
+        const grpTab = grpCfg.TABELAS ? grpCfg.TABELAS : grpCfg;
+        const baseTab = DYN_CFG.TABELAS || {};
+        const mergedGrp = { ...baseTab };
+        for (const [cat, catObj] of Object.entries(grpTab || {})) {
+            if (catObj && Object.keys(catObj).length > 0) {
+                mergedGrp[cat] = catObj;
+            }
+        }
+        _tabelas = mergedGrp;
     }
 
     const { mpesa_num, mpesa_name, emola_num, emola_name } = getPaymentDetails();
