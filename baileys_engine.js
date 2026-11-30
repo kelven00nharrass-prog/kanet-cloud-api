@@ -205,6 +205,9 @@ function salvarBotConfig() {
     try {
         const content = '// GERADO PELO SISTEMA AXION CLOUD\nmodule.exports = ' + JSON.stringify(DYN_CFG, null, 4) + ';\n';
         fs.writeFileSync(BOT_CONFIG_PATH, content, 'utf8');
+        try {
+            delete require.cache[require.resolve(BOT_CONFIG_PATH)];
+        } catch (_) {}
     } catch (e) {
         console.error('❌ Erro ao salvar bot_config.js:', e.message);
     }
@@ -750,6 +753,7 @@ function gerarGuiaConfigurarNumero(senderNumber) {
 }
 
 function gerarMenuOriginal(jid = null) {
+    carregarConfigs(); // Garantir que DYN_CFG.TABELAS está actualizado antes de gerar o menu
     const { supportNum, sysName } = getSuporteDetails();
 
     // Se a mensagem veio de um grupo e esse grupo tiver uma tabela customizada, exibi-la
@@ -1333,6 +1337,10 @@ function buscarPacotePorValor(valor, jid = null) {
             preco: vNum
         };
     }
+    if (DYN_CFG.TABELAS_FORNECIMENTO_INTERNET && DYN_CFG.TABELAS_FORNECIMENTO_INTERNET[vStr]) {
+        const p = DYN_CFG.TABELAS_FORNECIMENTO_INTERNET[vStr];
+        return { nome: p.nome, mb: p.quantidade_mb || p.quantidade || 0, tipo: 'fornecimento', preco: vNum };
+    }
     if (DYN_CFG.TABELAS_FORNECIMENTO && DYN_CFG.TABELAS_FORNECIMENTO[vStr]) {
         const p = DYN_CFG.TABELAS_FORNECIMENTO[vStr];
         return { nome: p.nome, mb: p.quantidade_mb || 0, tipo: 'saldo', preco: vNum };
@@ -1748,32 +1756,49 @@ function processarAddTabelaCompleta(corpo, targetJid = null) {
 
     for (const rawLine of lines) {
         const line = rawLine.replace(/[*_~`┌┐└┘│─]/g, '').trim();
-        if (/DI[AÁ]R/i.test(line)) { currentSection = '24hrs'; continue; }
-        if (/SEMAN/i.test(line)) { currentSection = 'semanal'; continue; }
-        if (/MENS/i.test(line)) { currentSection = 'mensal'; continue; }
-        if (/ILIMITAD/i.test(line) || /VODACOM|MOVITEL/i.test(line)) { currentSection = 'ilimitado'; continue; }
-        if (/SALDO|FORNEC/i.test(line)) { currentSection = 'saldo'; continue; }
+        if (!line) continue;
 
-        if (!currentSection) continue;
-
-        const priceMatch = line.match(/([\d.,]+)\s*MT\b/i) || line.match(/[-—👉:]\s*([\d]+)\s*$/);
+        const priceMatch = line.match(/([\d.,]+)\s*MT\b/i) || line.match(/[-—👉:=➔➜➤→>]+\s*([\d.,]+)\s*$/);
         const sizeMatch = line.match(/([\d.,]+\s*(?:GB|MB))\b/i);
+        const isPackageLine = Boolean(priceMatch && sizeMatch);
 
-        if (priceMatch && sizeMatch) {
-            const preco = Math.round(parseFloat(priceMatch[1].replace(',', '.')));
-            const mb = _parseToMB(sizeMatch[1]);
-            const nome = sizeMatch[1].trim() + (currentSection === '24hrs' ? ' 24h' : currentSection === 'semanal' ? ' 7 Dias' : ' Mensal');
+        if (!isPackageLine) {
+            if (/DI[AÁ]R/i.test(line)) { currentSection = '24hrs'; continue; }
+            if (/SEMAN/i.test(line)) { currentSection = 'semanal'; continue; }
+            if (/MENS/i.test(line)) { currentSection = 'mensal'; continue; }
+            if (/ILIMITAD|TUDO\s*TOP/i.test(line) || /VODACOM|MOVITEL/i.test(line)) { currentSection = 'ilimitado'; continue; }
+            if (/SALDO|FORNEC/i.test(line)) { currentSection = 'saldo'; continue; }
+            continue;
+        }
 
-            if (preco > 0 && mb > 0) {
-                newTabelas[currentSection][String(preco)] = {
-                    quantidade: mb,
-                    nome,
-                    quantidade_mb: mb,
-                    periodo: currentSection,
-                    tipo: currentSection
-                };
-                contador++;
-            }
+        let targetSection = currentSection;
+        if (!targetSection) {
+            if (/24\s*H|DI[AÁ]R/i.test(line)) targetSection = '24hrs';
+            else if (/7\s*DIAS|SEMAN/i.test(line)) targetSection = 'semanal';
+            else if (/30\s*DIAS|MENS/i.test(line)) targetSection = 'mensal';
+            else if (/ILIMITAD|TUDO\s*TOP/i.test(line)) targetSection = 'ilimitado';
+            else if (/SALDO/i.test(line)) targetSection = 'saldo';
+        }
+        if (!targetSection) continue;
+
+        const preco = Math.round(parseFloat(priceMatch[1].replace(',', '.')));
+        const mb = _parseToMB(sizeMatch[1]);
+        const suffix = targetSection === '24hrs' ? ' 24h'
+            : targetSection === 'semanal' ? ' 7 Dias'
+            : targetSection === 'ilimitado' ? ' Tudo Top'
+            : targetSection === 'saldo' ? ' Saldo'
+            : ' Mensal';
+        const nome = sizeMatch[1].trim() + suffix;
+
+        if (preco > 0 && mb > 0) {
+            newTabelas[targetSection][String(preco)] = {
+                quantidade: mb,
+                nome,
+                quantidade_mb: mb,
+                periodo: targetSection,
+                tipo: targetSection
+            };
+            contador++;
         }
     }
 
@@ -3801,7 +3826,7 @@ async function startWhatsApp(orderCallback, db = null) {
                             }
                         }
 
-                        if (/DI[AÁ]R|SEMAN|MENS|ILIMIT|SALDO|GB|MB/i.test(body) && body.length > 30) {
+                        if (/DI[AÁ]R|SEMAN|MENS|ILIMIT|TUDO\s*TOP|SALDO|GB|MB/i.test(body) && (body.includes('\n') || body.length > 18)) {
                             const res = processarAddTabelaCompleta(body, targetGrupoJid);
                             await reply(res);
                             continue;
@@ -3935,6 +3960,66 @@ async function startWhatsApp(orderCallback, db = null) {
                         }
 
                         await reply(`💡 *USO DO COMANDO .addpagamento*\n\`.addpagamento [mpesa/emola] [número] [nome do titular]\``);
+                        continue;
+                    }
+
+                    // ── 4A. COMANDO .enviarsaldo (ENVIO MANUAL DE SALDO - PORTA 8777) ──
+                    if (cleanText.startsWith('.enviarsaldo') || cleanText.startsWith('!enviarsaldo') || cleanText.startsWith('/enviarsaldo')) {
+                        if (!senderIsMaster) {
+                            await reply(`🚫 *ACESSO NEGADO*\n━━━━━━━━━━━━━━━━━━━\n⚠️ Comando restrito ao Administrador Master.\n\n📱 _Seu número detectado:_ *${senderNumber}*`);
+                            continue;
+                        }
+
+                        const body = text.replace(/^[.!/]enviarsaldo\s*/i, '').trim();
+                        const parts = body.split(/\s+/);
+
+                        if (parts.length >= 2) {
+                            let numDest = '';
+                            let valorSaldo = 0;
+
+                            const clean0 = parts[0].replace(/\D/g, '').replace(/^258/, '');
+                            const clean1 = parts[1].replace(/\D/g, '').replace(/^258/, '');
+
+                            if (clean0.length === 9 && /^8[234567]/.test(clean0)) {
+                                numDest = clean0;
+                                valorSaldo = Math.round(parseFloat(parts[1].replace(',', '.')));
+                            } else if (clean1.length === 9 && /^8[234567]/.test(clean1)) {
+                                valorSaldo = Math.round(parseFloat(parts[0].replace(',', '.')));
+                                numDest = clean1;
+                            }
+
+                            if (numDest && valorSaldo > 0) {
+                                const orderId = 'SALDO-MANUAL-' + Date.now();
+                                addLog(`💳 [SALDO MANUAL EXECUTADO] Autor: ${senderNumber} | Destino: ${numDest} | Saldo: ${valorSaldo} MT | Ref: ${orderId}`);
+                                await reply(
+                                    `💳 *ENVIO MANUAL DE SALDO DISPACHADO!*\n━━━━━━━━━━━━━━━━━━━\n` +
+                                    `📱 Destino: *${numDest}*\n` +
+                                    `💵 Saldo: *${valorSaldo} MT*\n` +
+                                    `👤 Autor: *${senderNumber}*\n` +
+                                    `🆔 Ordem: \`${orderId}\`\n\n` +
+                                    `⏳ A enviar ordem para a Porta 8777...`
+                                );
+
+                                if (orderDispatchCallback) {
+                                    orderDispatchCallback({
+                                        orderId,
+                                        numero: numDest,
+                                        quantidade: valorSaldo,
+                                        modo: 'saldo',
+                                        tipo: 'saldo',
+                                        input_val: String(valorSaldo),
+                                        porta_obrigatoria: 8777,
+                                        permite_retry: true,
+                                        isFornecimento: true,
+                                        jid,
+                                        sender: senderNumber
+                                    });
+                                }
+                                continue;
+                            }
+                        }
+
+                        await reply(`💡 *Formato:* \`.enviarsaldo [número] [MT]\`\n_Exemplo:_ \`.enviarsaldo 841234567 100\``);
                         continue;
                     }
 
