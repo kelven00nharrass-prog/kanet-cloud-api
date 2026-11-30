@@ -426,8 +426,12 @@ function extrairNumeroDestino(texto, remetenteOrigem) {
         return null;
     }
 
-    // 2. Verificar se há um comando explícito: "para 84...", "numero: 84...", "recarga para 84..."
-    const explicitMatch = cleanText.match(/(?:para|numero|número|destinatario|destinatário|enviar\s+para|recarga\s+para|destino)\s*[:.]?\s*(?:258)?(8[45]\s*\d[\d\s-]{6,8}\d)/i);
+    // 2. Verificar se há um comando explícito fora de linhas de recibo: "para 84...", "numero: 84...", "recarga para 84..."
+    const nonReceiptText = cleanText
+        .split(/\r?\n/)
+        .filter(l => !/(?:confirmado|transferiste|recebeste|recebeu|transferiu|saldo|taxa foi|liga 100|m-pesa|e-mola|vodacom|movitel|em caso de duvida)/i.test(l))
+        .join('\n');
+    const explicitMatch = nonReceiptText.match(/(?:para|numero|número|destinatario|destinatário|enviar\s+para|recarga\s+para|destino)\s*[:.]?\s*(?:258)?(8[45]\s*\d[\d\s-]{6,8}\d)/i);
     if (explicitMatch && explicitMatch[1]) {
         const candidate = explicitMatch[1].replace(/\D/g, '').slice(-9);
         if (candidate.length === 9 && (candidate.startsWith('84') || candidate.startsWith('85')) && !SYSTEM_PAYMENT_NUMBERS.has(candidate)) {
@@ -454,16 +458,7 @@ function extrairNumeroDestino(texto, remetenteOrigem) {
         }
     }
 
-    // 4. Se o remetente for Vodacom (84/85), usar como destino automaticamente
-    if (remetenteOrigem) {
-        const remDigits = String(remetenteOrigem).replace(/\D/g, '').slice(-9);
-        if (remDigits.length === 9 && (remDigits.startsWith('84') || remDigits.startsWith('85')) && !SYSTEM_PAYMENT_NUMBERS.has(remDigits)) {
-            console.log('[SMS BOT] Usando numero remetente Vodacom como destino auto: ' + remDigits);
-            return remDigits;
-        }
-    }
-
-    // 5. Retornar null para forcar o bot a pedir o numero ao cliente
+    // 4. Retornar null para forçar o bot a pedir/esperar o número do cliente
     return null;
 }
 
