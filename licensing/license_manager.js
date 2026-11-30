@@ -15,18 +15,42 @@ const { getPackage, isValidPackage } = require('./packages');
 const DB_PATH = path.join(__dirname, 'data', 'licenses.json');
 let firestoreDb = null;
 
+// ─── Cache em memória (sobrevive a disco efémero do Render) ──────────────────
+// Populado pelo initFirestore. Enquanto o processo vive, as licenças ficam aqui.
+let _memCache = null; // { licenses: [], _meta: {} } ou null se ainda não carregado
+
+function _setMemCache(db) {
+  if (db && Array.isArray(db.licenses)) _memCache = db;
+}
+
 // ─── Helpers de I/O ────────────────────────────────────────────────────────
 
 function readDB() {
   try {
     const raw = fs.readFileSync(DB_PATH, 'utf8');
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    // Se o ficheiro tem dados, actualiza cache
+    if (parsed && Array.isArray(parsed.licenses) && parsed.licenses.length > 0) {
+      _memCache = parsed;
+    }
+    // Se ficheiro está vazio mas temos cache em memória, usa cache
+    if ((!parsed || !parsed.licenses || parsed.licenses.length === 0) && _memCache && _memCache.licenses.length > 0) {
+      console.warn('[Ka-Net-License] Ficheiro local vazio, usando cache em memória.');
+      return _memCache;
+    }
+    return parsed;
   } catch (e) {
+    // Ficheiro não existe — tentar usar cache
+    if (_memCache && _memCache.licenses.length > 0) {
+      console.warn('[Ka-Net-License] Ficheiro local inacessível, usando cache em memória.');
+      return _memCache;
+    }
     return { licenses: [], _meta: { version: '1.0' } };
   }
 }
 
 function writeDB(db) {
+  _setMemCache(db); // actualizar cache antes de escrever em disco
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
   fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2), 'utf8');
   if (firestoreDb && Array.isArray(db.licenses)) {
@@ -64,6 +88,7 @@ async function initFirestore(dbInstance) {
       licenses: Array.from(byId.values()),
       _meta: localDb._meta || { version: '1.0' }
     };
+    _setMemCache(merged); // ← popular cache em memória imediatamente
     fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
     fs.writeFileSync(DB_PATH, JSON.stringify(merged, null, 2), 'utf8');
 
