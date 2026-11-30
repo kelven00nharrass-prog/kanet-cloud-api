@@ -200,7 +200,7 @@ function updateLicense(licenseId, changes) {
   if (idx === -1) throw new Error(`Licença ${licenseId} não encontrada`);
 
   // Campos protegidos que não podem ser alterados directamente
-  const protected_ = ['licenseId', 'numericId', 'masterToken', 'createdAt'];
+  const protected_ = ['licenseId', 'numericId', 'createdAt'];
   protected_.forEach(f => delete changes[f]);
 
   db.licenses[idx] = {
