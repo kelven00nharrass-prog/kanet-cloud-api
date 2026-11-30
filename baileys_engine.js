@@ -1924,11 +1924,45 @@ async function restoreConfigsFromFirestore(db) {
                     mergedTabelasGrupo[jid] = grpData;
                 }
 
-                // Aplicar o resto normalmente, mas TABELAS_GRUPO usa o merge profundo
-                DYN_CFG = { ...DYN_CFG, ...data, TABELAS_GRUPO: mergedTabelasGrupo };
+                // ── Merge inteligente de TABELAS: se alguma categoria (ex: semanal, mensal, ilimitado)
+                // estiver vazia no Firestore, manter os pacotes da tabela geral padrão do bot_config.js
+                const localTabelas = DYN_CFG.TABELAS || {};
+                const remoteTabelas = data.TABELAS || {};
+                const mergedTabelas = { ...localTabelas };
+                let preencheuVazias = false;
+                for (const cat of new Set([...Object.keys(localTabelas), ...Object.keys(remoteTabelas)])) {
+                    const remoteCat = remoteTabelas[cat];
+                    const localCat = localTabelas[cat];
+                    if (remoteCat && Object.keys(remoteCat).length > 0) {
+                        mergedTabelas[cat] = remoteCat;
+                    } else if (localCat && Object.keys(localCat).length > 0) {
+                        mergedTabelas[cat] = localCat;
+                        preencheuVazias = true;
+                    }
+                }
+
+                const localFornecNet = DYN_CFG.TABELAS_FORNECIMENTO_INTERNET || {};
+                const remoteFornecNet = data.TABELAS_FORNECIMENTO_INTERNET || {};
+                const mergedFornecNet = Object.keys(remoteFornecNet).length > 0 ? remoteFornecNet : localFornecNet;
+                if (Object.keys(remoteFornecNet).length === 0 && Object.keys(localFornecNet).length > 0) preencheuVazias = true;
+
+                const localFornecSaldo = DYN_CFG.TABELAS_FORNECIMENTO || {};
+                const remoteFornecSaldo = data.TABELAS_FORNECIMENTO || {};
+                const mergedFornecSaldo = Object.keys(remoteFornecSaldo).length > 0 ? remoteFornecSaldo : localFornecSaldo;
+                if (Object.keys(remoteFornecSaldo).length === 0 && Object.keys(localFornecSaldo).length > 0) preencheuVazias = true;
+
+                // Aplicar o resto normalmente, usando os merges profundos
+                DYN_CFG = {
+                    ...DYN_CFG,
+                    ...data,
+                    TABELAS: mergedTabelas,
+                    TABELAS_FORNECIMENTO_INTERNET: mergedFornecNet,
+                    TABELAS_FORNECIMENTO: mergedFornecSaldo,
+                    TABELAS_GRUPO: mergedTabelasGrupo
+                };
                 if (DYN_CFG.MODO_MANUTENCAO !== undefined) modoManutencao = !!DYN_CFG.MODO_MANUTENCAO;
                 if (!DYN_CFG.TABELAS_GRUPO) DYN_CFG.TABELAS_GRUPO = {};
-                const mudou = limparDuplicatasTabelas();
+                const mudou = limparDuplicatasTabelas() || preencheuVazias;
                 console.log(`📥 [FIRESTORE CONFIG] Tabelas restauradas! Grupos configurados: ${Object.keys(DYN_CFG.TABELAS_GRUPO).length}`);
                 if (mudou) {
                     salvarBotConfig();
