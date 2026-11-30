@@ -66,87 +66,87 @@ module.exports = {
     "CUSTO_GB_MT": 25,
     "PRECO_VENDA_GB_MT": 30,
     "TABELAS_FORNECIMENTO": {
-        "183": {
-            "quantidade": 100,
-            "nome": "Saldo 100 MT",
-            "quantidade_mb": 100,
-            "periodo": "imediato",
-            "tipo": "saldo",
-            "input_val": "100",
-            "porta_obrigatoria": 8777,
-            "permite_retry": true
-        },
-        "366": {
-            "quantidade": 200,
-            "nome": "Saldo 200 MT",
-            "quantidade_mb": 200,
-            "periodo": "imediato",
-            "tipo": "saldo",
-            "input_val": "200",
-            "porta_obrigatoria": 8777,
-            "permite_retry": true
-        },
-        "549": {
-            "quantidade": 300,
-            "nome": "Saldo 300 MT",
-            "quantidade_mb": 300,
-            "periodo": "imediato",
-            "tipo": "saldo",
-            "input_val": "300",
-            "porta_obrigatoria": 8777,
-            "permite_retry": true
-        },
-        "732": {
-            "quantidade": 400,
-            "nome": "Saldo 400 MT",
-            "quantidade_mb": 400,
-            "periodo": "imediato",
-            "tipo": "saldo",
-            "input_val": "400",
-            "porta_obrigatoria": 8777,
-            "permite_retry": true
-        },
-        "915": {
-            "quantidade": 500,
-            "nome": "Saldo 500 MT",
-            "quantidade_mb": 500,
-            "periodo": "imediato",
-            "tipo": "saldo",
-            "input_val": "500",
-            "porta_obrigatoria": 8777,
-            "permite_retry": true
-        },
-        "1098": {
-            "quantidade": 600,
-            "nome": "Saldo 600 MT",
-            "quantidade_mb": 600,
-            "periodo": "imediato",
-            "tipo": "saldo",
-            "input_val": "600",
-            "porta_obrigatoria": 8777,
-            "permite_retry": true
-        },
-        "1281": {
-            "quantidade": 700,
-            "nome": "Saldo 700 MT",
-            "quantidade_mb": 700,
-            "periodo": "imediato",
-            "tipo": "saldo",
-            "input_val": "700",
-            "porta_obrigatoria": 8777,
-            "permite_retry": true
-        },
-        "1464": {
-            "quantidade": 800,
-            "nome": "Saldo 800 MT",
-            "quantidade_mb": 800,
-            "periodo": "imediato",
-            "tipo": "saldo",
-            "input_val": "800",
-            "porta_obrigatoria": 8777,
-            "permite_retry": true
-        }
+    "50": {
+        "quantidade": 50,
+        "nome": "Saldo 50 MT",
+        "quantidade_mb": 50,
+        "periodo": "imediato",
+        "tipo": "saldo",
+        "input_val": "50",
+        "porta_obrigatoria": 8777,
+        "permite_retry": true
     },
+    "90": {
+        "quantidade": 100,
+        "nome": "Saldo 100 MT",
+        "quantidade_mb": 100,
+        "periodo": "imediato",
+        "tipo": "saldo",
+        "input_val": "100",
+        "porta_obrigatoria": 8777,
+        "permite_retry": true
+    },
+    "175": {
+        "quantidade": 200,
+        "nome": "Saldo 200 MT",
+        "quantidade_mb": 200,
+        "periodo": "imediato",
+        "tipo": "saldo",
+        "input_val": "200",
+        "porta_obrigatoria": 8777,
+        "permite_retry": true
+    },
+    "300": {
+        "quantidade": 300,
+        "nome": "Saldo 300 MT",
+        "quantidade_mb": 300,
+        "periodo": "imediato",
+        "tipo": "saldo",
+        "input_val": "300",
+        "porta_obrigatoria": 8777,
+        "permite_retry": true
+    },
+    "345": {
+        "quantidade": 400,
+        "nome": "Saldo 400 MT",
+        "quantidade_mb": 400,
+        "periodo": "imediato",
+        "tipo": "saldo",
+        "input_val": "400",
+        "porta_obrigatoria": 8777,
+        "permite_retry": true
+    },
+    "415": {
+        "quantidade": 500,
+        "nome": "Saldo 500 MT",
+        "quantidade_mb": 500,
+        "periodo": "imediato",
+        "tipo": "saldo",
+        "input_val": "500",
+        "porta_obrigatoria": 8777,
+        "permite_retry": true
+    },
+    "830": {
+        "quantidade": 1000,
+        "nome": "Saldo 1000 MT",
+        "quantidade_mb": 1000,
+        "periodo": "imediato",
+        "tipo": "saldo",
+        "input_val": "1000",
+        "porta_obrigatoria": 8777,
+        "permite_retry": true
+    },
+    "1660": {
+        "quantidade": 2000,
+        "nome": "Saldo 2000 MT",
+        "quantidade_mb": 2000,
+        "periodo": "imediato",
+        "tipo": "saldo",
+        "input_val": "2000",
+        "porta_obrigatoria": 8777,
+        "permite_retry": true
+    }
+},
     "TABELAS": {
     "24hrs": {
         "10": {
