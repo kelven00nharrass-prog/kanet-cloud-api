@@ -106,10 +106,18 @@ function loadLiveBotConfig() {
     return DYN_CFG || {};
 }
 
+function readLocalConfig() {
+    try {
+        const raw = fs.readFileSync(path.join(__dirname, 'local_config.json'), 'utf8').replace(/^\uFEFF/, '');
+        return JSON.parse(raw);
+    } catch (_) {
+        return {};
+    }
+}
+
 function getFornecimentoConfig() {
     const cfg = loadLiveBotConfig();
-    let localCfg = {};
-    try { localCfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'local_config.json'), 'utf8')); } catch (_) {}
+    const localCfg = readLocalConfig();
 
     // Números de pagamento exclusivos do Fornecimento — SEM fallback para números hardcoded
     const mpesaNum  = cfg.FORNECIMENTO_MPESA_NUMBER  || localCfg.fornecimento_mpesa_number  || '';
@@ -126,18 +134,86 @@ function getFornecimentoConfig() {
 }
 
 function isSenderMaster(msg, senderJid) {
-    let localCfg = {};
-    try { localCfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'local_config.json'), 'utf8')); } catch (_) {}
+    if (msg && msg.key && msg.key.fromMe) return true;
+
+    const localCfg = readLocalConfig();
     const cfg = loadLiveBotConfig();
-    const senderClean = String(msg.key.participant || senderJid || '').split('@')[0].replace(/\D/g, '');
-    const masterList = [
-        localCfg.master_number,
-        cfg.MASTER_NUMBER,
-        cfg.ADMIN_NUMBER,
-        ...(Array.isArray(cfg.MASTER_NUMBERS) ? cfg.MASTER_NUMBERS : []),
-        ...(Array.isArray(localCfg.masters) ? localCfg.masters : [])
-    ].map(n => String(n || '').replace(/\D/g, '')).filter(Boolean);
-    return Boolean(msg.key.fromMe) || (senderClean && masterList.some(m => senderClean.endsWith(m) || m.endsWith(senderClean)));
+
+    // Coletar todos os identificadores possíveis do remetente (suporte completo a @lid, participantPn e remoteJidAlt)
+    const candidates = [
+        msg?.key?.participantPn,
+        msg?.participantPn,
+        msg?.key?.participant,
+        msg?.participant,
+        msg?.key?.remoteJidAlt,
+        msg?.key?.remoteJid,
+        senderJid
+    ].filter(Boolean);
+
+    const candidateDigits = candidates
+        .map(c => String(c).split('@')[0].split(':')[0].replace(/\D/g, ''))
+        .filter(Boolean);
+
+    if (candidateDigits.length === 0) return false;
+
+    const masterSet = new Set();
+    const addSplit = (val) => {
+        if (!val) return;
+        String(val).split(/[,;]/).forEach(part => {
+            const digits = part.replace(/\D/g, '');
+            if (digits) masterSet.add(digits);
+        });
+    };
+
+    addSplit(localCfg.master_number);
+    addSplit(cfg.MASTER_NUMBER);
+    addSplit(cfg.ADMIN_NUMBER);
+    if (Array.isArray(cfg.MASTER_NUMBERS)) cfg.MASTER_NUMBERS.forEach(addSplit);
+    if (Array.isArray(localCfg.masters)) localCfg.masters.forEach(addSplit);
+    if (Array.isArray(cfg.MASTER_LIDS)) cfg.MASTER_LIDS.forEach(addSplit);
+
+    // Integrar números master cadastrados via motor principal e licenças ativas
+    let mainEngine = null;
+    try { mainEngine = require('./baileys_engine'); } catch (_) {}
+    if (mainEngine && typeof mainEngine.getMasterNumbers === 'function') {
+        try {
+            mainEngine.getMasterNumbers().forEach(addSplit);
+        } catch (_) {}
+    }
+    if (mainEngine && mainEngine.DYN_CFG && Array.isArray(mainEngine.DYN_CFG.MASTER_LIDS)) {
+        mainEngine.DYN_CFG.MASTER_LIDS.forEach(addSplit);
+    }
+
+    const masters = Array.from(masterSet);
+    const matched = candidateDigits.some(cand => {
+        const cand9 = (cand.startsWith('258') && cand.length >= 11) ? cand.substring(3) : cand;
+        return masters.some(m => {
+            const m9 = (m.startsWith('258') && m.length >= 11) ? m.substring(3) : m;
+            return cand === m || cand9 === m9 || cand.endsWith(m9) || m.endsWith(cand9);
+        });
+    });
+
+    // Se reconheceu como master e veio com @lid, guardar LID em MASTER_LIDS para futuras mensagens
+    if (matched && mainEngine && mainEngine.DYN_CFG) {
+        let lidAdded = false;
+        for (const c of candidates) {
+            if (String(c).endsWith('@lid')) {
+                const lidClean = String(c).split('@')[0].split(':')[0].replace(/\D/g, '');
+                if (lidClean) {
+                    if (!Array.isArray(mainEngine.DYN_CFG.MASTER_LIDS)) mainEngine.DYN_CFG.MASTER_LIDS = [];
+                    if (!mainEngine.DYN_CFG.MASTER_LIDS.includes(lidClean)) {
+                        mainEngine.DYN_CFG.MASTER_LIDS.push(lidClean);
+                        lidAdded = true;
+                    }
+                }
+            }
+        }
+        if (lidAdded && typeof mainEngine.salvarBotConfig === 'function') {
+            try { mainEngine.salvarBotConfig(); } catch (_) {}
+        }
+    }
+
+    return matched;
 }
 
 // Faz pedido HTTP ao server.js local sem precisar de axios
