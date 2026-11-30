@@ -443,6 +443,24 @@ async function startWhatsApp(orderCallback, db = null) {
                     continue;
                 }
 
+                // ── .grupos (VER GRUPOS CONFIGURADOS) ───────────────────────
+                if (textLower === '.grupos' || textLower === '!grupos' || textLower === '/grupos') {
+                    if (!isSenderMaster(msg, senderJid)) {
+                        await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
+                        continue;
+                    }
+                    const { grupoNotif, grupoErros } = getFornecimentoConfig();
+                    await sock.sendMessage(senderJid, {
+                        text: `📋 *GRUPOS DO FORNECIMENTO*\n━━━━━━━━━━━━━━━━━━━\n` +
+                              `🔔 *Notificações:* ${grupoNotif ? `\`${grupoNotif}\`` : '⚠️ _Não configurado_'}\n` +
+                              `🚨 *Erros:* ${grupoErros ? `\`${grupoErros}\`` : '⚠️ _Não configurado_'}\n\n` +
+                              `💡 _Para configurar, entra no grupo e envia:_\n` +
+                              `   • \`.addgrupo notif\`\n` +
+                              `   • \`.addgrupo erros\``
+                    }, { quoted: msg });
+                    continue;
+                }
+
                 // ── .addgrupo (CONFIGURAR GRUPOS DE NOTIF/ERROS) ────────────
                 if (textLower.startsWith('.addgrupo') || textLower.startsWith('!addgrupo')) {
                     if (!isSenderMaster(msg, senderJid)) {
@@ -686,6 +704,14 @@ async function startWhatsApp(orderCallback, db = null) {
                               `⏳ *Estado:* O seu pedido está a ser processado!`
                     }, { quoted: msg });
 
+                    enviarNotificacaoGrupo(
+                        `📥 *NOVO COMPROVATIVO — FORNECIMENTO*\n━━━━━━━━━━━━━━━━━━━\n` +
+                        `📋 *Transação:* \`${txnId}\`\n` +
+                        `💰 *Valor:* *${valor} MT*\n` +
+                        `📦 *Pacote:* *${pkg ? pkg.nome : 'Personalizado'}*\n` +
+                        `👤 *Remetente:* \`${senderJid.split('@')[0]}\``
+                    ).catch(() => {});
+
                     if (orderDispatchCallback) {
                         orderDispatchCallback({ type: tipoFornec, txnId, valor, pkg, senderJid, raw: text });
                     }
@@ -722,6 +748,42 @@ async function sendTextMessage(jid, text, options = {}) {
     throw new Error('WhatsApp Fornecimento não está conectado');
 }
 
+function getGrupoNotificacoes() {
+    return getFornecimentoConfig().grupoNotif;
+}
+
+function getGrupoErros() {
+    return getFornecimentoConfig().grupoErros;
+}
+
+async function enviarNotificacaoGrupo(texto) {
+    try {
+        const jid = getGrupoNotificacoes();
+        if (sock && connectionStatus === 'connected' && jid) {
+            await sock.sendMessage(jid, { text: texto });
+            addLog(`🔔 [FORNECIMENTO NOTIF] Enviada para ${jid}`);
+            return true;
+        }
+    } catch (e) {
+        console.warn(`⚠️ [FORNECIMENTO NOTIF ERRO]: ${e.message}`);
+    }
+    return false;
+}
+
+async function enviarErroGrupo(texto) {
+    try {
+        const jid = getGrupoErros();
+        if (sock && connectionStatus === 'connected' && jid) {
+            await sock.sendMessage(jid, { text: texto });
+            addLog(`🚨 [FORNECIMENTO ERRO] Enviado para ${jid}`);
+            return true;
+        }
+    } catch (e) {
+        console.warn(`⚠️ [FORNECIMENTO ERRO GRUPO]: ${e.message}`);
+    }
+    return false;
+}
+
 async function resetSession(db = null) {
     console.log('🔄 [FORNECIMENTO] Reset total da sessão solicitado.');
     try {
@@ -756,5 +818,9 @@ module.exports = {
     getStatus,
     resetSession,
     sendTextMessage,
+    getGrupoNotificacoes,
+    getGrupoErros,
+    enviarNotificacaoGrupo,
+    enviarErroGrupo,
     getRecentLogs: () => recentLogs
 };

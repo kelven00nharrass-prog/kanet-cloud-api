@@ -1380,20 +1380,18 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
           console.log(`?? [REDIRECIONAMENTO] Pedido ${orderId} redirecionado: Porta ${port} (cheia/sem saldo) ? Porta ${fallbackPort} (apta)`);
 
           // Notificar o grupo de notificações sobre o redirecionamento
-          if (baileysEngine && typeof baileysEngine.enviarNotificacaoGrupo === 'function') {
-            baileysEngine.enviarNotificacaoGrupo(
-              `🔀 *REDIRECIONAMENTO AUTOMÁTICO DE PEDIDO* ⚡\n` +
-              `━━━━━━━━━━━━━━━━━━\n` +
-              `🔑 *Ref:* \`${orderId}\`\n` +
-              `📲 *Destino:* *${order.numero}*\n` +
-              `📦 *Volume:* *${volStr}*\n` +
-              `📱 *Porta Original:* Celular ${port} (Sem saldo / Limite atingido)\n` +
-              `🔄 *Redirecionado Para:* Celular ${fallbackPort} (Disponível)\n` +
-              `🕒 *Hora:* ${horaAgora}\n` +
-              `━━━━━━━━━━━━━━━━━━\n` +
-              `🚀 O pedido será processado automaticamente pelo celular alternativo.`
-            );
-          }
+          notificarGrupoOrdem(order, 'notif',
+            `🔀 *REDIRECIONAMENTO AUTOMÁTICO DE PEDIDO* ⚡\n` +
+            `━━━━━━━━━━━━━━━━━━\n` +
+            `🔑 *Ref:* \`${orderId}\`\n` +
+            `📲 *Destino:* *${order.numero}*\n` +
+            `📦 *Volume:* *${volStr}*\n` +
+            `📱 *Porta Original:* Celular ${port} (Sem saldo / Limite atingido)\n` +
+            `🔄 *Redirecionado Para:* Celular ${fallbackPort} (Disponível)\n` +
+            `🕒 *Hora:* ${horaAgora}\n` +
+            `━━━━━━━━━━━━━━━━━━\n` +
+            `🚀 O pedido será processado automaticamente pelo celular alternativo.`
+          );
           break; // só redirecionar 1 por vez
         } else {
           // Nenhuma porta disponível para este modo � avisar grupo (1x por pedido)
@@ -1408,20 +1406,18 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
             const rawQty = order.quantidade || 0;
             const volStr = rawQty < 1024 ? `${rawQty} MB` : `${(rawQty / 1024).toFixed(1)} GB`;
             const horaAgora = new Date().toLocaleString('pt-PT', { timeZone: 'Africa/Maputo' });
-            if (baileysEngine && typeof baileysEngine.enviarErroGrupo === 'function') {
-              baileysEngine.enviarErroGrupo(
-                `⏳ *PEDIDO EM ESPERA — SEM CELULAR DISPONÍVEL* ⚠️\n` +
-                `━━━━━━━━━━━━━━━━━━\n` +
-                `🔑 *Ref:* \`${orderId}\`\n` +
-                `📲 *Destino:* *${order.numero}*\n` +
-                `📦 *Volume:* *${volStr}*\n` +
-                `📱 *Porta Necessária:* Celular ${port}\n` +
-                `🕒 *Hora:* ${horaAgora}\n` +
-                `━━━━━━━━━━━━━━━━━━\n` +
-                `⚠️ Todos os celulares disponíveis para este tipo de pacote estão sem saldo ou atingiram o limite.\n` +
-                `💡 *Solução:* Abra o *Slim SIM Card* para zerar os contadores ou troque os cartões.`
-              );
-            }
+            notificarGrupoOrdem(order, 'erro',
+              `⏳ *PEDIDO EM ESPERA — SEM CELULAR DISPONÍVEL* ⚠️\n` +
+              `━━━━━━━━━━━━━━━━━━\n` +
+              `🔑 *Ref:* \`${orderId}\`\n` +
+              `📲 *Destino:* *${order.numero}*\n` +
+              `📦 *Volume:* *${volStr}*\n` +
+              `📱 *Porta Necessária:* Celular ${port}\n` +
+              `🕒 *Hora:* ${horaAgora}\n` +
+              `━━━━━━━━━━━━━━━━━━\n` +
+              `⚠️ Todos os celulares disponíveis para este tipo de pacote estão sem saldo ou atingiram o limite.\n` +
+              `💡 *Solução:* Abra o *Slim SIM Card* para zerar os contadores ou troque os cartões.`
+            );
             console.log(`?? [SEM FALLBACK] Pedido ${orderId} (${volStr}) em espera � nenhum celular disponível para Porta ${port}.`);
           }
           break;
@@ -1988,65 +1984,61 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
     }
 
     const jaNotificadoGrupo = !!(order && order.groupNotified);
-    if (baileysEngine && !jaNotificadoGrupo) {
+    if ((baileysEngine || baileysFornecimento) && !jaNotificadoGrupo) {
       if (order) order.groupNotified = true;
       if (success) {
-        if (typeof baileysEngine.enviarNotificacaoGrupo === 'function') {
-          if (order && order.isSplit && order.splitPart === 1) {
-            baileysEngine.enviarNotificacaoGrupo(
-              `⚡ *1ª PARTE ENTREGUE (1/2)* 📦\n` +
-              `━━━━━━━━━━━━━━━━━━\n` +
-              `🔑 *Ref:* \`${resId}\`\n` +
-              `📲 *Destino:* *${targetNum}*\n` +
-              `📦 *Volume:* *${volStr}* (Total: ${order.splitTotalMb} MB)\n` +
-              `📱 *Porta:* Celular ${port}\n` +
-              `🕒 *Hora:* ${horaAgora}\n` +
-              `━━━━━━━━━━━━━━━━━━\n` +
-              `⏳ *Status:* 1ª parte entregue! 2ª parte (${order.splitOtherPartMb} MB) liberada para envio imediato.`
-            );
-          } else if (order && order.isSplit && order.splitPart === 2) {
-            baileysEngine.enviarNotificacaoGrupo(
-              `🎉 *PACOTE 100% CONCLUÍDO (2/2)* ⚡\n` +
-              `━━━━━━━━━━━━━━━━━━\n` +
-              `🔑 *Ref:* \`${resId}\`\n` +
-              `📲 *Destino:* *${targetNum}*\n` +
-              `📦 *Volume:* *${volStr}* (Total: ${order.splitTotalMb} MB)\n` +
-              `📱 *Porta:* Celular ${port}\n` +
-              `🕒 *Hora:* ${horaAgora}\n` +
-              `━━━━━━━━━━━━━━━━━━\n` +
-              `✅ *Status:* Pedido dividido totalmente finalizado com sucesso!`
-            );
-          } else {
-            baileysEngine.enviarNotificacaoGrupo(
-              `✅ *PACOTE ATIVADO COM SUCESSO!* ⚡\n` +
-              `━━━━━━━━━━━━━━━━━━\n` +
-              `🔑 *Ref:* \`${resId}\`\n` +
-              `📲 *Destino:* *${targetNum}*\n` +
-              `📦 *Volume:* *${volStr}*\n` +
-              `📱 *Porta:* Celular ${port}\n` +
-              `🕒 *Hora:* ${horaAgora}\n` +
-              `━━━━━━━━━━━━━━━━━━\n` +
-              `🚀 *Status:* Concluído e confirmado pela operadora`
-            );
-          }
-        }
-      } else {
-        if (typeof baileysEngine.enviarErroGrupo === 'function') {
-          const errMsg = (req.body.last_result && (req.body.last_result.error || req.body.last_result.message)) || 'Falha no disparo USSD';
-          baileysEngine.enviarErroGrupo(
-            `❌ *ERRO DETECTADO [NORMAL]* ⚠️\n` +
+        if (order && order.isSplit && order.splitPart === 1) {
+          notificarGrupoOrdem(order, 'notif',
+            `⚡ *1ª PARTE ENTREGUE (1/2)* 📦\n` +
             `━━━━━━━━━━━━━━━━━━\n` +
-            `🔑 *Referência:* \`${resId}\`\n` +
-            `📲 *Número:* *${targetNum}*\n` +
-            `🏷️ *Tipo:* ${(order && order.modo) || 'diario'}${order && order.isSplit ? ` (Parte ${order.splitPart}/2)` : ''}\n` +
+            `🔑 *Ref:* \`${resId}\`\n` +
+            `📲 *Destino:* *${targetNum}*\n` +
+            `📦 *Volume:* *${volStr}* (Total: ${order.splitTotalMb} MB)\n` +
             `📱 *Porta:* Celular ${port}\n` +
-            `📦 *Volume:* ${volStr}\n` +
-            `🕒 *Data/Hora:* ${horaAgora}\n` +
-            `⚠️ *Erro:* ${errMsg}\n` +
+            `🕒 *Hora:* ${horaAgora}\n` +
             `━━━━━━━━━━━━━━━━━━\n` +
-            `⏳ *Status:* Aguardando verificação / intervenção manual`
+            `⏳ *Status:* 1ª parte entregue! 2ª parte (${order.splitOtherPartMb} MB) liberada para envio imediato.`
+          );
+        } else if (order && order.isSplit && order.splitPart === 2) {
+          notificarGrupoOrdem(order, 'notif',
+            `🎉 *PACOTE 100% CONCLUÍDO (2/2)* ⚡\n` +
+            `━━━━━━━━━━━━━━━━━━\n` +
+            `🔑 *Ref:* \`${resId}\`\n` +
+            `📲 *Destino:* *${targetNum}*\n` +
+            `📦 *Volume:* *${volStr}* (Total: ${order.splitTotalMb} MB)\n` +
+            `📱 *Porta:* Celular ${port}\n` +
+            `🕒 *Hora:* ${horaAgora}\n` +
+            `━━━━━━━━━━━━━━━━━━\n` +
+            `✅ *Status:* Pedido dividido totalmente finalizado com sucesso!`
+          );
+        } else {
+          notificarGrupoOrdem(order, 'notif',
+            `✅ *PACOTE ATIVADO COM SUCESSO!* ⚡\n` +
+            `━━━━━━━━━━━━━━━━━━\n` +
+            `🔑 *Ref:* \`${resId}\`\n` +
+            `📲 *Destino:* *${targetNum}*\n` +
+            `📦 *Volume:* *${volStr}*\n` +
+            `📱 *Porta:* Celular ${port}\n` +
+            `🕒 *Hora:* ${horaAgora}\n` +
+            `━━━━━━━━━━━━━━━━━━\n` +
+            `🚀 *Status:* Concluído e confirmado pela operadora`
           );
         }
+      } else {
+        const errMsg = (req.body.last_result && (req.body.last_result.error || req.body.last_result.message)) || 'Falha no disparo USSD';
+        notificarGrupoOrdem(order, 'erro',
+          `❌ *ERRO DETECTADO [NORMAL]* ⚠️\n` +
+          `━━━━━━━━━━━━━━━━━━\n` +
+          `🔑 *Referência:* \`${resId}\`\n` +
+          `📲 *Número:* *${targetNum}*\n` +
+          `🏷️ *Tipo:* ${(order && order.modo) || 'diario'}${order && order.isSplit ? ` (Parte ${order.splitPart}/2)` : ''}\n` +
+          `📱 *Porta:* Celular ${port}\n` +
+          `📦 *Volume:* ${volStr}\n` +
+          `🕒 *Data/Hora:* ${horaAgora}\n` +
+          `⚠️ *Erro:* ${errMsg}\n` +
+          `━━━━━━━━━━━━━━━━━━\n` +
+          `⏳ *Status:* Aguardando verificação / intervenção manual`
+        );
       }
     }
   }
@@ -4131,6 +4123,24 @@ app.post('/api/admin/sync', async (req, res) => {
 // ----------------------------------------------------------------
 let baileysEngine = null;
 let baileysFornecimento = null;
+
+function notificarGrupoOrdem(order, tipo, texto) {
+  const isForn = !!(order && (order.isFornecimento || order.origem === 'fornecimento' || order.modo === 'saldo' || order.tipo === 'saldo'));
+  if (isForn && baileysFornecimento) {
+    const fn = tipo === 'erro' ? baileysFornecimento.enviarErroGrupo : baileysFornecimento.enviarNotificacaoGrupo;
+    const jid = tipo === 'erro'
+      ? (baileysFornecimento.getGrupoErros && baileysFornecimento.getGrupoErros())
+      : (baileysFornecimento.getGrupoNotificacoes && baileysFornecimento.getGrupoNotificacoes());
+    if (typeof fn === 'function' && jid) {
+      fn(texto).catch(() => {});
+      return;
+    }
+  }
+  if (baileysEngine) {
+    const fn = tipo === 'erro' ? baileysEngine.enviarErroGrupo : baileysEngine.enviarNotificacaoGrupo;
+    if (typeof fn === 'function') fn(texto);
+  }
+}
 try {
   baileysEngine = require('./baileys_engine');
   baileysEngine.startWhatsApp((order) => {
