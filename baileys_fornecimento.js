@@ -93,28 +93,103 @@ async function restoreAuthFromFirestore(db) {
     }
 }
 
-function getMenuFornecimento() {
-    const mpesaNum = DYN_CFG.MPESA_NUMBER || '856268811';
-    const mpesaName = DYN_CFG.MPESA_NAME || 'Kelven Junior Anabela Nharrava';
-    const emolaNum = DYN_CFG.EMOLA_NUMBER || '879691565';
-    const emolaName = DYN_CFG.EMOLA_NAME || 'Kelven Junior Anabela Nharrava';
+function loadLiveBotConfig() {
+    try {
+        if (fs.existsSync(BOT_CONFIG_PATH)) {
+            delete require.cache[require.resolve(BOT_CONFIG_PATH)];
+            DYN_CFG = require(BOT_CONFIG_PATH);
+        }
+    } catch (e) {
+        console.warn('⚠️ [FORNECIMENTO] Erro ao recarregar bot_config.js:', e.message);
+    }
+    return DYN_CFG || {};
+}
 
-    return `📦 *KA-NET — ATENDIMENTO DE FORNECIMENTO (ATACADO)* 📦\n` +
-           `_Linha exclusiva para fornecedores e revendedores de dados em grande escala._\n\n` +
-           `💎 *TABELA DE FORNECIMENTO:* \n` +
-           `▫️ *10 GB* ➔ *190 MT*\n` +
-           `▫️ *20 GB* ➔ *380 MT*\n` +
-           `▫️ *30 GB* ➔ *570 MT*\n` +
-           `▫️ *40 GB* ➔ *760 MT*\n` +
-           `▫️ *50 GB* ➔ *925 MT*\n` +
-           `▫️ *60 GB* ➔ *1110 MT*\n` +
-           `▫️ *70 GB* ➔ *1295 MT*\n` +
-           `▫️ *80 GB* ➔ *1480 MT*\n\n` +
-           `💳 *FORMAS DE PAGAMENTO:* \n` +
+function getFornecimentoConfig() {
+    const cfg = loadLiveBotConfig();
+    let localCfg = {};
+    try { localCfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'local_config.json'), 'utf8')); } catch (_) {}
+    const mpesaNum = localCfg.mpesa_number || cfg.MPESA_NUMBER || '856268811';
+    const mpesaName = localCfg.mpesa_name || cfg.MPESA_NAME || 'Kelven Junior Anabela Nharrava';
+    const emolaNum = localCfg.emola_number || cfg.EMOLA_NUMBER || '879691565';
+    const emolaName = localCfg.emola_name || cfg.EMOLA_NAME || 'Kelven Junior Anabela Nharrava';
+    const sysName = (localCfg.nome_sistema || cfg.NOME_SISTEMA || 'KA-NET').toUpperCase();
+    return { cfg, mpesaNum, mpesaName, emolaNum, emolaName, sysName };
+}
+
+function getMenuFornecimento() {
+    const { cfg, mpesaNum, mpesaName, emolaNum, emolaName, sysName } = getFornecimentoConfig();
+
+    const tabInternet = (cfg.TABELAS_FORNECIMENTO_INTERNET && Object.keys(cfg.TABELAS_FORNECIMENTO_INTERNET).length > 0)
+        ? cfg.TABELAS_FORNECIMENTO_INTERNET
+        : {
+            "254": { quantidade_mb: 10240, nome: "10.0 GB Fornecimento" },
+            "508": { quantidade_mb: 20480, nome: "20.0 GB Fornecimento" },
+            "762": { quantidade_mb: 30720, nome: "30.0 GB Fornecimento" },
+            "1016": { quantidade_mb: 40960, nome: "40.0 GB Fornecimento" },
+            "1270": { quantidade_mb: 51200, nome: "50.0 GB Fornecimento" },
+            "1524": { quantidade_mb: 61440, nome: "60.0 GB Fornecimento" },
+            "1778": { quantidade_mb: 71680, nome: "70.0 GB Fornecimento" },
+            "2032": { quantidade_mb: 81920, nome: "80.0 GB Fornecimento" }
+        };
+
+    let internetBlock = '';
+    const internetEntries = Object.entries(tabInternet).sort((a, b) => Number(a[0]) - Number(b[0]));
+    for (const [preco, pkg] of internetEntries) {
+        const mb = pkg.quantidade_mb || pkg.quantidade || 0;
+        const gbLabel = mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
+        internetBlock += `│ 🔹 *${gbLabel.padEnd(7)}* ➔ *${preco} MT*\n`;
+    }
+
+    return `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
+           `  🚀 *${sysName} • FORNECIMENTO INTERNET*\n` +
+           `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n` +
+           `_Atendimento exclusivo para revendedores (Atacado)_\n\n` +
+           `🌐 *PACOTES DE INTERNET (ATACADO)*\n` +
+           `╭─────────────────────────────╮\n` +
+           `${internetBlock}` +
+           `╰─────────────────────────────╯\n\n` +
+           `💳 *FORMAS DE PAGAMENTO*\n` +
            `▫️ *M-Pesa:* \`${mpesaNum}\` (${mpesaName})\n` +
            `▫️ *e-Mola:* \`${emolaNum}\` (${emolaName})\n\n` +
-           `📩 *COMO COMPRAR:* \n` +
-           `Transfira o valor pretendido e *envie o SMS comprovativo para este WhatsApp*. O sistema valida e processa a entrega automaticamente!`;
+           `⚡ *COMO COMPRAR*\n` +
+           `1️⃣ Transfira o valor exato do pacote.\n` +
+           `2️⃣ Envie o comprovativo aqui para ativação automática.\n\n` +
+           `💡 _Para ver a tabela de saldo/crédito, envie *Saldo* ou *Crédito*._\n` +
+           `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
+}
+
+function getMenuSaldoFornecimento() {
+    const { cfg, mpesaNum, mpesaName, emolaNum, emolaName, sysName } = getFornecimentoConfig();
+    const tabSaldo = cfg.TABELAS_FORNECIMENTO || {};
+
+    let saldoBlock = '';
+    const saldoEntries = Object.entries(tabSaldo).sort((a, b) => Number(a[0]) - Number(b[0]));
+    for (const [preco, pkg] of saldoEntries) {
+        const qtd = pkg.quantidade_mb || pkg.quantidade || 0;
+        saldoBlock += `│ 💵 *${(`${qtd} MT Saldo`).padEnd(13)}* ➔ *${preco} MT*\n`;
+    }
+
+    if (!saldoBlock) {
+        saldoBlock = `│ ⚠️ _Tabela de saldo ainda não configurada._\n`;
+    }
+
+    return `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
+           `  💳 *${sysName} • FORNECIMENTO DE SALDO*\n` +
+           `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n` +
+           `_Transferência de crédito Vodacom para revendedores_\n\n` +
+           `💰 *TABELA DE SALDO (CRÉDITO)*\n` +
+           `╭─────────────────────────────╮\n` +
+           `${saldoBlock}` +
+           `╰─────────────────────────────╯\n\n` +
+           `💳 *FORMAS DE PAGAMENTO*\n` +
+           `▫️ *M-Pesa:* \`${mpesaNum}\` (${mpesaName})\n` +
+           `▫️ *e-Mola:* \`${emolaNum}\` (${emolaName})\n\n` +
+           `⚡ *COMO COMPRAR*\n` +
+           `1️⃣ Transfira o valor exato da tabela.\n` +
+           `2️⃣ Envie o comprovativo aqui para entrega automática.\n\n` +
+           `💡 _Para ver a tabela de internet, envie *Tabela*._\n` +
+           `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
 }
 
 async function startWhatsApp(orderCallback, db = null) {
@@ -225,8 +300,14 @@ async function startWhatsApp(orderCallback, db = null) {
 
                 const textLower = text.toLowerCase();
 
-                // Comandos de Ajuda / Menu de Fornecimento
-                if (['menu', '#menu', 'fornecimento', '#fornecimento', 'tabela', 'precos', 'preços', 'ola', 'olá', 'bom dia', 'boa tarde', 'boa noite', 'ajuda'].some(k => textLower === k || textLower.startsWith(k + ' '))) {
+                // Comando de Tabela de Saldo / Crédito (Fornecimento)
+                if (['saldo', '#saldo', 'credito', 'crédito', '#credito', '#crédito', 'tabela saldo', 'tabela de saldo', 'tabela credito', 'tabela crédito'].some(k => textLower === k || textLower.startsWith(k + ' '))) {
+                    await sock.sendMessage(senderJid, { text: getMenuSaldoFornecimento() }, { quoted: msg });
+                    continue;
+                }
+
+                // Comandos de Ajuda / Menu / Tabela de Internet de Fornecimento
+                if (['menu', '#menu', 'fornecimento', '#fornecimento', 'tabela', 'internet', 'precos', 'preços', 'ola', 'olá', 'bom dia', 'boa tarde', 'boa noite', 'ajuda'].some(k => textLower === k || textLower.startsWith(k + ' '))) {
                     await sock.sendMessage(senderJid, { text: getMenuFornecimento() }, { quoted: msg });
                     continue;
                 }
@@ -239,22 +320,30 @@ async function startWhatsApp(orderCallback, db = null) {
                     const valorStr = (mpesaMatch[1].match(/^\d/) ? mpesaMatch[1] : mpesaMatch[2]).replace(',', '.');
                     const txnId = mpesaMatch[1].match(/^\d/) ? mpesaMatch[2] : mpesaMatch[1];
                     const valor = parseFloat(valorStr);
+                    const vKey = String(Math.round(valor));
+                    const cfg = loadLiveBotConfig();
+                    const pkgInternet = cfg.TABELAS_FORNECIMENTO_INTERNET && cfg.TABELAS_FORNECIMENTO_INTERNET[vKey];
+                    const pkgSaldo = cfg.TABELAS_FORNECIMENTO && cfg.TABELAS_FORNECIMENTO[vKey];
+                    const pkg = pkgInternet || pkgSaldo || null;
+                    const tipoFornec = pkgInternet ? 'fornecimento' : (pkgSaldo ? 'saldo' : 'fornecimento');
 
-                    addLog(`📥 [FORNECIMENTO COMPROVATIVO] Txn: ${txnId} | Valor: ${valor} MT de ${senderJid}`);
+                    addLog(`📥 [FORNECIMENTO COMPROVATIVO] Txn: ${txnId} | Valor: ${valor} MT | Pacote: ${pkg ? pkg.nome : 'Personalizado'} de ${senderJid}`);
 
                     // Notificar entrega se corresponder a pacote de fornecimento
                     await sock.sendMessage(senderJid, {
                         text: `✅ *COMPROVATIVO DE FORNECIMENTO DETETADO!* \n\n` +
                               `📋 *Transação:* \`${txnId}\`\n` +
                               `💰 *Valor:* \`${valor} MT\`\n` +
-                              `⏳ *Estado:* O seu pedido de megas no atacado está a ser processado pela central Axion!`
+                              (pkg ? `📦 *Pacote:* *${pkg.nome}*\n` : '') +
+                              `⏳ *Estado:* O seu pedido está a ser processado pela central Axion!`
                     }, { quoted: msg });
 
                     if (orderDispatchCallback) {
                         orderDispatchCallback({
-                            type: 'fornecimento',
+                            type: tipoFornec,
                             txnId,
                             valor,
+                            pkg,
                             senderJid,
                             raw: text
                         });
