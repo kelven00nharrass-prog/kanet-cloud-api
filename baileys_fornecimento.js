@@ -109,12 +109,27 @@ function getFornecimentoConfig() {
     const cfg = loadLiveBotConfig();
     let localCfg = {};
     try { localCfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'local_config.json'), 'utf8')); } catch (_) {}
-    const mpesaNum = localCfg.mpesa_number || cfg.MPESA_NUMBER || '856268811';
-    const mpesaName = localCfg.mpesa_name || cfg.MPESA_NAME || 'Kelven Junior Anabela Nharrava';
-    const emolaNum = localCfg.emola_number || cfg.EMOLA_NUMBER || '879691565';
-    const emolaName = localCfg.emola_name || cfg.EMOLA_NAME || 'Kelven Junior Anabela Nharrava';
+    const mpesaNum = cfg.FORNECIMENTO_MPESA_NUMBER || localCfg.mpesa_number || cfg.MPESA_NUMBER || '856268811';
+    const mpesaName = cfg.FORNECIMENTO_MPESA_NAME || localCfg.mpesa_name || cfg.MPESA_NAME || 'Kelven Junior Anabela Nharrava';
+    const emolaNum = cfg.FORNECIMENTO_EMOLA_NUMBER || localCfg.emola_number || cfg.EMOLA_NUMBER || '879691565';
+    const emolaName = cfg.FORNECIMENTO_EMOLA_NAME || localCfg.emola_name || cfg.EMOLA_NAME || 'Kelven Junior Anabela Nharrava';
     const sysName = (localCfg.nome_sistema || cfg.NOME_SISTEMA || 'KA-NET').toUpperCase();
     return { cfg, mpesaNum, mpesaName, emolaNum, emolaName, sysName };
+}
+
+function isSenderMaster(msg, senderJid) {
+    let localCfg = {};
+    try { localCfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'local_config.json'), 'utf8')); } catch (_) {}
+    const cfg = loadLiveBotConfig();
+    const senderClean = String(msg.key.participant || senderJid || '').split('@')[0].replace(/\D/g, '');
+    const masterList = [
+        localCfg.master_number,
+        cfg.MASTER_NUMBER,
+        cfg.ADMIN_NUMBER,
+        ...(Array.isArray(cfg.MASTER_NUMBERS) ? cfg.MASTER_NUMBERS : []),
+        ...(Array.isArray(localCfg.masters) ? localCfg.masters : [])
+    ].map(n => String(n || '').replace(/\D/g, '')).filter(Boolean);
+    return Boolean(msg.key.fromMe) || (senderClean && masterList.some(m => senderClean.endsWith(m) || m.endsWith(senderClean)));
 }
 
 function getMenuFornecimento() {
@@ -299,6 +314,87 @@ async function startWhatsApp(orderCallback, db = null) {
                 if (!text) continue;
 
                 const textLower = text.toLowerCase();
+
+                // Comando .addpagamento diretamente na sessão de Fornecimento (Admin Master)
+                if (textLower.startsWith('.addpagamento') || textLower.startsWith('!addpagamento') || textLower.startsWith('/addpagamento')) {
+                    if (!isSenderMaster(msg, senderJid)) {
+                        await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
+                        continue;
+                    }
+
+                    const body = text.replace(/^[.!/]addpagamento\s*/i, '').trim();
+                    const parts = body.split(/\s+/);
+                    if (parts.length >= 3) {
+                        const tipo = parts[0].toLowerCase().replace(/[^a-z]/g, '');
+                        const num = parts[1].replace(/\D/g, '');
+                        const nomeTitular = parts.slice(2).join(' ').trim();
+
+                        if ((tipo.includes('mpesa') || tipo.includes('emola')) && num.length >= 9 && nomeTitular) {
+                            try {
+                                const mainEngine = require('./baileys_engine');
+                                const targetCfg = (mainEngine && mainEngine.DYN_CFG) ? mainEngine.DYN_CFG : loadLiveBotConfig();
+                                if (tipo.includes('mpesa')) {
+                                    targetCfg.FORNECIMENTO_MPESA_NUMBER = num;
+                                    targetCfg.FORNECIMENTO_MPESA_NAME = nomeTitular;
+                                } else {
+                                    targetCfg.FORNECIMENTO_EMOLA_NUMBER = num;
+                                    targetCfg.FORNECIMENTO_EMOLA_NAME = nomeTitular;
+                                }
+                                if (mainEngine && typeof mainEngine.salvarBotConfig === 'function') {
+                                    mainEngine.salvarBotConfig();
+                                } else {
+                                    const content = '// GERADO PELO SISTEMA AXION CLOUD\nmodule.exports = ' + JSON.stringify(targetCfg, null, 4) + ';\n';
+                                    fs.writeFileSync(BOT_CONFIG_PATH, content, 'utf8');
+                                }
+                                const label = tipo.includes('mpesa') ? 'M-Pesa' : 'e-Mola';
+                                await sock.sendMessage(senderJid, {
+                                    text: `✅ *${label} do Fornecimento Atualizado!*\n\n📱 *Número:* \`${num}\`\n👤 *Titular:* *${nomeTitular}*`
+                                }, { quoted: msg });
+                            } catch (e) {
+                                await sock.sendMessage(senderJid, { text: `⚠️ Erro ao guardar pagamento: ${e.message}` }, { quoted: msg });
+                            }
+                            continue;
+                        }
+                    }
+
+                    await sock.sendMessage(senderJid, {
+                        text: '💡 *USO DO .addpagamento NO FORNECIMENTO*\n\n`.addpagamento mpesa 841234567 Nome do Titular`\n`.addpagamento emola 861234567 Nome do Titular`'
+                    }, { quoted: msg });
+                    continue;
+                }
+
+                // Comando .addtabela diretamente na sessão de Fornecimento (Admin Master)
+                if (textLower.startsWith('.addtabela') || textLower.startsWith('!addtabela')) {
+                    if (!isSenderMaster(msg, senderJid)) {
+                        await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
+                        continue;
+                    }
+
+                    let body = text.replace(/^[.!]addtabela\s*/i, '').trim();
+                    if (!body) {
+                        await sock.sendMessage(senderJid, {
+                            text: '💡 *USO DO .addtabela NO FORNECIMENTO*\n\nCole a tabela após o comando:\n`.addtabela\nTabela de Fornecimento\n10.0 GB ➤ 254 MT`'
+                        }, { quoted: msg });
+                        continue;
+                    }
+
+                    if (!/FORNEC|SALDO|DI[AÁ]R|SEMAN|MENS|ILIMIT|TUDO\s*TOP/i.test(body)) {
+                        body = `TABELA DE FORNECIMENTO\n${body}`;
+                    }
+
+                    try {
+                        const mainEngine = require('./baileys_engine');
+                        if (mainEngine && typeof mainEngine.processarAddTabelaCompleta === 'function') {
+                            const res = mainEngine.processarAddTabelaCompleta(body, null);
+                            await sock.sendMessage(senderJid, { text: res }, { quoted: msg });
+                        } else {
+                            await sock.sendMessage(senderJid, { text: '⚠️ Motor principal indisponível para gravar a tabela.' }, { quoted: msg });
+                        }
+                    } catch (e) {
+                        await sock.sendMessage(senderJid, { text: `⚠️ Erro ao aplicar tabela: ${e.message}` }, { quoted: msg });
+                    }
+                    continue;
+                }
 
                 // Comando de Tabela de Saldo / Crédito (Fornecimento)
                 if (['saldo', '#saldo', 'credito', 'crédito', '#credito', '#crédito', 'tabela saldo', 'tabela de saldo', 'tabela credito', 'tabela crédito'].some(k => textLower === k || textLower.startsWith(k + ' '))) {
