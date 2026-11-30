@@ -6526,6 +6526,9 @@ module.exports = {
     registrarTransacaoComoUsada,
     isTransacaoJaUsada,
     get DYN_CFG() { return DYN_CFG; },
+    get LOCAL_CFG() { return LOCAL_CFG; },
+    getMasterNumbers,
+    isMaster,
     getRecentLogs: () => recentLogs
 };
 

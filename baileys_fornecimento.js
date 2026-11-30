@@ -133,14 +133,8 @@ function getFornecimentoConfig() {
     return { cfg, mpesaNum, mpesaName, emolaNum, emolaName, sysName, grupoNotif, grupoErros };
 }
 
-function isSenderMaster(msg, senderJid) {
-    if (msg && msg.key && msg.key.fromMe) return true;
-
-    const localCfg = readLocalConfig();
-    const cfg = loadLiveBotConfig();
-
-    // Coletar todos os identificadores possíveis do remetente (suporte completo a @lid, participantPn e remoteJidAlt)
-    const candidates = [
+async function getSenderCandidates(msg, senderJid) {
+    const rawCandidates = [
         msg?.key?.participantPn,
         msg?.participantPn,
         msg?.key?.participant,
@@ -148,10 +142,32 @@ function isSenderMaster(msg, senderJid) {
         msg?.key?.remoteJidAlt,
         msg?.key?.remoteJid,
         senderJid
-    ].filter(Boolean);
+    ].filter(Boolean).map(c => String(c));
 
+    // Tentar resolver @lid para número real via signalRepository.lidMapping do Baileys
+    const lidMapper = sock?.signalRepository?.lidMapping;
+    if (lidMapper && typeof lidMapper.getPNForLID === 'function') {
+        for (const c of [...rawCandidates]) {
+            if (c.endsWith('@lid')) {
+                try {
+                    const pn = await lidMapper.getPNForLID(c);
+                    if (pn) rawCandidates.unshift(String(pn));
+                } catch (_) {}
+            }
+        }
+    }
+    return [...new Set(rawCandidates)];
+}
+
+async function isSenderMaster(msg, senderJid) {
+    if (msg && msg.key && msg.key.fromMe) return true;
+
+    const localCfg = readLocalConfig();
+    const cfg = loadLiveBotConfig();
+
+    const candidates = await getSenderCandidates(msg, senderJid);
     const candidateDigits = candidates
-        .map(c => String(c).split('@')[0].split(':')[0].replace(/\D/g, ''))
+        .map(c => c.split('@')[0].split(':')[0].replace(/\D/g, ''))
         .filter(Boolean);
 
     if (candidateDigits.length === 0) return false;
@@ -168,30 +184,49 @@ function isSenderMaster(msg, senderJid) {
     addSplit(localCfg.master_number);
     addSplit(cfg.MASTER_NUMBER);
     addSplit(cfg.ADMIN_NUMBER);
+    addSplit(process.env.MASTER_NUMBER);
+    addSplit(process.env.MASTER_NUMBERS);
+    addSplit(process.env.ADMIN_NUMBER);
     if (Array.isArray(cfg.MASTER_NUMBERS)) cfg.MASTER_NUMBERS.forEach(addSplit);
     if (Array.isArray(localCfg.masters)) localCfg.masters.forEach(addSplit);
     if (Array.isArray(cfg.MASTER_LIDS)) cfg.MASTER_LIDS.forEach(addSplit);
 
-    // Integrar números master cadastrados via motor principal e licenças ativas
+    // Integrar números master e LOCAL_CFG em memória do motor principal
     let mainEngine = null;
     try { mainEngine = require('./baileys_engine'); } catch (_) {}
-    if (mainEngine && typeof mainEngine.getMasterNumbers === 'function') {
-        try {
-            mainEngine.getMasterNumbers().forEach(addSplit);
-        } catch (_) {}
-    }
-    if (mainEngine && mainEngine.DYN_CFG && Array.isArray(mainEngine.DYN_CFG.MASTER_LIDS)) {
-        mainEngine.DYN_CFG.MASTER_LIDS.forEach(addSplit);
+    if (mainEngine) {
+        if (mainEngine.LOCAL_CFG) {
+            addSplit(mainEngine.LOCAL_CFG.master_number);
+            if (Array.isArray(mainEngine.LOCAL_CFG.masters)) mainEngine.LOCAL_CFG.masters.forEach(addSplit);
+        }
+        if (typeof mainEngine.getMasterNumbers === 'function') {
+            try { mainEngine.getMasterNumbers().forEach(addSplit); } catch (_) {}
+        }
+        if (mainEngine.DYN_CFG) {
+            addSplit(mainEngine.DYN_CFG.MASTER_NUMBER);
+            if (Array.isArray(mainEngine.DYN_CFG.MASTER_NUMBERS)) mainEngine.DYN_CFG.MASTER_NUMBERS.forEach(addSplit);
+            if (Array.isArray(mainEngine.DYN_CFG.MASTER_LIDS)) mainEngine.DYN_CFG.MASTER_LIDS.forEach(addSplit);
+        }
     }
 
     const masters = Array.from(masterSet);
-    const matched = candidateDigits.some(cand => {
-        const cand9 = (cand.startsWith('258') && cand.length >= 11) ? cand.substring(3) : cand;
-        return masters.some(m => {
-            const m9 = (m.startsWith('258') && m.length >= 11) ? m.substring(3) : m;
-            return cand === m || cand9 === m9 || cand.endsWith(m9) || m.endsWith(cand9);
+    let matched = false;
+
+    if (mainEngine && typeof mainEngine.isMaster === 'function') {
+        matched = candidates.some(c => {
+            try { return mainEngine.isMaster(c); } catch (_) { return false; }
         });
-    });
+    }
+
+    if (!matched) {
+        matched = candidateDigits.some(cand => {
+            const cand9 = (cand.startsWith('258') && cand.length >= 11) ? cand.substring(3) : cand;
+            return masters.some(m => {
+                const m9 = (m.startsWith('258') && m.length >= 11) ? m.substring(3) : m;
+                return cand === m || cand9 === m9 || cand.endsWith(m9) || m.endsWith(cand9);
+            });
+        });
+    }
 
     // Se reconheceu como master e veio com @lid, guardar LID em MASTER_LIDS para futuras mensagens
     if (matched && mainEngine && mainEngine.DYN_CFG) {
@@ -213,7 +248,21 @@ function isSenderMaster(msg, senderJid) {
         }
     }
 
+    if (!matched) {
+        addLog(`🚫 [FORNECIMENTO ACESSO NEGADO] Candidatos: [${candidateDigits.join(', ')}] | Masters: [${masters.join(', ')}]`);
+    }
+
     return matched;
+}
+
+async function sendAccessDenied(msg, senderJid) {
+    const candidates = await getSenderCandidates(msg, senderJid);
+    const detected = candidates
+        .map(c => c.split('@')[0].split(':')[0].replace(/\D/g, ''))
+        .filter(Boolean)[0] || senderJid;
+    await sock.sendMessage(senderJid, {
+        text: `🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.\n\n📱 _ID detetado:_ \`${detected}\``
+    }, { quoted: msg });
 }
 
 // Faz pedido HTTP ao server.js local sem precisar de axios
@@ -459,8 +508,8 @@ async function startWhatsApp(orderCallback, db = null) {
 
                 // ── .comandos (PAINEL DE COMANDOS ADMIN DO FORNECIMENTO) ────
                 if (['.comandos', '!comandos', '/comandos', 'comandos', '.ajuda', '!ajuda', '/ajuda'].includes(textLower)) {
-                    if (!isSenderMaster(msg, senderJid)) {
-                        await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
+                    if (!(await isSenderMaster(msg, senderJid))) {
+                        await sendAccessDenied(msg, senderJid);
                         continue;
                     }
                     const { sysName } = getFornecimentoConfig();
@@ -500,8 +549,8 @@ async function startWhatsApp(orderCallback, db = null) {
 
                 // ── .fila (VER FILA DE ORDENS) ──────────────────────────────
                 if (textLower === '.fila' || textLower === '!fila' || textLower === '/fila' || textLower === 'fila') {
-                    if (!isSenderMaster(msg, senderJid)) {
-                        await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
+                    if (!(await isSenderMaster(msg, senderJid))) {
+                        await sendAccessDenied(msg, senderJid);
                         continue;
                     }
                     try {
@@ -538,8 +587,8 @@ async function startWhatsApp(orderCallback, db = null) {
 
                 // ── .limpafila (LIMPAR FILA DE ORDENS) ──────────────────────
                 if (textLower.startsWith('.limpafila') || textLower.startsWith('!limpafila') || textLower.startsWith('/limpafila')) {
-                    if (!isSenderMaster(msg, senderJid)) {
-                        await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
+                    if (!(await isSenderMaster(msg, senderJid))) {
+                        await sendAccessDenied(msg, senderJid);
                         continue;
                     }
                     const arg = text.replace(/^[.!/]limpafila\s*/i, '').trim().toLowerCase();
@@ -562,8 +611,8 @@ async function startWhatsApp(orderCallback, db = null) {
 
                 // ── .grupos (VER GRUPOS CONFIGURADOS) ───────────────────────
                 if (textLower === '.grupos' || textLower === '!grupos' || textLower === '/grupos') {
-                    if (!isSenderMaster(msg, senderJid)) {
-                        await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
+                    if (!(await isSenderMaster(msg, senderJid))) {
+                        await sendAccessDenied(msg, senderJid);
                         continue;
                     }
                     const { grupoNotif, grupoErros } = getFornecimentoConfig();
@@ -580,8 +629,8 @@ async function startWhatsApp(orderCallback, db = null) {
 
                 // ── .addgrupo (CONFIGURAR GRUPOS DE NOTIF/ERROS) ────────────
                 if (textLower.startsWith('.addgrupo') || textLower.startsWith('!addgrupo')) {
-                    if (!isSenderMaster(msg, senderJid)) {
-                        await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
+                    if (!(await isSenderMaster(msg, senderJid))) {
+                        await sendAccessDenied(msg, senderJid);
                         continue;
                     }
                     // uso: .addgrupo notif  (dentro do grupo) ou .addgrupo erros (dentro do grupo)
@@ -628,8 +677,8 @@ async function startWhatsApp(orderCallback, db = null) {
 
                 // ── .addpagamento (CONFIGURAR M-PESA / E-MOLA) ──────────────
                 if (textLower.startsWith('.addpagamento') || textLower.startsWith('!addpagamento') || textLower.startsWith('/addpagamento')) {
-                    if (!isSenderMaster(msg, senderJid)) {
-                        await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
+                    if (!(await isSenderMaster(msg, senderJid))) {
+                        await sendAccessDenied(msg, senderJid);
                         continue;
                     }
 
@@ -679,8 +728,8 @@ async function startWhatsApp(orderCallback, db = null) {
 
                 // ── .addtabela (CONFIGURAR TABELA) ───────────────────────────
                 if (textLower.startsWith('.addtabela') || textLower.startsWith('!addtabela')) {
-                    if (!isSenderMaster(msg, senderJid)) {
-                        await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
+                    if (!(await isSenderMaster(msg, senderJid))) {
+                        await sendAccessDenied(msg, senderJid);
                         continue;
                     }
                     let body = text.replace(/^[.!]addtabela\s*/i, '').trim();
@@ -709,8 +758,8 @@ async function startWhatsApp(orderCallback, db = null) {
 
                 // ── .enviar (ENVIO MANUAL DE MEGAS) ─────────────────────────
                 if (textLower.startsWith('.enviar') || textLower.startsWith('!enviar') || textLower.startsWith('/enviar')) {
-                    if (!isSenderMaster(msg, senderJid)) {
-                        await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
+                    if (!(await isSenderMaster(msg, senderJid))) {
+                        await sendAccessDenied(msg, senderJid);
                         continue;
                     }
                     const body = text.replace(/^[.!/]enviar\s*/i, '').trim();
@@ -744,8 +793,8 @@ async function startWhatsApp(orderCallback, db = null) {
 
                 // ── .enviarsaldo (ENVIO MANUAL DE SALDO) ────────────────────
                 if (textLower.startsWith('.enviarsaldo') || textLower.startsWith('!enviarsaldo') || textLower.startsWith('/enviarsaldo')) {
-                    if (!isSenderMaster(msg, senderJid)) {
-                        await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
+                    if (!(await isSenderMaster(msg, senderJid))) {
+                        await sendAccessDenied(msg, senderJid);
                         continue;
                     }
                     const body = text.replace(/^[.!/]enviarsaldo\s*/i, '').trim();
