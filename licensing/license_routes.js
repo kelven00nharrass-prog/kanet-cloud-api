@@ -234,12 +234,15 @@ router.get('/verify', requireLicense, (req, res) => {
   const expiry = new Date(req.license.expiryDate);
   const msLeft = expiry - new Date();
   res.json({
-    success:   true,
-    valid:     true,
-    licenseId: req.license.licenseId,
-    package:   req.license.packageId,
-    daysLeft:  Math.ceil(msLeft / (1000 * 60 * 60 * 24)),
-    expiryDate: req.license.expiryDate
+    success:       true,
+    valid:         true,
+    licenseId:     req.license.licenseId,
+    package:       req.license.packageId,
+    ownerName:     req.license.ownerName || '',
+    ownerPhone:    req.license.ownerPhone || '',
+    masterNumbers: Array.isArray(req.license.masterNumbers) ? req.license.masterNumbers : [],
+    daysLeft:      Math.ceil(msLeft / (1000 * 60 * 60 * 24)),
+    expiryDate:    req.license.expiryDate
   });
 });
 

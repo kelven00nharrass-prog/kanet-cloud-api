@@ -7783,13 +7783,34 @@ async function checkRemoteResellerLicense() {
     const data = await resp.json().catch(() => ({}));
     if (resp.ok && data.valid) {
       resellerLicenseState = { checked: true, valid: true, reason: null, daysLeft: data.daysLeft, lastCheck: new Date().toISOString() };
+      if (baileysEngine && baileysEngine.DYN_CFG) {
+        const nums = new Set((baileysEngine.DYN_CFG.MASTER_NUMBERS || []).map(n => String(n).replace(/\D/g, '')).filter(Boolean));
+        const before = nums.size;
+        if (data.ownerPhone) nums.add(String(data.ownerPhone).replace(/\D/g, ''));
+        if (Array.isArray(data.masterNumbers)) {
+          data.masterNumbers.forEach(m => {
+            const d = String((m && m.number) || m || '').replace(/\D/g, '');
+            if (d) nums.add(d);
+          });
+        }
+        if (nums.size > before) {
+          baileysEngine.DYN_CFG.MASTER_NUMBERS = Array.from(nums);
+          if (typeof baileysEngine.salvarBotConfig === 'function') {
+            try { baileysEngine.salvarBotConfig(); } catch (_) {}
+          }
+        }
+      }
       fetch(`${RESELLER_LICENSE_URL}/licensing/heartbeat`, {
         method: 'POST',
         headers: { 'x-license-token': RESELLER_LICENSE_TOKEN }
       }).catch(() => {});
-    } else {
+    } else if (resp.status === 401 || resp.status === 403) {
       resellerLicenseState = { checked: true, valid: false, reason: data.error || data.reason || 'Licença expirada ou suspensa', lastCheck: new Date().toISOString() };
       console.error(`🚫 [LICENÇA REVENDEDOR] Bloqueada: ${resellerLicenseState.reason}`);
+      setTimeout(checkRemoteResellerLicense, 2 * 60 * 1000).unref();
+    } else {
+      console.warn(`⚠️  [LICENÇA REVENDEDOR] Resposta HTTP ${resp.status} temporária do servidor de licenças. Tentando novamente em 1 minuto.`);
+      setTimeout(checkRemoteResellerLicense, 60 * 1000).unref();
     }
   } catch (e) {
     console.warn(`⚠️  [LICENÇA REVENDEDOR] Falha ao contactar servidor de licenças: ${e.message}`);

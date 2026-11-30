@@ -51,10 +51,12 @@ async function initFirestore(dbInstance) {
       if (lic && lic.licenseId) byId.set(lic.licenseId, lic);
     }
     let cloudCount = 0;
+    const cloudIds = new Set();
     snap.forEach(doc => {
       const data = doc.data();
       if (data && data.licenseId) {
         byId.set(data.licenseId, data);
+        cloudIds.add(data.licenseId);
         cloudCount++;
       }
     });
@@ -64,6 +66,15 @@ async function initFirestore(dbInstance) {
     };
     fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
     fs.writeFileSync(DB_PATH, JSON.stringify(merged, null, 2), 'utf8');
+
+    // Garantir que licenças locais (ex: seed inicial do repositório) sejam enviadas para o Firestore se ainda não estiverem lá
+    for (const lic of merged.licenses) {
+      if (lic && lic.licenseId && !cloudIds.has(lic.licenseId)) {
+        firestoreDb.collection('kanet_licenses').doc(lic.licenseId).set(lic).catch(err => {
+          console.warn(`[Ka-Net-License] Falha ao subir ${lic.licenseId} para o Firestore:`, err.message);
+        });
+      }
+    }
     console.log(`🔑 [LICENSING] Firestore sincronizado: ${cloudCount} da nuvem, ${merged.licenses.length} total.`);
   } catch (e) {
     console.warn('⚠️  [LICENSING] Erro ao sincronizar Firestore:', e.message);
