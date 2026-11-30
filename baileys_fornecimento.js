@@ -434,6 +434,122 @@ async function startWhatsApp(orderCallback, db = null) {
                     continue;
                 }
 
+                // ── COMANDO .enviar (ENVIO MANUAL DE MEGAS — FORNECIMENTO) ──
+                if (textLower.startsWith('.enviar') || textLower.startsWith('!enviar') || textLower.startsWith('/enviar')) {
+                    if (!isSenderMaster(msg, senderJid)) {
+                        await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
+                        continue;
+                    }
+
+                    const body = text.replace(/^[.!/]enviar\s*/i, '').trim();
+                    const parts = body.split(/\s+/);
+
+                    if (parts.length >= 2) {
+                        let numDest = '';
+                        let megas = 0;
+
+                        const p0 = parts[0].replace(/\D/g, '').replace(/^258/, '');
+                        const p1 = parts[1].replace(/\D/g, '').replace(/^258/, '');
+
+                        if (p0.length >= 9 && /^8[234567]/.test(p0)) {
+                            numDest = p0;
+                            megas = parseInt(p1);
+                        } else if (p1.length >= 9 && /^8[234567]/.test(p1)) {
+                            megas = parseInt(p0);
+                            numDest = p1;
+                        }
+
+                        if (numDest && megas > 0) {
+                            const orderId = 'FORN-MANUAL-' + Date.now();
+                            addLog(`👑 [FORNECIMENTO .enviar] Destino: ${numDest} | Megas: ${megas} MB | Ref: ${orderId}`);
+                            await sock.sendMessage(senderJid, {
+                                text: `⚡ *ENVIO MANUAL DISPACHADO!*\n━━━━━━━━━━━━━━━━━━━\n` +
+                                      `📱 Destino: *${numDest}*\n` +
+                                      `📦 Quantidade: *${megas} MB*\n` +
+                                      `🆔 Ordem: \`${orderId}\`\n\n` +
+                                      `⏳ A enviar ordem ao celular ativo...`
+                            }, { quoted: msg });
+
+                            if (orderDispatchCallback) {
+                                orderDispatchCallback({
+                                    orderId,
+                                    numero: numDest,
+                                    quantidade: megas,
+                                    modo: 'diario',
+                                    isFornecimento: true,
+                                    jid: senderJid
+                                });
+                            }
+                            continue;
+                        }
+                    }
+
+                    await sock.sendMessage(senderJid, {
+                        text: '💡 *Formato:* `.enviar [número] [MB]`\n_Exemplo:_ `.enviar 841234567 1024`'
+                    }, { quoted: msg });
+                    continue;
+                }
+
+                // ── COMANDO .enviarsaldo (ENVIO MANUAL DE SALDO — FORNECIMENTO) ──
+                if (textLower.startsWith('.enviarsaldo') || textLower.startsWith('!enviarsaldo') || textLower.startsWith('/enviarsaldo')) {
+                    if (!isSenderMaster(msg, senderJid)) {
+                        await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
+                        continue;
+                    }
+
+                    const body = text.replace(/^[.!/]enviarsaldo\s*/i, '').trim();
+                    const parts = body.split(/\s+/);
+
+                    if (parts.length >= 2) {
+                        let numDest = '';
+                        let valorSaldo = 0;
+
+                        const p0 = parts[0].replace(/\D/g, '').replace(/^258/, '');
+                        const p1 = parts[1].replace(/\D/g, '').replace(/^258/, '');
+
+                        if (p0.length === 9 && /^8[234567]/.test(p0)) {
+                            numDest = p0;
+                            valorSaldo = Math.round(parseFloat(parts[1].replace(',', '.')));
+                        } else if (p1.length === 9 && /^8[234567]/.test(p1)) {
+                            valorSaldo = Math.round(parseFloat(parts[0].replace(',', '.')));
+                            numDest = p1;
+                        }
+
+                        if (numDest && valorSaldo > 0) {
+                            const orderId = 'FORN-SALDO-' + Date.now();
+                            addLog(`💳 [FORNECIMENTO .enviarsaldo] Destino: ${numDest} | Saldo: ${valorSaldo} MT | Ref: ${orderId}`);
+                            await sock.sendMessage(senderJid, {
+                                text: `💳 *ENVIO MANUAL DE SALDO DISPACHADO!*\n━━━━━━━━━━━━━━━━━━━\n` +
+                                      `📱 Destino: *${numDest}*\n` +
+                                      `💵 Saldo: *${valorSaldo} MT*\n` +
+                                      `🆔 Ordem: \`${orderId}\`\n\n` +
+                                      `⏳ A enviar ordem para a Porta 8777...`
+                            }, { quoted: msg });
+
+                            if (orderDispatchCallback) {
+                                orderDispatchCallback({
+                                    orderId,
+                                    numero: numDest,
+                                    quantidade: valorSaldo,
+                                    modo: 'saldo',
+                                    tipo: 'saldo',
+                                    input_val: String(valorSaldo),
+                                    porta_obrigatoria: 8777,
+                                    permite_retry: true,
+                                    isFornecimento: true,
+                                    jid: senderJid
+                                });
+                            }
+                            continue;
+                        }
+                    }
+
+                    await sock.sendMessage(senderJid, {
+                        text: '💡 *Formato:* `.enviarsaldo [número] [MT]`\n_Exemplo:_ `.enviarsaldo 841234567 100`'
+                    }, { quoted: msg });
+                    continue;
+                }
+
                 // Deteção de Comprovativo M-Pesa / e-Mola para Fornecimento
                 const mpesaMatch = text.match(/([A-Z0-9]{10,12})\s*Confirmado\.?\s*(?:Voce\s+transferiu|Transferiste)\s*([\d,.]+)\s*MT/i) ||
                                    text.match(/Confirmado\.\s*([\d,.]+)\s*MT\s*transferido\s*para.*(?:Ref|TxId|Transaccao)[:\s]*([A-Z0-9]+)/i);
