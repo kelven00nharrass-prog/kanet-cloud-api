@@ -11,6 +11,7 @@ const pino = require('pino');
 const QRCode = require('qrcode');
 const path = require('path');
 const fs = require('fs');
+const http = require('http');
 
 let sock = null;
 let currentQrBase64 = null;
@@ -130,6 +131,29 @@ function isSenderMaster(msg, senderJid) {
         ...(Array.isArray(localCfg.masters) ? localCfg.masters : [])
     ].map(n => String(n || '').replace(/\D/g, '')).filter(Boolean);
     return Boolean(msg.key.fromMe) || (senderClean && masterList.some(m => senderClean.endsWith(m) || m.endsWith(senderClean)));
+}
+
+// Faz um pedido HTTP ao servidor local (server.js) sem depender de axios
+function httpLocal(method, path, body = null) {
+    return new Promise((resolve, reject) => {
+        const port = process.env.PORT || 3000;
+        const data = body ? JSON.stringify(body) : null;
+        const opts = {
+            hostname: '127.0.0.1',
+            port,
+            path,
+            method,
+            headers: { 'Content-Type': 'application/json', ...(data ? { 'Content-Length': Buffer.byteLength(data) } : {}) }
+        };
+        const req = http.request(opts, res => {
+            let raw = '';
+            res.on('data', c => raw += c);
+            res.on('end', () => { try { resolve(JSON.parse(raw)); } catch { resolve({}); } });
+        });
+        req.on('error', reject);
+        if (data) req.write(data);
+        req.end();
+    });
 }
 
 function getMenuFornecimento() {
@@ -334,6 +358,70 @@ async function startWhatsApp(orderCallback, db = null) {
                 if (!text) continue;
 
                 const textLower = text.toLowerCase();
+
+                // ── COMANDO .fila (VER FILA DE ORDENS) ──
+                if (textLower === '.fila' || textLower === '!fila' || textLower === '/fila' || textLower === 'fila') {
+                    if (!isSenderMaster(msg, senderJid)) {
+                        await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
+                        continue;
+                    }
+                    try {
+                        const data = await httpLocal('GET', '/api/orders');
+                        const orders = Array.isArray(data.orders) ? data.orders : [];
+                        const pending  = orders.filter(o => o.status === 'pending');
+                        const assigned = orders.filter(o => o.status === 'assigned' || o.status === 'processing');
+                        const done     = orders.filter(o => o.status === 'completed');
+                        const failed   = orders.filter(o => o.status === 'failed' || o.status === 'cancelled' || o.status === 'expired');
+
+                        const fmt = (list, max = 5) => list.slice(0, max).map(o => {
+                            const isForn = o.isFornecimento ? '🏭' : '🛒';
+                            return `${isForn} \`${(o.id || o.ref || '').slice(-10)}\` • *${o.numero || '?'}* • ${o.volume || o.quantidade + 'MB'} • _${o.status}_`;
+                        }).join('\n') || '_nenhuma_';
+
+                        let msg2 = `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n`;
+                        msg2 +=    `  📋 *FILA DE ORDENS — KA-NET*\n`;
+                        msg2 +=    `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n`;
+                        msg2 +=    `🟡 *PENDENTES (${pending.length})*\n${fmt(pending)}\n\n`;
+                        msg2 +=    `🔵 *EM PROCESSO (${assigned.length})*\n${fmt(assigned)}\n\n`;
+                        msg2 +=    `✅ *CONCLUÍDAS (${done.length})*\n${fmt(done)}\n\n`;
+                        msg2 +=    `❌ *FALHADAS/CANCELADAS (${failed.length})*\n${fmt(failed)}\n\n`;
+                        msg2 +=    `📊 *Total na fila:* ${orders.length} ordens\n`;
+                        msg2 +=    `🏭 _🏭 = Fornecimento  |  🛒 = Retalho_\n`;
+                        msg2 +=    `💡 _Para limpar: .limpafila [pending|failed|all]_\n`;
+                        msg2 +=    `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
+                        await sock.sendMessage(senderJid, { text: msg2 }, { quoted: msg });
+                    } catch (e) {
+                        await sock.sendMessage(senderJid, { text: `⚠️ Erro ao obter fila: ${e.message}` }, { quoted: msg });
+                    }
+                    continue;
+                }
+
+                // ── COMANDO .limpafila (LIMPAR FILA DE ORDENS) ──
+                if (textLower.startsWith('.limpafila') || textLower.startsWith('!limpafila') || textLower.startsWith('/limpafila')) {
+                    if (!isSenderMaster(msg, senderJid)) {
+                        await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
+                        continue;
+                    }
+
+                    // tipo: pending | failed | all  (default: failed)
+                    const arg = text.replace(/^[.!/]limpafila\s*/i, '').trim().toLowerCase();
+                    const tipo = ['pending', 'failed', 'all', 'finalized'].includes(arg) ? arg : 'failed';
+
+                    const labels = { pending: 'PENDENTES', failed: 'FALHADAS/CANCELADAS', all: 'TODAS', finalized: 'CONCLUÍDAS/CANCELADAS' };
+
+                    try {
+                        const data = await httpLocal('POST', `/api/orders/clear?type=${tipo}`);
+                        await sock.sendMessage(senderJid, {
+                            text: `🧹 *FILA LIMPA — ${labels[tipo] || tipo.toUpperCase()}*\n━━━━━━━━━━━━━━━━━━━\n` +
+                                  `🗑️ *Removidas:* ${data.cleared ?? '?'} ordens\n` +
+                                  `📋 *Restantes na fila:* ${data.remaining ?? '?'}\n\n` +
+                                  `💡 _Tipos disponíveis: .limpafila failed | pending | all_`
+                        }, { quoted: msg });
+                    } catch (e) {
+                        await sock.sendMessage(senderJid, { text: `⚠️ Erro ao limpar fila: ${e.message}` }, { quoted: msg });
+                    }
+                    continue;
+                }
 
                 // Comando .addpagamento diretamente na sessão de Fornecimento (Admin Master)
                 if (textLower.startsWith('.addpagamento') || textLower.startsWith('!addpagamento') || textLower.startsWith('/addpagamento')) {
