@@ -381,6 +381,47 @@ async function startWhatsApp(orderCallback, db = null) {
 
                 const textLower = text.toLowerCase();
 
+                // ── .comandos (PAINEL DE COMANDOS ADMIN DO FORNECIMENTO) ────
+                if (['.comandos', '!comandos', '/comandos', 'comandos', '.ajuda', '!ajuda', '/ajuda'].includes(textLower)) {
+                    if (!isSenderMaster(msg, senderJid)) {
+                        await sock.sendMessage(senderJid, { text: '🚫 *ACESSO NEGADO*\n⚠️ Comando restrito ao Administrador Master.' }, { quoted: msg });
+                        continue;
+                    }
+                    const { sysName } = getFornecimentoConfig();
+                    await sock.sendMessage(senderJid, {
+                        text:
+                            `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
+                            `  👑 *${sysName} • COMANDOS ADMIN (FORNECIMENTO)*\n` +
+                            `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
+                            `⚡ *ENVIOS MANUAIS*\n` +
+                            `🔹 \`.enviar [número] [MB]\`\n` +
+                            `   _Envia megas manualmente_\n` +
+                            `🔹 \`.enviarsaldo [número] [MT]\`\n` +
+                            `   _Envia saldo/crédito (Porta 8777)_\n\n` +
+                            `💳 *PAGAMENTOS & TABELAS*\n` +
+                            `🔹 \`.addpagamento mpesa [número] [nome]\`\n` +
+                            `🔹 \`.addpagamento emola [número] [nome]\`\n` +
+                            `   _Configura contas de pagamento do Fornecimento_\n` +
+                            `🔹 \`.addtabela\`\n` +
+                            `   _Atualiza a tabela de preços de Fornecimento_\n\n` +
+                            `🔔 *GRUPOS DE NOTIFICAÇÕES & ERROS*\n` +
+                            `🔹 \`.addgrupo notif\` _(enviar dentro do grupo)_\n` +
+                            `   _Define grupo de notificações do Fornecimento_\n` +
+                            `🔹 \`.addgrupo erros\` _(enviar dentro do grupo)_\n` +
+                            `   _Define grupo de erros do Fornecimento_\n` +
+                            `🔹 \`.grupos\`\n` +
+                            `   _Mostra os grupos configurados atualmente_\n\n` +
+                            `📋 *GESTÃO DA FILA*\n` +
+                            `🔹 \`.fila\`\n` +
+                            `   _Ver ordens pendentes, em processo e falhadas_\n` +
+                            `🔹 \`.limpafila [failed|pending|all]\`\n` +
+                            `   _Limpa ordens da fila_\n\n` +
+                            `💡 _Comandos públicos para clientes: *Tabela*, *Saldo*, *Pagamento*_\n` +
+                            `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`
+                    }, { quoted: msg });
+                    continue;
+                }
+
                 // ── .fila (VER FILA DE ORDENS) ──────────────────────────────
                 if (textLower === '.fila' || textLower === '!fila' || textLower === '/fila' || textLower === 'fila') {
                     if (!isSenderMaster(msg, senderJid)) {
