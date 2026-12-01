@@ -1344,14 +1344,7 @@ function buscarPacotePorValor(valor, jid = null) {
             preco: vNum
         };
     }
-    if (DYN_CFG.TABELAS_FORNECIMENTO_INTERNET && DYN_CFG.TABELAS_FORNECIMENTO_INTERNET[vStr]) {
-        const p = DYN_CFG.TABELAS_FORNECIMENTO_INTERNET[vStr];
-        return { nome: p.nome, mb: p.quantidade_mb || p.quantidade || 0, tipo: 'fornecimento', preco: vNum };
-    }
-    if (DYN_CFG.TABELAS_FORNECIMENTO && DYN_CFG.TABELAS_FORNECIMENTO[vStr]) {
-        const p = DYN_CFG.TABELAS_FORNECIMENTO[vStr];
-        return { nome: p.nome, mb: p.quantidade_mb || 0, tipo: 'saldo', preco: vNum };
-    }
+    // (Tabelas de Fornecimento são exclusivas do WhatsApp de Fornecimento — não misturar com Revenda)
 
     // 3. Fallback: procurar em qualquer grupo se não foi achado na tabela geral
     if (DYN_CFG.TABELAS_GRUPO) {
