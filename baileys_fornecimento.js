@@ -896,6 +896,55 @@ async function startWhatsApp(orderCallback, db = null) {
                     const pkg = pkgInternet || pkgSaldo || null;
                     const tipoFornec = pkgInternet ? 'fornecimento' : (pkgSaldo ? 'saldo' : 'fornecimento');
 
+                    // ── VALIDAÇÃO ANTI-FRAUDE E ANTI-DUPLICAÇÃO ──
+                    let mainEngine = null;
+                    try { mainEngine = require('./baileys_engine'); } catch (_) {}
+                    if (mainEngine && typeof mainEngine.isTransacaoJaUsada === 'function' && mainEngine.isTransacaoJaUsada(txnId)) {
+                        await sock.sendMessage(senderJid, {
+                            text: `🚫 *COMPROVATIVO JÁ UTILIZADO!*\n\nA transação \`${txnId}\` já foi processada anteriormente e não pode ser reutilizada.`
+                        }, { quoted: msg });
+                        continue;
+                    }
+
+                    const smsMatchOp =
+                        (mainEngine && typeof mainEngine.findSmsPayment === 'function' ? mainEngine.findSmsPayment(txnId) : null) ||
+                        (mainEngine && typeof mainEngine.getExternalPaymentFinder === 'function' && mainEngine.getExternalPaymentFinder() ? mainEngine.getExternalPaymentFinder()(txnId) : null);
+
+                    if (!smsMatchOp) {
+                        await sock.sendMessage(senderJid, {
+                            text: `⏳ *PAGAMENTO AINDA NÃO CONFIRMADO PELO SMS DA OPERADORA*\n\n` +
+                                  `📋 *Transação:* \`${txnId}\`\n` +
+                                  `💰 *Valor:* \`${valor} MT\`\n\n` +
+                                  `Não encontrámos ainda o SMS da operadora para esta referência. Aguarde alguns segundos e reenvie o comprovativo (ou contacte o administrador).`
+                        }, { quoted: msg });
+                        continue;
+                    }
+
+                    if (smsMatchOp.usado) {
+                        await sock.sendMessage(senderJid, {
+                            text: `🚫 *COMPROVATIVO JÁ UTILIZADO!*\n\nA transação \`${txnId}\` já foi utilizada anteriormente.`
+                        }, { quoted: msg });
+                        continue;
+                    }
+
+                    const valorRealSms = Number(smsMatchOp.valor || 0);
+                    if (valorRealSms > 0 && Math.abs(valorRealSms - valor) > 2) {
+                        await sock.sendMessage(senderJid, {
+                            text: `⚠️ *VALOR DIVERGENTE NO COMPROVATIVO!*\n\nO SMS recebido da operadora confirma *${valorRealSms} MT*, diferente de *${valor} MT* no texto enviado.`
+                        }, { quoted: msg });
+                        continue;
+                    }
+
+                    const marcarPagamentoUsado = (destRef) => {
+                        smsMatchOp.usado = true;
+                        smsMatchOp.usadoPor = `forn_${senderJid.split('@')[0]}`;
+                        smsMatchOp.usadoEm = Date.now();
+                        if (mainEngine && typeof mainEngine.salvarSmsPayments === 'function') mainEngine.salvarSmsPayments();
+                        if (mainEngine && typeof mainEngine.registrarTransacaoComoUsada === 'function') {
+                            mainEngine.registrarTransacaoComoUsada(txnId, destRef || '', valor, 'whatsapp_fornecimento', senderJid.split('@')[0]);
+                        }
+                    };
+
                     addLog(`📥 [FORNECIMENTO COMPROVATIVO] Txn: ${txnId} | Valor: ${valor}MT | Pacote: ${pkg ? pkg.nome : 'Personalizado'}`);
 
                     // Verificar múltiplos destinos abaixo do comprovativo (ex: "849571733 30gb\n841264063 10gb")
@@ -944,6 +993,7 @@ async function startWhatsApp(orderCallback, db = null) {
                         ).catch(() => {});
 
                         if (orderDispatchCallback) {
+                            marcarPagamentoUsado(multiDest[0]?.phone || '');
                             multiDest.forEach((d, idx) => {
                                 if (d.mb > 0) {
                                     orderDispatchCallback({
@@ -987,6 +1037,7 @@ async function startWhatsApp(orderCallback, db = null) {
                     ).catch(() => {});
 
                     if (orderDispatchCallback && singlePhone && pkg) {
+                        marcarPagamentoUsado(singlePhone);
                         orderDispatchCallback({
                             orderId: `FORN-${txnId}`,
                             type: tipoFornec,

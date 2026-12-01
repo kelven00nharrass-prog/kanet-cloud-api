@@ -6562,6 +6562,7 @@ module.exports = {
     smsPaymentsMap,
     aguardandoOperadora,
     setPaymentFinder,
+    getExternalPaymentFinder: () => externalPaymentFinder,
     findSmsPayment,
     findItemAguardandoOperadora,
     salvarAguardandoOperadora,
