@@ -2821,12 +2821,38 @@ async function startWhatsApp(orderCallback, db = null) {
                                     `⏰ *Próxima entrega:* ${proxData}\n` +
                                     `✅ *Entregas feitas:* ${p.entregas_feitas}` +
                                     confMsg +
-                                    `\n\n💡 Use *sacar Xgb* para sacar a qualquer hora.`
+                                    `\n\n💡 Use *sacar Xgb* para sacar a qualquer hora.\n⏰ Use *hora 08:00* para definir a hora diária.`
                                 );
                                 addLog(`📊 [MEU SALDO] ${senderNumber} consultou saldo: ${p.saldo_formatado}`);
                                 continue;
                             }
                         } catch (e) { /* sem plano — resposta normal abaixo */ }
+                    }
+
+                    const horaRegex = /^[.!]?(?:hora|horario|horário)\s+(\d{1,2})(?:[:hH](\d{2}))?$/i;
+                    const matchHora = textLimpo.match(horaRegex);
+                    if (matchHora) {
+                        try {
+                            const hh = String(parseInt(matchHora[1], 10)).padStart(2, '0');
+                            const mm = String(matchHora[2] ? parseInt(matchHora[2], 10) : 0).padStart(2, '0');
+                            const horaFormatada = `${hh}:${mm}`;
+                            const axios = require('axios');
+                            const apiBase = `http://localhost:${process.env.PORT || 3000}`;
+                            const resp = await axios.post(`${apiBase}/api/plans/preferencia`, {
+                                numero: senderNumber,
+                                hora: horaFormatada
+                            }, { timeout: 8000 });
+                            if (resp.data && resp.data.success) {
+                                await reply(`⏰ *Hora Padrão Atualizada!*\n\nAs suas entregas/confirmações do plano passarão a ser feitas às *${horaFormatada}*.\n_Pode alterar quando quiser enviando:_ \`hora 08:00\` _(entre 06:00 e 22:00)_`);
+                                addLog(`⏰ [HORA PREFERIDA] ${senderNumber} definiu ${horaFormatada}`);
+                            } else {
+                                await reply(`❌ ${resp.data?.error || 'Não foi possível atualizar a hora.'}`);
+                            }
+                            continue;
+                        } catch (e) {
+                            await reply(`❌ ${e.response?.data?.error || 'Nenhum plano ativo encontrado ou hora inválida (use entre 06:00 e 22:00, ex: hora 08:00).'}`);
+                            continue;
+                        }
                     }
                     // ── FIM DOS COMANDOS DO FASEADO MENSAL ───────────────────────────────────
 
