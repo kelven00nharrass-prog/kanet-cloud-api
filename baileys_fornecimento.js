@@ -120,10 +120,10 @@ function getFornecimentoConfig() {
     const localCfg = readLocalConfig();
 
     // Números de pagamento exclusivos do Fornecimento — SEM fallback para números hardcoded
-    const mpesaNum  = cfg.FORNECIMENTO_MPESA_NUMBER  || localCfg.fornecimento_mpesa_number  || '';
-    const mpesaName = cfg.FORNECIMENTO_MPESA_NAME    || localCfg.fornecimento_mpesa_name    || '';
-    const emolaNum  = cfg.FORNECIMENTO_EMOLA_NUMBER  || localCfg.fornecimento_emola_number  || '';
-    const emolaName = cfg.FORNECIMENTO_EMOLA_NAME    || localCfg.fornecimento_emola_name    || '';
+    const mpesaNum  = cfg.FORNECIMENTO_MPESA_NUMBER  || localCfg.fornecimento_mpesa_number  || process.env.FORNECIMENTO_MPESA_NUMBER || process.env.MPESA_NUMBER || '';
+    const mpesaName = cfg.FORNECIMENTO_MPESA_NAME    || localCfg.fornecimento_mpesa_name    || process.env.FORNECIMENTO_MPESA_NAME   || process.env.MPESA_NAME   || '';
+    const emolaNum  = cfg.FORNECIMENTO_EMOLA_NUMBER  || localCfg.fornecimento_emola_number  || process.env.FORNECIMENTO_EMOLA_NUMBER || process.env.EMOLA_NUMBER || '';
+    const emolaName = cfg.FORNECIMENTO_EMOLA_NAME    || localCfg.fornecimento_emola_name    || process.env.FORNECIMENTO_EMOLA_NAME   || process.env.EMOLA_NAME   || '';
     const sysName   = (localCfg.nome_sistema || cfg.NOME_SISTEMA || 'KA-NET').toUpperCase();
 
     // Grupos de notificações e erros exclusivos do Fornecimento

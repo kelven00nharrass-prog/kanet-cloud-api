@@ -339,10 +339,10 @@ function isMaster(numero) {
 
 function getPaymentDetails() {
     return {
-        mpesa_num: LOCAL_CFG.mpesa_number || DYN_CFG.MPESA_NUMBER || '856268811',
-        mpesa_name: LOCAL_CFG.mpesa_name || DYN_CFG.MPESA_NAME || 'Kelven Junior Anabela Nharrava',
-        emola_num: LOCAL_CFG.emola_number || DYN_CFG.EMOLA_NUMBER || '879691565',
-        emola_name: LOCAL_CFG.emola_name || DYN_CFG.EMOLA_NAME || 'Kelven Junior Anabela Nharrava'
+        mpesa_num: LOCAL_CFG.mpesa_number || DYN_CFG.MPESA_NUMBER || process.env.MPESA_NUMBER || '856268811',
+        mpesa_name: LOCAL_CFG.mpesa_name || DYN_CFG.MPESA_NAME || process.env.MPESA_NAME || 'Kelven Junior Anabela Nharrava',
+        emola_num: LOCAL_CFG.emola_number || DYN_CFG.EMOLA_NUMBER || process.env.EMOLA_NUMBER || '879691565',
+        emola_name: LOCAL_CFG.emola_name || DYN_CFG.EMOLA_NAME || process.env.EMOLA_NAME || 'Kelven Junior Anabela Nharrava'
     };
 }
 
