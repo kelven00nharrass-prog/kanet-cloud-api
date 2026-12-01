@@ -15,6 +15,7 @@ const http = require('http');
 
 let sock = null;
 let currentQrBase64 = null;
+const pendingCombinedForn = new Map(); // senderJid -> { txns: [], valorTotal: 0, multiDest: null, singlePhone: null, updatedAt }
 let connectionStatus = 'connecting';
 let connectedUser = null;
 let orderDispatchCallback = null;
@@ -889,12 +890,7 @@ async function startWhatsApp(orderCallback, db = null) {
                     const valorStr = (mpesaMatch[1].match(/^\d/) ? mpesaMatch[1] : mpesaMatch[2]).replace(',', '.');
                     const txnId = mpesaMatch[1].match(/^\d/) ? mpesaMatch[2] : mpesaMatch[1];
                     const valor = parseFloat(valorStr);
-                    const vKey = String(Math.round(valor));
                     const cfg = loadLiveBotConfig();
-                    const pkgInternet = cfg.TABELAS_FORNECIMENTO_INTERNET && cfg.TABELAS_FORNECIMENTO_INTERNET[vKey];
-                    const pkgSaldo = cfg.TABELAS_FORNECIMENTO && cfg.TABELAS_FORNECIMENTO[vKey];
-                    const pkg = pkgInternet || pkgSaldo || null;
-                    const tipoFornec = pkgInternet ? 'fornecimento' : (pkgSaldo ? 'saldo' : 'fornecimento');
 
                     // ── VALIDAÇÃO ANTI-FRAUDE E ANTI-DUPLICAÇÃO ──
                     let mainEngine = null;
@@ -935,38 +931,87 @@ async function startWhatsApp(orderCallback, db = null) {
                         continue;
                     }
 
-                    const marcarPagamentoUsado = (destRef) => {
-                        smsMatchOp.usado = true;
-                        smsMatchOp.usadoPor = `forn_${senderJid.split('@')[0]}`;
-                        smsMatchOp.usadoEm = Date.now();
-                        if (mainEngine && typeof mainEngine.salvarSmsPayments === 'function') mainEngine.salvarSmsPayments();
-                        if (mainEngine && typeof mainEngine.registrarTransacaoComoUsada === 'function') {
-                            mainEngine.registrarTransacaoComoUsada(txnId, destRef || '', valor, 'whatsapp_fornecimento', senderJid.split('@')[0]);
-                        }
-                    };
+                    // ── PAGAMENTO COMBINADO EM SEQUÊNCIA (ex: M-Pesa + e-Mola) ──
+                    let pending = pendingCombinedForn.get(senderJid);
+                    if (pending && (Date.now() - pending.updatedAt > 30 * 60 * 1000)) {
+                        pendingCombinedForn.delete(senderJid);
+                        pending = null;
+                    }
+                    if (pending && pending.txns.some(t => t.txnId === txnId)) {
+                        await sock.sendMessage(senderJid, {
+                            text: `⚠️ A transação \`${txnId}\` já está somada no seu pagamento parcial (*${pending.valorTotal} MT*). Envie outro comprovativo para completar!`
+                        }, { quoted: msg });
+                        continue;
+                    }
 
-                    addLog(`📥 [FORNECIMENTO COMPROVATIVO] Txn: ${txnId} | Valor: ${valor}MT | Pacote: ${pkg ? pkg.nome : 'Personalizado'}`);
+                    const txnsList = pending ? [...pending.txns, { txnId, valor, smsMatchOp }] : [{ txnId, valor, smsMatchOp }];
+                    const valorTotal = txnsList.reduce((acc, t) => acc + t.valor, 0);
+                    const vKey = String(Math.round(valorTotal));
+                    const pkgInternet = cfg.TABELAS_FORNECIMENTO_INTERNET && cfg.TABELAS_FORNECIMENTO_INTERNET[vKey];
+                    const pkgSaldo = cfg.TABELAS_FORNECIMENTO && cfg.TABELAS_FORNECIMENTO[vKey];
+                    const pkg = pkgInternet || pkgSaldo || null;
+                    const tipoFornec = pkgInternet ? 'fornecimento' : (pkgSaldo ? 'saldo' : 'fornecimento');
 
-                    // Verificar múltiplos destinos abaixo do comprovativo (ex: "849571733 30gb\n841264063 10gb")
+                    // Extrair destinos desta mensagem (ou reaproveitar do envio parcial anterior)
                     let multiDest = null;
                     try {
                         const cs = require('./customer_services');
                         if (cs && typeof cs.parseMultiDestino === 'function') {
-                            multiDest = cs.parseMultiDestino(text, valor);
+                            multiDest = cs.parseMultiDestino(text, valorTotal);
                         }
                     } catch (_) {}
+                    if (!multiDest && pending && pending.multiDest) multiDest = pending.multiDest;
+
+                    const linhasTexto = text.split(/\r?\n/).filter(l => !/(?:confirmado|transferiste|transfered|transferred|transaction id|recebeste|recebeu|account balance|saldo|fee:|liga 100|in case of doubt)/i.test(l)).join('\n');
+                    const phoneMatch = linhasTexto.match(/(?:258)?(8[2-7]\d{7})/);
+                    const singlePhone = phoneMatch ? phoneMatch[1] : (pending ? pending.singlePhone : null);
+
+                    // Se ainda não atingiu o valor de nenhum pacote da tabela, acumular como parcial
+                    if (!pkg) {
+                        pendingCombinedForn.set(senderJid, {
+                            txns: txnsList,
+                            valorTotal,
+                            multiDest,
+                            singlePhone,
+                            updatedAt: Date.now()
+                        });
+                        await sock.sendMessage(senderJid, {
+                            text: `➕ *PAGAMENTO PARCIAL REGISTADO!*\n\n` +
+                                  `📋 *Transação:* \`${txnId}\` (+*${valor} MT*)\n` +
+                                  `💰 *Total Acumulado:* *${valorTotal} MT* (${txnsList.length} comprovativo${txnsList.length > 1 ? 's' : ''})\n\n` +
+                                  `⏳ Esse valor ainda não fecha um pacote completo da tabela. Envie o próximo comprovativo (M-Pesa ou e-Mola) em seguida para somar!`
+                        }, { quoted: msg });
+                        continue;
+                    }
+
+                    pendingCombinedForn.delete(senderJid);
+
+                    const marcarTodosUsados = (destRef) => {
+                        txnsList.forEach(t => {
+                            t.smsMatchOp.usado = true;
+                            t.smsMatchOp.usadoPor = `forn_${senderJid.split('@')[0]}`;
+                            t.smsMatchOp.usadoEm = Date.now();
+                            if (mainEngine && typeof mainEngine.registrarTransacaoComoUsada === 'function') {
+                                mainEngine.registrarTransacaoComoUsada(t.txnId, destRef || '', t.valor, 'whatsapp_fornecimento', senderJid.split('@')[0]);
+                            }
+                        });
+                        if (mainEngine && typeof mainEngine.salvarSmsPayments === 'function') mainEngine.salvarSmsPayments();
+                    };
+
+                    const refsLabel = txnsList.map(t => t.txnId).join(' + ');
+                    addLog(`📥 [FORNECIMENTO COMPROVATIVO] Txn: ${refsLabel} | Valor: ${valorTotal}MT | Pacote: ${pkg.nome}`);
 
                     if (multiDest && multiDest.length >= 2) {
                         const totalSolMb = multiDest.reduce((acc, d) => acc + (Number(d.mb) || 0), 0);
-                        const pagoMb = pkg && pkg.quantidade_mb ? Number(pkg.quantidade_mb) : 0;
+                        const pagoMb = pkg.quantidade_mb ? Number(pkg.quantidade_mb) : 0;
                         if (pagoMb > 0 && totalSolMb > (pagoMb + 200)) {
                             const pagoGb = (pagoMb / 1024).toFixed(1);
                             const solGb = (totalSolMb / 1024).toFixed(1);
                             await sock.sendMessage(senderJid, {
                                 text: `⚠️ *DIVERGÊNCIA NA DIVISÃO DE MEGAS*\n\n` +
-                                      `💰 *Valor Pago:* *${valor} MT* (${pagoGb} GB)\n` +
+                                      `💰 *Valor Pago:* *${valorTotal} MT* (${pagoGb} GB)\n` +
                                       `📦 *Total Pedido:* *${solGb} GB*\n\n` +
-                                      `O total pedido nos números excede o pacote pago. Por favor, reenvie com as quantidades corretas!`
+                                      `O total pedido nos números excede o pacote pago. Por favor, reenvie os números com as quantidades corretas!`
                             }, { quoted: msg });
                             continue;
                         }
@@ -978,22 +1023,22 @@ async function startWhatsApp(orderCallback, db = null) {
 
                         await sock.sendMessage(senderJid, {
                             text: `✅ *COMPROVATIVO MULTI-DESTINO VALIDADO!*\n\n` +
-                                  `📋 *Transação:* \`${txnId}\`\n` +
-                                  `💰 *Valor:* \`${valor} MT\`\n` +
+                                  `📋 *Transação(ões):* \`${refsLabel}\`\n` +
+                                  `💰 *Valor Total:* \`${valorTotal} MT\`\n` +
                                   `📦 *Envios (${multiDest.length}):*\n${resumo}\n\n` +
                                   `⏳ *Estado:* A despachar para o celular de fornecimento...`
                         }, { quoted: msg });
 
                         enviarNotificacaoGrupo(
                             `📥 *COMPROVATIVO MULTI-DESTINO — FORNECIMENTO*\n━━━━━━━━━━━━━━━━━━━\n` +
-                            `📋 *Transação:* \`${txnId}\`\n` +
-                            `💰 *Valor:* *${valor} MT*\n` +
+                            `📋 *Transação(ões):* \`${refsLabel}\`\n` +
+                            `💰 *Valor Total:* *${valorTotal} MT*\n` +
                             `${resumo}\n` +
                             `👤 *Remetente:* \`${senderJid.split('@')[0]}\``
                         ).catch(() => {});
 
                         if (orderDispatchCallback) {
-                            marcarPagamentoUsado(multiDest[0]?.phone || '');
+                            marcarTodosUsados(multiDest[0]?.phone || '');
                             multiDest.forEach((d, idx) => {
                                 if (d.mb > 0) {
                                     orderDispatchCallback({
@@ -1004,7 +1049,7 @@ async function startWhatsApp(orderCallback, db = null) {
                                         modo: 'diario',
                                         tipo: 'fornecimento',
                                         isFornecimento: true,
-                                        valor: Math.round(valor / multiDest.length),
+                                        valor: Math.round(valorTotal / multiDest.length),
                                         jid: senderJid
                                     });
                                 }
@@ -1013,36 +1058,31 @@ async function startWhatsApp(orderCallback, db = null) {
                         continue;
                     }
 
-                    // 1 único destinatário (extraído das linhas abaixo do comprovativo)
-                    const linhasTexto = text.split(/\r?\n/).filter(l => !/(?:confirmado|transferiste|transfered|transferred|transaction id|recebeste|recebeu|account balance|saldo|fee:|liga 100|in case of doubt)/i.test(l)).join('\n');
-                    const phoneMatch = linhasTexto.match(/(?:258)?(8[2-7]\d{7})/);
-                    const singlePhone = phoneMatch ? phoneMatch[1] : null;
-
                     await sock.sendMessage(senderJid, {
                         text: `✅ *COMPROVATIVO DE FORNECIMENTO DETETADO!*\n\n` +
-                              `📋 *Transação:* \`${txnId}\`\n` +
-                              `💰 *Valor:* \`${valor} MT\`\n` +
-                              (pkg ? `📦 *Pacote:* *${pkg.nome}*\n` : '') +
+                              `📋 *Transação(ões):* \`${refsLabel}\`\n` +
+                              `💰 *Valor Total:* \`${valorTotal} MT\`\n` +
+                              `📦 *Pacote:* *${pkg.nome}*\n` +
                               (singlePhone ? `📱 *Destino:* *${singlePhone}*\n` : '') +
                               `⏳ *Estado:* O seu pedido está a ser processado!`
                     }, { quoted: msg });
 
                     enviarNotificacaoGrupo(
                         `📥 *NOVO COMPROVATIVO — FORNECIMENTO*\n━━━━━━━━━━━━━━━━━━━\n` +
-                        `📋 *Transação:* \`${txnId}\`\n` +
-                        `💰 *Valor:* *${valor} MT*\n` +
-                        `📦 *Pacote:* *${pkg ? pkg.nome : 'Personalizado'}*\n` +
+                        `📋 *Transação(ões):* \`${refsLabel}\`\n` +
+                        `💰 *Valor Total:* *${valorTotal} MT*\n` +
+                        `📦 *Pacote:* *${pkg.nome}*\n` +
                         (singlePhone ? `📱 *Destino:* *${singlePhone}*\n` : '') +
                         `👤 *Remetente:* \`${senderJid.split('@')[0]}\``
                     ).catch(() => {});
 
-                    if (orderDispatchCallback && singlePhone && pkg) {
-                        marcarPagamentoUsado(singlePhone);
+                    if (orderDispatchCallback && singlePhone) {
+                        marcarTodosUsados(singlePhone);
                         orderDispatchCallback({
                             orderId: `FORN-${txnId}`,
                             type: tipoFornec,
                             txnId,
-                            valor,
+                            valor: valorTotal,
                             pkg,
                             numero: singlePhone,
                             quantidade: pkg.quantidade_mb,
@@ -1055,8 +1095,7 @@ async function startWhatsApp(orderCallback, db = null) {
                             raw: text
                         });
                     }
-                }
-            }
+                }            }
         });
 
     } catch (err) {
