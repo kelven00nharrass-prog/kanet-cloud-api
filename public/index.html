@@ -1780,10 +1780,14 @@ async function restartBot() {
   } catch(e) { toast('Comando enviado!', 'ok'); }
 }
 
-async function showQr() {
+async function showQr(forceOpen = false) {
   const panel = document.getElementById('qrPanel');
   const content = document.getElementById('qrContent');
-  panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+  if (forceOpen) {
+    panel.style.display = 'block';
+  } else {
+    panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+  }
   if (panel.style.display === 'block') {
     panel.scrollIntoView({ behavior: 'smooth' });
     content.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="font-size:3rem;color:var(--cyan)"></i><p style="margin-top:12px;color:var(--muted)">A carregar QR Code em tempo real...</p>';
@@ -1804,7 +1808,7 @@ async function showQr() {
           <p style="margin-top:14px;font-weight:700;color:var(--text);font-size:.95rem">Escaneie com o WhatsApp no Celular do Bot</p>
           <p style="color:var(--muted);font-size:.78rem;margin-top:4px">WhatsApp &gt; Aparelhos Conectados &gt; Conectar um Aparelho</p>
           <div style="margin-top:12px">
-            <button class="btn btn-primary btn-sm" onclick="showQr()"><i class="fa-solid fa-rotate"></i> Atualizar Código</button>
+            <button class="btn btn-primary btn-sm" onclick="showQr(true)"><i class="fa-solid fa-rotate"></i> Atualizar Código</button>
           </div>`;
       } else {
         content.innerHTML = `
@@ -1812,7 +1816,7 @@ async function showQr() {
           <p style="margin-top:10px;font-weight:600">A gerar sessão do WhatsApp na nuvem...</p>
           <p style="color:var(--muted);font-size:.8rem;margin-top:4px">Aguarde alguns segundos ou force a geração de um novo QR Code.</p>
           <div style="display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap">
-            <button class="btn btn-primary btn-sm" onclick="showQr()"><i class="fa-solid fa-rotate"></i> Tentar Novamente</button>
+            <button class="btn btn-primary btn-sm" onclick="showQr(true)"><i class="fa-solid fa-rotate"></i> Tentar Novamente</button>
             <button class="btn btn-warn btn-sm" onclick="resetWhatsAppSession()"><i class="fa-solid fa-broom"></i> Forçar Novo QR Code</button>
           </div>`;
       }
@@ -1831,10 +1835,10 @@ async function resetWhatsAppSession() {
   try {
     const res = await fetchAPI('/api/whatsapp/reset', { method: 'POST' });
     toast(res.message || 'Sessão reiniciada com sucesso!', 'ok');
-    setTimeout(showQr, 4000);
+    setTimeout(() => showQr(true), 4000);
   } catch(e) {
     toast('Erro: ' + e.message, 'err');
-    setTimeout(showQr, 2000);
+    setTimeout(() => showQr(true), 2000);
   }
 }
 

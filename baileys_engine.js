@@ -15,7 +15,7 @@
  *   • Comprovativos M-Pesa e e-Mola automáticos
  */
 
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, downloadMediaMessage } = require('@whiskeysockets/baileys');
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, fetchLatestWaWebVersion, downloadMediaMessage } = require('@whiskeysockets/baileys');
 const pino = require('pino');
 const QRCode = require('qrcode');
 const path = require('path');
@@ -2079,7 +2079,7 @@ async function startWhatsApp(orderCallback, db = null) {
         }
 
         const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
-        const { version } = await fetchLatestBaileysVersion();
+        const { version } = await fetchLatestWaWebVersion().catch(() => fetchLatestBaileysVersion());
 
         console.log(`📡 [BAILEYS] Iniciando Axion WhatsApp Cloud v${version.join('.')}...`);
 
@@ -6109,6 +6109,7 @@ async function resetSession(db) {
             }
         }
         connectionStatus = 'connecting';
+        connectedUser = null;
         currentQrBase64 = null;
         isConnecting = false;
         reconnectAttempts = 0;
