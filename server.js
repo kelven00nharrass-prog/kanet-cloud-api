@@ -1662,7 +1662,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
           const totalStr = totalMb < 1024 ? `${totalMb} MB` : `${(totalMb / 1024).toFixed(totalMb % 1024 === 0 ? 0 : 1)} GB`;
 
           const msgParte1 = (
-            `?? *1ª PARTE ENTREGUE (1/2)* ?\n` +
+            `⚡ *1ª PARTE ENTREGUE (1/2)* 📦\n` +
             `━━━━━━━━━━━━━━━━━━\n` +
             saudacao +
             `? *Entregue agora:* *${part1Str}*\n` +
@@ -1830,7 +1830,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
           const valorLinha = valorPago ? `💰 *Valor:* *${valorPago} MT*\n` : '';
 
           const msgParcial = (
-            `?? *1ª PARTE ENTREGUE (1/2)* ?\n` +
+            `⚡ *1ª PARTE ENTREGUE (1/2)* 📦\n` +
             `━━━━━━━━━━━━━━━━━━\n` +
             saudacao +
             `? *Entregue agora:* *${part1Str}*\n` +
@@ -2223,7 +2223,7 @@ app.post('/api/devices/:port/tasks/:orderId/result', async (req, res) => {
             const totalStr = totalMb < 1024 ? `${totalMb} MB` : `${(totalMb / 1024).toFixed(totalMb % 1024 === 0 ? 0 : 1)} GB`;
 
             const msgParte1 = (
-              `?? *1ª PARTE ENTREGUE (1/2)* ?\n` +
+              `⚡ *1ª PARTE ENTREGUE (1/2)* 📦\n` +
               `━━━━━━━━━━━━━━━━━━\n` +
               saudacao +
               `? *Entregue agora:* *${part1Str}*\n` +
@@ -6571,10 +6571,12 @@ function processClientPackageReminders() {
     // 1. Alerta Faltando 3 Dias (D-3)
     if (diasRestantes === 3) {
       const reminderKey = `${order.id || order.orderId}_D3`;
-      if (!clientRemindersSent.has(reminderKey)) {
+      if (!order.reminderD3Sent && !clientRemindersSent.has(reminderKey)) {
         clientRemindersSent.add(reminderKey);
+        order.reminderD3Sent = true;
+        saveOrdersToCache();
 
-        const textoD3 = `?? [Ka-Net Lembrete]: Olá! O seu pacote ${order.quantidade}MB (${modo.toUpperCase()}) expira em 3 dias. Para continuar conectado sem interrupções, renove já no seu Ka-Net Client Hub ou via WhatsApp!`;
+        const textoD3 = `⏳ [Ka-Net Lembrete]: Olá! O seu pacote ${order.quantidade}MB (${modo.toUpperCase()}) expira em 3 dias. Para continuar conectado sem interrupções, renove já no seu Ka-Net Client Hub ou via WhatsApp!`;
 
         // Salvar mensagem no chat de suporte do app para o cliente ver imediatamente
         clientSupportMessages.push({
@@ -6599,10 +6601,12 @@ function processClientPackageReminders() {
     // 2. Alerta no Pr�prio Dia de Expiração (D-0) � APENAS no pr�prio dia (não em pedidos antigos)
     if (diasRestantes === 0 && (now - createdAtTime) <= (duracaoDias + 1) * ONE_DAY_MS) {
       const reminderKey = `${order.id || order.orderId}_D0`;
-      if (!clientRemindersSent.has(reminderKey)) {
+      if (!order.reminderD0Sent && !clientRemindersSent.has(reminderKey)) {
         clientRemindersSent.add(reminderKey);
+        order.reminderD0Sent = true;
+        saveOrdersToCache();
 
-        const textoD0 = `?? [Ka-Net Urgente]: O seu pacote ${order.quantidade}MB (${modo.toUpperCase()}) expira hoje! Evite ficar sem internet, ative agora um novo pacote no seu aplicativo Axion!`;
+        const textoD0 = `🚨 [Ka-Net Urgente]: O seu pacote ${order.quantidade}MB (${modo.toUpperCase()}) expira hoje! Evite ficar sem internet, ative agora um novo pacote no seu aplicativo Axion!`;
 
         clientSupportMessages.push({
           id: `REMINDER-D0-${Date.now()}`,
@@ -7014,41 +7018,41 @@ async function executarEntregaPlano(planId) {
   let textoNotif = '';
   if (plan.tipo === 'faseado_mensal') {
     if (isFinal) {
-      textoNotif = `?????????????━━━━━━━━━━━━━━━━━━\n` +
-                   `  ?? *PLANO FASEADO MENSAL CONCLUÍDO!* ??\n` +
-                   `?????????????━━━━━━━━━━━━━━━━━━\n\n` +
+      textoNotif = `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
+                   `  🎉 *PLANO FASEADO MENSAL CONCLUÍDO!* 🎉\n` +
+                   `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n` +
                    `Olá! Acabámos de enviar os seus últimos *${(plan.mb_diaria/1024).toFixed(1)} GB* para o número *${plan.numero}*!\n\n` +
                    `? *Total Entregue:* *${(plan.total_mb/1024).toFixed(1)} GB*\n` +
                    `? O seu Plano Faseado Mensal foi concluído com sucesso.\n\n` +
                    `Muito obrigado pela confiança na *Ka-Net*!`;
     } else {
-      textoNotif = `?????????????━━━━━━━━━━━━━━━━━━\n` +
-                   `  ?? *ENTREGA FASEADA MENSAL REALIZADA!* ??\n` +
-                   `?????????????━━━━━━━━━━━━━━━━━━\n\n` +
+      textoNotif = `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
+                   `  ⚡ *ENTREGA FASEADA MENSAL REALIZADA!* 📦\n` +
+                   `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n` +
                    `Olá! Acabámos de enviar *${(plan.mb_diaria/1024).toFixed(1)} GB* para o número *${plan.numero}*.\n\n` +
-                   `?? *Estado do seu Plano:*\n` +
+                   `📊 *Estado do seu Plano:*\n` +
                    `� *Saldo Restante:* ${saldoFormatado || 'N/A'}\n` +
                    `� *Aprox. dias restantes:* ${restantes} dia(s)\n` +
                    `� *Próxima confirmação:* Amanhã às *${horaProx}*\n\n` +
-                   `?? *Lembre-se:* Amanhã vamos perguntar se quer receber. Responda *SIM*, *N�O*, ou use *sacar Xgb* para sacar quando quiser.\n\n` +
+                   `💡 *Lembre-se:* Amanhã vamos perguntar se quer receber. Responda *SIM*, *N�O*, ou use *sacar Xgb* para sacar quando quiser.\n\n` +
                    `? _Boa navegação!_`;
     }
   } else if (plan.tipo === 'faseado') {
 
     if (isFinal) {
-      textoNotif = `?????????????━━━━━━━━━━━━━━━━━━\n` +
-                   `  ?? *PLANO FASEADO CONCLUÍDO!* ??\n` +
-                   `?????????????━━━━━━━━━━━━━━━━━━\n\n` +
+      textoNotif = `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
+                   `  🎉 *PLANO FASEADO CONCLUÍDO!* 🎉\n` +
+                   `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n` +
                    `Olá! Acabámos de enviar a *última Fase (${label})* de *${(plan.mb_diaria/1024).toFixed(1)} GB* para o número *${plan.numero}*!\n\n` +
                    `? *Total Entregue:* *${(plan.total_mb/1024).toFixed(1)} GB*\n` +
                    `? Todas as fases foram concluídas com sucesso.\n\n` +
                    `Muito obrigado pela confiança na *Ka-Net*!`;
     } else {
-      textoNotif = `?????????????━━━━━━━━━━━━━━━━━━\n` +
-                   `  ?? *${label.toUpperCase()} ENTREGUE!* ??\n` +
-                   `?????????????━━━━━━━━━━━━━━━━━━\n\n` +
+      textoNotif = `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
+                   `  ⚡ *${label.toUpperCase()} ENTREGUE!* 📦\n` +
+                   `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n` +
                    `Olá! Acabámos de transferir mais *${(plan.mb_diaria/1024).toFixed(1)} GB* para o seu número *${plan.numero}*.\n\n` +
-                   `?? *Progresso do seu Plano Faseado:*\n` +
+                   `📊 *Progresso do seu Plano Faseado:*\n` +
                    `� *Fases Conclu�das:* ${entregaN + 1} de ${plan.entregas_diarias_total + 1}\n` +
                    `� *Fases Restantes:* ${restantes} fase(s)\n` +
                    `� *Próximo Envio:* Amanhã às *${horaProx}* (1 hora antes de expirar a anterior)\n\n` +
@@ -7057,19 +7061,19 @@ async function executarEntregaPlano(planId) {
   } else {
     // Renovável
     if (isFinal) {
-      textoNotif = `?????????????━━━━━━━━━━━━━━━━━━\n` +
-                   `  ?? *PLANO RENOVÁVEL CONCLUÍDO!* ??\n` +
-                   `?????????????━━━━━━━━━━━━━━━━━━\n\n` +
+      textoNotif = `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
+                   `  🎉 *PLANO RENOVÁVEL CONCLUÍDO!* 🎉\n` +
+                   `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n` +
                    `Olá! Acabámos de enviar a *última Renovação (${label})* de *+${plan.mb_diaria} MB* para o número *${plan.numero}*!\n\n` +
                    `? *Total Entregue:* *${(plan.total_mb/1024).toFixed(1)} GB*\n` +
                    `? O ciclo de 7 dias de renovações automáticas foi concluído com sucesso.\n\n` +
                    `Muito obrigado pela confiança na *Ka-Net*!`;
     } else {
-      textoNotif = `?????????????━━━━━━━━━━━━━━━━━━\n` +
-                   `  ?? *${label.toUpperCase()} ENTREGUE!* ??\n` +
-                   `?????????????━━━━━━━━━━━━━━━━━━\n\n` +
+      textoNotif = `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
+                   `  ⚡ *${label.toUpperCase()} ENTREGUE!* 📦\n` +
+                   `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n` +
                    `Olá! Acabámos de transferir *+${plan.mb_diaria} MB* de renovação para o seu número *${plan.numero}*.\n\n` +
-                   `?? *Progresso da sua Renovação:*\n` +
+                   `📊 *Progresso da sua Renovação:*\n` +
                    `� *Renovações Conclu�das:* ${entregaN} de ${plan.entregas_diarias_total}\n` +
                    `� *Renovações Restantes:* ${restantes} dia(s)\n` +
                    `� *Próxima Renovação:* Amanhã às *${horaProx}* (1 hora antes de expirar)\n\n` +
@@ -7184,7 +7188,7 @@ async function handleConfirmacaoPlano(numero, resposta) {
     saveScheduledPlans();
     const horaProx = proxima.toLocaleTimeString('pt-PT', { timeZone: 'Africa/Maputo', hour: '2-digit', minute: '2-digit' });
     const sldF = plan.saldo_mb >= 1024 ? `${(plan.saldo_mb/1024).toFixed(1)}GB` : `${plan.saldo_mb}MB`;
-    return { success: true, acao: 'dia_pulado', mensagem: `?? Entrega adiada! Saldo: *${sldF}*. Voltaremos a perguntar amanhã às *${horaProx}*.\n\nUse *sacar Xgb* sempre que quiser sacar.` };
+    return { success: true, acao: 'dia_pulado', mensagem: `⏳ Entrega adiada! Saldo: *${sldF}*. Voltaremos a perguntar amanhã às *${horaProx}*.\n\nUse *sacar Xgb* sempre que quiser sacar.` };
 
   } else {
     return { success: false, error: 'Resposta inválida. Responda SIM ou N�O.' };
@@ -7275,7 +7279,7 @@ function checkScheduledPlans() {
         saveScheduledPlans();
         const horaProx = proxima.toLocaleTimeString('pt-PT', { timeZone: 'Africa/Maputo', hour: '2-digit', minute: '2-digit' });
         const sldF = (plan.saldo_mb || 0) >= 1024 ? `${((plan.saldo_mb||0)/1024).toFixed(1)}GB` : `${plan.saldo_mb||0}MB`;
-        const msgAdiado = `?? A entrega de hoje foi adiada por falta de resposta. Saldo: *${sldF}*. Voltaremos amanhã às *${horaProx}*. Use *sacar Xgb* quando quiser.`;
+        const msgAdiado = `⏳ A entrega de hoje foi adiada por falta de resposta. Saldo: *${sldF}*. Voltaremos amanhã às *${horaProx}*. Use *sacar Xgb* quando quiser.`;
         if (baileysEngine && typeof baileysEngine.enviarMensagemTexto === 'function') {
           baileysEngine.enviarMensagemTexto(`258${plan.clientPhone.slice(-9)}@s.whatsapp.net`, msgAdiado).catch(e => console.warn('?? [WHATSAPP] Erro ao notificar adiamento:', e.message));
         }
@@ -7666,7 +7670,7 @@ app.post('/api/plans/pular', async (req, res) => {
       saveScheduledPlans();
       const horaProx = proxima.toLocaleTimeString('pt-PT', { timeZone: 'Africa/Maputo', hour: '2-digit', minute: '2-digit' });
       const sldF = (plan.saldo_mb || 0) >= 1024 ? `${((plan.saldo_mb||0)/1024).toFixed(1)}GB` : `${plan.saldo_mb||0}MB`;
-      result = { success: true, acao: 'dia_pulado', mensagem: `?? Entrega adiada! Saldo: ${sldF}. Voltamos amanhã às ${horaProx}.`, proxima_entrega: plan.proxima_entrega };
+      result = { success: true, acao: 'dia_pulado', mensagem: `⏳ Entrega adiada! Saldo: ${sldF}. Voltamos amanhã às ${horaProx}.`, proxima_entrega: plan.proxima_entrega };
     } else {
       result = await handleConfirmacaoPlano(numero, 'nao');
     }
