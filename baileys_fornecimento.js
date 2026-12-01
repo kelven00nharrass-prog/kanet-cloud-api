@@ -128,8 +128,8 @@ function getFornecimentoConfig() {
     const sysName   = (localCfg.nome_sistema || cfg.NOME_SISTEMA || 'KA-NET').toUpperCase();
 
     // Grupos de notificações e erros exclusivos do Fornecimento
-    const grupoNotif  = cfg.FORNECIMENTO_GRUPO_NOTIFICACOES || localCfg.fornecimento_grupo_notificacoes || '';
-    const grupoErros  = cfg.FORNECIMENTO_GRUPO_ERROS        || localCfg.fornecimento_grupo_erros        || '';
+    const grupoNotif  = cfg.FORNECIMENTO_GRUPO_NOTIFICACOES || localCfg.fornecimento_grupo_notificacoes || process.env.FORNECIMENTO_GRUPO_NOTIFICACOES || '';
+    const grupoErros  = cfg.FORNECIMENTO_GRUPO_ERROS        || localCfg.fornecimento_grupo_erros        || process.env.FORNECIMENTO_GRUPO_ERROS        || '';
 
     return { cfg, mpesaNum, mpesaName, emolaNum, emolaName, sysName, grupoNotif, grupoErros };
 }

@@ -370,11 +370,11 @@ function getSaudacaoHora() {
 }
 
 function getGrupoNotificacoes() {
-    return LOCAL_CFG.grupo_notificacoes || DYN_CFG.GRUPO_NOTIFICACOES || '120363409903708446@g.us';
+    return LOCAL_CFG.grupo_notificacoes || DYN_CFG.GRUPO_NOTIFICACOES || process.env.GRUPO_NOTIFICACOES || '120363409903708446@g.us';
 }
 
 function getGrupoErros() {
-    return LOCAL_CFG.grupo_erros || DYN_CFG.GRUPO_ERROS || '120363408450329444@g.us';
+    return LOCAL_CFG.grupo_erros || DYN_CFG.GRUPO_ERROS || process.env.GRUPO_ERROS || '120363408450329444@g.us';
 }
 
 async function enviarNotificacaoGrupo(texto) {
