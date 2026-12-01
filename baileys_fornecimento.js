@@ -883,8 +883,9 @@ async function startWhatsApp(orderCallback, db = null) {
                 const mpesaMatch =
                     text.match(/([A-Z0-9]{10,12})\s*Confirmado\.?\s*(?:Voce\s+transferiu|Transferiste)\s*([\d,.]+)\s*MT/i) ||
                     text.match(/Confirmado\.\s*([\d,.]+)\s*MT\s*transferido\s*para.*(?:Ref|TxId|Transaccao)[:\s]*([A-Z0-9]+)/i) ||
-                    text.match(/Transaction\s+ID\s+([A-Z0-9.]+)\.?\s*You\s+transfer(?:ed|red)\s+([\d,.]+)\s*MT/i) ||
-                    text.match(/ID\s+Trans(?:accao|acao)?[:\s]*([A-Z0-9.]+).*?(?:Transferiu|Transferiste|Recebeu)\s*([\d,.]+)\s*MT/i);
+                    text.match(/Transaction\s+ID\s+([A-Z0-9.]+?)\.?\s+You\s+transfer(?:ed|red)\s+([\d,.]+)\s*MT/i) ||
+                    text.match(/(?:ID\s*(?:da\s*)?transa[cç][aã]o|ID\s*Trans(?:a[cç][aã]o)?|TxId|Ref)[:\s.]*([A-Z0-9]+(?:\.[A-Z0-9]+)*)\.?\s+.*?(?:Transferiu|Transferiste|Recebeu|Recebeste|Confirmado)[\s\S]*?([\d,.]+)\s*MT/i) ||
+                    text.match(/\b(PP\d{6}\.\d{4}\.[A-Z0-9]+)\b[\s\S]*?(?:Transferiu|Transferiste|Recebeu|Recebeste)\s*([\d,.]+)\s*MT/i);
 
                 if (mpesaMatch) {
                     const valorStr = (mpesaMatch[1].match(/^\d/) ? mpesaMatch[1] : mpesaMatch[2]).replace(',', '.');
