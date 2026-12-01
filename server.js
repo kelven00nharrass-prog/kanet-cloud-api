@@ -2031,7 +2031,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
           `📲 *Número:* *${targetNum}*\n` +
           `🏷️ *Tipo:* ${(order && order.modo) || 'diario'}${order && order.isSplit ? ` (Parte ${order.splitPart}/2)` : ''}\n` +
           `📱 *Porta:* Celular ${port}\n` +
-          `📦 *Volume:* ${volStr}\n` +
+          (((order && (order.modo === 'saldo' || order.modo === 'credito' || order.tipo === 'saldo')) || Number(port) === 8777) ? `💵 *Saldo:* ${(order && (order.quantidade || order.quantidade_mb)) || (req.body.last_result && req.body.last_result.quantidade) || 0} MT\n` : `📦 *Volume:* ${volStr}\n`) +
           `🕒 *Data/Hora:* ${horaAgora}\n` +
           `⚠️ *Erro:* ${errMsg}\n` +
           `━━━━━━━━━━━━━━━━━━\n` +
