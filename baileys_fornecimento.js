@@ -425,7 +425,8 @@ async function startWhatsApp(orderCallback, db = null) {
         }
 
         const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
-        const { version } = await fetchLatestWaWebVersion().catch(() => fetchLatestBaileysVersion());
+        const waVer = await fetchLatestWaWebVersion().catch(() => ({ isLatest: false }));
+        const version = (waVer?.isLatest && Array.isArray(waVer.version)) ? waVer.version : [2, 3000, 1056653580];
 
         console.log(`🚀 [FORNECIMENTO] Iniciando Baileys WhatsApp Fornecimento v${version.join('.')}...`);
 
