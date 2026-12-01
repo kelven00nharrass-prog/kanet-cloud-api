@@ -2053,7 +2053,7 @@ function parseMultiDestino(texto, totalValorMT = 0, buscarPacoteFn = null) {
 
     // Se o texto contiver linhas de comprovativo, isolar apenas linhas de instruções/números
     const lines = clean.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    const nonReceiptLines = lines.filter(l => !/(?:confirmado|transferiste|recebeste|recebeu|transferiu|saldo|taxa foi|liga 100|m-pesa|e-mola|vodacom|movitel|em caso de duvida)/i.test(l));
+    const nonReceiptLines = lines.filter(l => !/(?:confirmado|transferiste|transfered|transferred|transaction id|recebeste|recebeu|transferiu|account balance|saldo|taxa foi|fee:|liga 100|in case of doubt|m-pesa|e-mola|vodacom|movitel|em caso de duvida)/i.test(l));
     if (nonReceiptLines.length > 0 && lines.length > nonReceiptLines.length) {
         clean = nonReceiptLines.join('\n');
     }
@@ -2092,16 +2092,21 @@ function parseMultiDestino(texto, totalValorMT = 0, buscarPacoteFn = null) {
     const segments = [];
     for (let i = 0; i < phones.length; i++) {
         const cur = phones[i];
+        const lineStart = clean.lastIndexOf('\n', cur.index) + 1;
+        const rawLineEnd = clean.indexOf('\n', cur.index);
+        const lineEnd = rawLineEnd === -1 ? clean.length : rawLineEnd;
+        const curLine = clean.substring(lineStart, lineEnd);
+
         const prevEnd = i === 0 ? 0 : phones[i - 1].index + phones[i - 1].phone.length;
-        const textBefore = clean.substring(prevEnd, cur.index);
+        const textBefore = clean.substring(Math.max(prevEnd, lineStart), cur.index);
         const nextStart = i === phones.length - 1 ? clean.length : phones[i + 1].index;
-        const textAfter = clean.substring(cur.index + cur.phone.length, nextStart);
+        const textAfter = clean.substring(cur.index + cur.phone.length, Math.min(nextStart, lineEnd));
 
         let mb = null;
 
-        // 1. Procura formato explícito de volume (ex: 2gb, 1024mb, 2.5gb)
+        // 1. Procura formato explícito de volume na mesma linha (ex: 849571733 30gb ou 30gb 849571733)
         const volRegex = /(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(gb|mb|g|m)\b/i;
-        const vMatch = textBefore.match(volRegex) || textAfter.match(volRegex);
+        const vMatch = textAfter.match(volRegex) || textBefore.match(volRegex) || curLine.match(volRegex);
         if (vMatch) {
             const val = parseFloat(vMatch[1].replace(',', '.'));
             const unit = vMatch[2].toLowerCase();
