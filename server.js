@@ -1,4 +1,4 @@
-require('dotenv').config();
+﻿require('dotenv').config();
 const axionRedis = require('./axion_redis');
 const express = require('express');
 const cors = require('cors');
@@ -1101,28 +1101,26 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
         }
 
         // -- FILTRO RIGOROSO DE MODO DE OPERA��O (REVENDA vs FORNECIMENTO) --
-        const devMode = (dev.operationMode || (port === 8777 ? 'fornecimento' : 'revenda')).toLowerCase().trim();
+        const devMode = (port === 8077 ? 'revenda' : (port === 8777 || port === 8020 ? 'fornecimento' : (dev.operationMode || 'revenda'))).toLowerCase().trim();
         const m = String(order.modo || '').toLowerCase().trim();
         const isEspecial = m === 'semanal' || m === 'mensal' || m === 'ilimitado' || m === 'ilimitados' || m.startsWith('esp') || m.includes('seman') || m.includes('mens') || m.includes('top');
         const isSaldo = m === 'saldo' || m === 'credito' || order.tipo === 'saldo';
         const isFornecOrder = !!(order.isFornecimento || isSaldo || order.origem === 'fornecimento');
 
-        // Se for pacote especial (semanal, mensal, tudo top) e este celular for a porta 8077, aceita diretamente!
-        if (port === 8077 && isEspecial) {
-          // Totalmente compatével: celular de ofertas especiais processa pacotes semanais/mensais/top
-        } else if (port === 8777 && isSaldo) {
-          // Totalmente compatével: celular de saldo processa transferências de saldo
-        } else {
-          // Portas 8077 (especiais) e 8777 (saldo) respeitam estritamente seu modo.
-          // Para celulares diários (8021 a 8028), permitir atender pacotes de dados diários normais mesmo se configurados como fornecimento,
-          // garantindo que o failover entre portas funcione sempre!
-          const isDedicatedPort = port === 8020 || port === 8077 || port === 8777 || port === 8090;
-          if (isDedicatedPort && devMode === 'fornecimento' && !isFornecOrder) {
-            continue;
-          }
-          if (devMode === 'revenda' && isFornecOrder) {
-            continue; // Celular de revenda N�O processa saldo ou atacado
-          }
+        // Regra estrita:
+        // - Pedidos de REVENDA (!isFornecOrder) so vao para dispositivos em modo 'revenda' (8077 para especiais, 8021..8028 para diarios)
+        // - Pedidos de FORNECIMENTO (isFornecOrder) so vao para dispositivos em modo 'fornecimento' (8777 para saldo, 8020 ou portas de fornecimento para diarios)
+        if (isFornecOrder && devMode !== 'fornecimento') {
+          continue;
+        }
+        if (!isFornecOrder && devMode !== 'revenda') {
+          continue;
+        }
+        if (port === 8077 && !isEspecial) {
+          continue;
+        }
+        if (port === 8777 && !isSaldo) {
+          continue;
         }
 
         // TTL / Validade maxima do pedido: 24 horas (pedidos sem saldo ficam na fila ate haver saldo)
@@ -4238,12 +4236,23 @@ try {
       });
     }
 
-    // Roteamento: saldo → porta 8777 | megas → porta inteligente por modo/quantidade
-    const targetPort = order.porta_obrigatoria || getPortForModo(orderDoc.modo, orderDoc.quantidade);
-    const isDiario = (orderDoc.modo || 'diario').toLowerCase().trim() === 'diario' || (orderDoc.modo || 'diario').toLowerCase().trim() === '24hrs';
-    const dev = inMemoryDevices[targetPort];
+    // Roteamento estrito de fornecimento: saldo → 8777 | diário → apenas portas em modo 'fornecimento' (ex: 8020)
+    const modoLower = (orderDoc.modo || 'diario').toLowerCase().trim();
+    const isSaldoOrder = modoLower === 'saldo' || modoLower === 'credito' || orderDoc.tipo === 'saldo';
+    const isDiario = modoLower === 'diario' || modoLower === '24hrs';
+    let targetPort = order.porta_obrigatoria ? Number(order.porta_obrigatoria) : (isSaldoOrder ? 8777 : null);
+    if (!targetPort && isDiario) {
+      const fornDev = Object.values(inMemoryDevices).find(d =>
+        d && Number(d.porta) !== 8077 && Number(d.porta) !== 8777 && Number(d.porta) !== 8090 &&
+        (Number(d.porta) === 8020 || String(d.operationMode || '').toLowerCase().trim() === 'fornecimento') &&
+        isDeviceApto(d) && getDeviceAvailableMb(d) >= orderDoc.quantidade
+      );
+      targetPort = fornDev ? Number(fornDev.porta) : 8020;
+    }
+    const dev = targetPort ? inMemoryDevices[targetPort] : null;
+    const devIsForn = dev && Number(dev.porta) !== 8077 && (Number(dev.porta) === 8777 || Number(dev.porta) === 8020 || String(dev.operationMode || '').toLowerCase().trim() === 'fornecimento');
     const devAvailable = dev ? getDeviceAvailableMb(dev) : 0;
-    const canDeviceHandle = isDeviceApto(dev) && (isDiario ? devAvailable >= orderDoc.quantidade : true);
+    const canDeviceHandle = devIsForn && isDeviceApto(dev) && (isDiario ? devAvailable >= orderDoc.quantidade : true);
 
     if (canDeviceHandle) {
       orderDoc.targetPort = targetPort;
