@@ -727,6 +727,39 @@ async function startWhatsApp(orderCallback, db = null) {
                     continue;
                 }
 
+                // ── .nome / .setnome (PERSONALIZAR NOME DA LOJA) ─────────────
+                if (textLower.startsWith('.nome ') || textLower === '.nome' || textLower.startsWith('!nome ') || textLower === '!nome' || textLower.startsWith('.setnome ') || textLower === '.setnome' || textLower.startsWith('/nome ') || textLower === '/nome' || textLower.startsWith('.nomeloja ')) {
+                    if (!(await isSenderMaster(msg, senderJid))) {
+                        await sendAccessDenied(msg, senderJid);
+                        continue;
+                    }
+                    const novoNome = text.replace(/^[.!/](set)?nome(loja)?\s*/i, '').trim();
+                    if (novoNome.length < 2) {
+                        const { sysName } = getFornecimentoConfig();
+                        await sock.sendMessage(senderJid, {
+                            text: `🏷️ *NOME ATUAL DA LOJA:* *${sysName}*\n\n💡 *Para alterar, envie:*\n\`.nome Nome da Sua Loja\`\n_Exemplo:_ \`.nome Prime Net\``
+                        }, { quoted: msg });
+                        continue;
+                    }
+                    try {
+                        const mainEngine = require('./baileys_engine');
+                        if (mainEngine && mainEngine.LOCAL_CFG) mainEngine.LOCAL_CFG.nome_sistema = novoNome;
+                        if (mainEngine && mainEngine.DYN_CFG) mainEngine.DYN_CFG.NOME_SISTEMA = novoNome;
+                        if (mainEngine && typeof mainEngine.salvarLocalConfig === 'function') mainEngine.salvarLocalConfig();
+                        if (mainEngine && typeof mainEngine.salvarBotConfig === 'function') mainEngine.salvarBotConfig();
+                        const lPath = path.join(__dirname, 'local_config.json');
+                        const curLocal = readLocalConfig();
+                        curLocal.nome_sistema = novoNome;
+                        fs.writeFileSync(lPath, JSON.stringify(curLocal, null, 2), 'utf8');
+                        await sock.sendMessage(senderJid, {
+                            text: `✅ *Nome da Loja Atualizado com Sucesso!*\n\n🏷️ Novo nome: *${novoNome}*\n_As tabelas e mensagens agora usarão *${novoNome.toUpperCase()}*._`
+                        }, { quoted: msg });
+                    } catch (e) {
+                        await sock.sendMessage(senderJid, { text: `⚠️ Erro ao guardar nome: ${e.message}` }, { quoted: msg });
+                    }
+                    continue;
+                }
+
                 // ── .addtabela (CONFIGURAR TABELA) ───────────────────────────
                 if (textLower.startsWith('.addtabela') || textLower.startsWith('!addtabela')) {
                     if (!(await isSenderMaster(msg, senderJid))) {

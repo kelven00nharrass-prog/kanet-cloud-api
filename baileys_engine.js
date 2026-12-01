@@ -4031,6 +4031,26 @@ async function startWhatsApp(orderCallback, db = null) {
                         continue;
                     }
 
+                    // ── 4.2 COMANDO .nome / .setnome (PERSONALIZAR NOME DA LOJA) ──
+                    if (cleanText.startsWith('.nome ') || cleanText === '.nome' || cleanText.startsWith('!nome ') || cleanText === '!nome' || cleanText.startsWith('.setnome ') || cleanText === '.setnome' || cleanText.startsWith('/nome ') || cleanText === '/nome' || cleanText.startsWith('.nomeloja ')) {
+                        if (!senderIsMaster) {
+                            await reply('🚫 *ACESSO NEGADO*\n━━━━━━━━━━━━━━━━━━━\n⚠️ Comando restrito ao Administrador Master.');
+                            continue;
+                        }
+                        const novoNome = text.replace(/^[.!/](set)?nome(loja)?\s*/i, '').trim();
+                        if (novoNome.length < 2) {
+                            const atual = getSuporteDetails().sysName;
+                            await reply(`🏷️ *NOME ATUAL DA LOJA:* *${atual}*\n\n💡 *Para alterar, envie:*\n\`.nome Nome da Sua Loja\`\n_Exemplo:_ \`.nome Prime Net\``);
+                            continue;
+                        }
+                        LOCAL_CFG.nome_sistema = novoNome;
+                        DYN_CFG.NOME_SISTEMA = novoNome;
+                        salvarLocalConfig();
+                        salvarBotConfig();
+                        await reply(`✅ *Nome da Loja Atualizado com Sucesso!*\n\n🏷️ Novo nome: *${novoNome}*\n_Todas as tabelas e mensagens agora usarão *${novoNome}*._`);
+                        continue;
+                    }
+
                     // ── 4A. COMANDO .enviarsaldo (ENVIO MANUAL DE SALDO - PORTA 8777) ──
                     if (cleanText.startsWith('.enviarsaldo') || cleanText.startsWith('!enviarsaldo') || cleanText.startsWith('/enviarsaldo')) {
                         if (!senderIsMaster) {
