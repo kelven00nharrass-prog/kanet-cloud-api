@@ -4173,7 +4173,10 @@ function sendOrderClientMessage(order, clientJid, text, options = {}) {
       return baileysFornecimento.sendTextMessage(clientJid, text, options);
     }
   }
-  return sendOrderClientMessage(order, clientJid, text, options);
+  if (baileysEngine && typeof baileysEngine.sendTextMessage === 'function') {
+    return baileysEngine.sendTextMessage(clientJid, text, options);
+  }
+  return Promise.resolve();
 }
 function notificarGrupoOrdem(order, tipo, texto) {
   const isForn = !!(order && (order.isFornecimento || order.origem === 'fornecimento' || order.modo === 'saldo' || order.tipo === 'saldo'));
