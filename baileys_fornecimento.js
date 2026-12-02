@@ -881,7 +881,8 @@ async function startWhatsApp(orderCallback, db = null) {
 
                 // ── DETEÇÃO DE COMPROVATIVO M-PESA / E-MOLA (PT & EN) ────────
                 const mpesaMatch =
-                    text.match(/([A-Z0-9]{10,12})\s*Confirmado\.?\s*(?:Voce\s+transferiu|Transferiste)\s*([\d,.]+)\s*MT/i) ||
+                    text.match(/([A-Z0-9]{8,14})\s*Confirmado\.?\s*(?:Voce\s+transferiu|Transferiste)\s*([\d,.]+)\s*MT/i) ||
+                    text.match(/Confirmado\.?\s+([A-Z0-9]{8,14})\.?\s*(?:Voce\s+transferiu|Transferiste|Recebeste)\s*([\d,.]+)\s*MT/i) ||
                     text.match(/Confirmado\.\s*([\d,.]+)\s*MT\s*transferido\s*para.*(?:Ref|TxId|Transaccao)[:\s]*([A-Z0-9]+)/i) ||
                     text.match(/Transaction\s+ID\s+([A-Z0-9.]+?)\.?\s+You\s+transfer(?:ed|red)\s+([\d,.]+)\s*MT/i) ||
                     text.match(/(?:ID\s*(?:da\s*)?transa[cç][aã]o|ID\s*Trans(?:a[cç][aã]o)?|TxId|Ref)[:\s.]*([A-Z0-9]+(?:\.[A-Z0-9]+)*)\.?\s+.*?(?:Transferiu|Transferiste|Recebeu|Recebeste|Confirmado)[\s\S]*?([\d,.]+)\s*MT/i) ||
