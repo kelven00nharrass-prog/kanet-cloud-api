@@ -4739,6 +4739,69 @@ async function startWhatsApp(orderCallback, db = null) {
                         continue;
                     }
 
+                    // ── 8E2. ENVIAR CONVITES PARA LISTA MANUAL DE NÚMEROS ────
+                    if (cleanText.startsWith('.convidar_nums ') || cleanText.startsWith('!convidar_nums ')) {
+                        if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
+                        if (convitePromoAtivo) {
+                            await reply('⏳ Já existe uma campanha de convites em andamento. Envie `.pararconvites` para cancelar antes de iniciar outra.');
+                            continue;
+                        }
+                        const restoNums = text.replace(/^[.!/]convidar_nums\s*/i, '').trim();
+                        const linkMatchNums = restoNums.match(/https?:\/\/chat\.whatsapp\.com\/([A-Za-z0-9_-]+)/i);
+                        if (!linkMatchNums) {
+                            await reply('⚠️ Informe o link do grupo e os números.\nExemplo: `.convidar_nums https://chat.whatsapp.com/SEULINK 841234567 851234567`');
+                            continue;
+                        }
+                        const promoLink = linkMatchNums[0];
+                        const semLinkNums = restoNums.replace(promoLink, ' ');
+                        const matchesNums = semLinkNums.match(/(?:\+?258)?\s*8[2-7](?:[\s-]?\d){7}/g) || [];
+                        const alvosMapNums = new Map();
+                        for (const raw of matchesNums) {
+                            const d = raw.replace(/\D/g, '');
+                            const norm = d.length === 9 ? `258${d}` : (d.length === 12 && d.startsWith('258') ? d : null);
+                            if (norm && !convitesPromoEnviados.has(norm) && !alvosMapNums.has(norm)) {
+                                alvosMapNums.set(norm, `${norm}@s.whatsapp.net`);
+                            }
+                        }
+                        const alvosNums = Array.from(alvosMapNums.entries());
+                        if (alvosNums.length === 0) {
+                            await reply('⚠️ Nenhum número novo válido encontrado (ou todos já receberam o convite).');
+                            continue;
+                        }
+
+                        const msgConviteNums =
+                            `🔥 *PROMOÇÃO RELÂMPAGO (2 DIAS)* ⚡\n\n` +
+                            `Olá! Temos uma promoção especial válida por *apenas 2 dias*:\n` +
+                            `📦 *1 GB por apenas 26 MT!*\n\n` +
+                            `⚠️ *Atenção:* Esta promoção funciona *somente dentro deste grupo*:\n` +
+                            `👉 ${promoLink}`;
+
+                        convitePromoAtivo = true;
+                        await reply(`🚀 *ENVIO PARA LISTA INICIADO!*\n📲 *Contactos:* *${alvosNums.length}*\n⏱️ *Ritmo:* 1 convite a cada 8-14s`);
+
+                        (async () => {
+                            let enviados = 0;
+                            let falhas = 0;
+                            for (const [rawNum, targetJid] of alvosNums) {
+                                if (!convitePromoAtivo) break;
+                                try {
+                                    await sock.sendMessage(targetJid, { text: msgConviteNums });
+                                    convitesPromoEnviados.add(rawNum);
+                                    enviados++;
+                                } catch (_) { falhas++; }
+                                await new Promise(r => setTimeout(r, 8000 + Math.floor(Math.random() * 6000)));
+                            }
+                            const interrompido = !convitePromoAtivo;
+                            convitePromoAtivo = false;
+                            try {
+                                await sock.sendMessage(jid, {
+                                    text: `${interrompido ? '🛑 *ENVIO INTERROMPIDO*' : '✅ *ENVIO PARA LISTA CONCLUÍDO*'}\n📤 *Enviados:* *${enviados}*\n❌ *Falhas:* *${falhas}*`
+                                });
+                            } catch (_) {}
+                        })();
+                        continue;
+                    }
+
                     // ── 8E. ENVIAR CONVITES DA PROMOÇÃO PARA CONTACTOS DE GRUPOS ──
                     if (cleanText === '.convidar' || cleanText.startsWith('.convidar ') || cleanText === '!convidar' || cleanText.startsWith('!convidar ')) {
                         if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
