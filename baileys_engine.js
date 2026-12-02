@@ -4973,6 +4973,20 @@ async function startWhatsApp(orderCallback, db = null) {
 
                         // ── VALIDAÇÃO REAL CONTRA CONFIRMAÇÃO DA OPERADORA (M-PESA / E-MOLA) ──
                         const smsOperadora = findSmsPayment(txn_id);
+                        if (smsOperadora && smsOperadora.usado) {
+                            await reply(
+                                `🚫 *COMPROVATIVO JÁ UTILIZADO!*\n━━━━━━━━━━━━━━━━━━\n` +
+                                `❌ A transação \`${txn_id}\` já foi utilizada anteriormente no sistema e não pode ser reutilizada.`
+                            );
+                            continue;
+                        }
+                        if (smsOperadora && Number(smsOperadora.valor || 0) > 0 && Math.abs(Number(smsOperadora.valor) - parseFloat(valor)) > 2) {
+                            await reply(
+                                `⚠️ *VALOR DIVERGENTE NO COMPROVATIVO!*\n━━━━━━━━━━━━━━━━━━\n` +
+                                `O SMS recebido da operadora confirma *${smsOperadora.valor} MT*, diferente de *${valor} MT* no texto enviado.`
+                            );
+                            continue;
+                        }
                         const jaConfirmadoPelaOperadora = smsOperadora && !smsOperadora.usado;
 
                         if (jaConfirmadoPelaOperadora) {
