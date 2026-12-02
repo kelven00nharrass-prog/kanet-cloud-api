@@ -890,7 +890,7 @@ function splitMensalOrderIfEligible(orderDoc) {
 //    mas o melhor celular tem saldo >= 100MB e a sobra também é >= 100MB:
 //    Parte 1 (saldo disponível do melhor celular) + Parte 2 (Resto na fila aguardando).
 function splitDailyOrderIfEligible(orderDoc) {
-  if (!orderDoc || orderDoc.isSplit) return false;
+  if (!orderDoc || orderDoc.part2Id || orderDoc.status === 'waiting_part1') return false;
   const modo = String(orderDoc.modo || 'diario').toLowerCase().trim();
   const isDiario = modo === 'diario' || modo === '24hrs' || modo === '24h';
   if (!isDiario) return false;
@@ -939,13 +939,15 @@ function splitDailyOrderIfEligible(orderDoc) {
   }
 
   if (shouldSplit && parte1 >= 100 && parte2 >= 100) {
-    const parentId = orderDoc.id || orderDoc.orderId;
-    const part2Id = `${parentId}-P2`;
-    const totalMb = qty;
+    const currentPart = Number(orderDoc.splitPart) || 1;
+    const nextPart = currentPart + 1;
+    const parentId = orderDoc.parentOrderId || orderDoc.id || orderDoc.orderId;
+    const part2Id = `${parentId}-P${nextPart}`;
+    const totalMb = Number(orderDoc.splitTotalMb) || qty;
 
     orderDoc.isSplit = true;
-    orderDoc.splitPart = 1;
-    orderDoc.splitTotalParts = 2;
+    orderDoc.splitPart = currentPart;
+    orderDoc.splitTotalParts = nextPart;
     orderDoc.splitTotalMb = totalMb;
     orderDoc.splitOtherPartMb = parte2;
     orderDoc.part2Id = part2Id;
@@ -976,8 +978,8 @@ function splitDailyOrderIfEligible(orderDoc) {
       tipo: orderDoc.tipo || null,
       targetPort: null,
       isSplit: true,
-      splitPart: 2,
-      splitTotalParts: 2,
+      splitPart: nextPart,
+      splitTotalParts: nextPart,
       splitTotalMb: totalMb,
       splitOtherPartMb: parte1,
       status: 'waiting_part1',
@@ -1670,8 +1672,10 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
         const valorLinha = valorPago ? `💰 *Valor:* *${valorPago} MT*\n` : '';
         const cleanRef = (order && (order.txn_id || order.sms_ref)) || (String(resId).startsWith('WA-') ? String(resId).split('-')[1] : resId);
 
-        // -- ?? NOTIFICAçãO ESPECÍFICA DE PACOTES EM PARTES (SPLIT) --
-        if (order && order.isSplit && order.splitPart === 1) {
+        // -- NOTIFICAÇÃO ESPECÍFICA DE PACOTES EM PARTES (SPLIT) --
+        if (order && order.isSplit && order.part2Id) {
+          const partNum = Number(order.splitPart) || 1;
+          const totalParts = Number(order.splitTotalParts) || (partNum + 1);
           const part1Mb = Number(order.quantidade) || 0;
           const part1Str = part1Mb < 1024 ? `${part1Mb} MB` : `${(part1Mb / 1024).toFixed(part1Mb % 1024 === 0 ? 0 : 1)} GB`;
           const part2Mb = Number(order.splitOtherPartMb) || 0;
@@ -1680,24 +1684,24 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
           const totalStr = totalMb < 1024 ? `${totalMb} MB` : `${(totalMb / 1024).toFixed(totalMb % 1024 === 0 ? 0 : 1)} GB`;
 
           const msgParte1 = (
-            `⚡ *1ª PARTE ENTREGUE (1/2)* 📦\n` +
+            `⚡ *${partNum}ª PARTE ENTREGUE (${partNum}/${totalParts})* 📦\n` +
             `━━━━━━━━━━━━━━━━━━\n` +
             saudacao +
-            `? *Entregue agora:* *${part1Str}*\n` +
-            `? *Restante a caminho:* *${part2Str}* _(Total: ${totalStr})_\n` +
+            `📦 *Entregue agora:* *${part1Str}*\n` +
+            `⏳ *Restante na fila:* *${part2Str}* _(Total: ${totalStr})_\n` +
             `📲 *Destino:* *${targetNum}*\n` +
             valorLinha +
             `🔑 *Ref:* \`${cleanRef}\`\n` +
             `━━━━━━━━━━━━━━━━━━\n` +
-            `?? _A 2ª parte já está a ser processada e entra em instantes!_`
+            `⏳ _A ${partNum + 1}ª parte já está na fila e entra assim que houver saldo disponível!_`
           );
 
           try {
             sendOrderClientMessage(order, clientJid, msgParte1, { mentions: mentionsList })
-              .catch(errSend => console.error(`? [NOTIFICAçãO WA PARTE 1 ERRO]:`, errSend.message));
-            console.log(`?? [NOTIFICAçãO WA] Cliente ${clientJid} notificado de 1ª PARTE (${part1Str} de ${totalStr}) no pedido ${resId}`);
+              .catch(errSend => console.error(`❌ [NOTIFICAÇÃO WA PARTE ${partNum} ERRO]:`, errSend.message));
+            console.log(`✅ [NOTIFICAÇÃO WA] Cliente ${clientJid} notificado de ${partNum}ª PARTE (${part1Str} de ${totalStr}) no pedido ${resId}`);
           } catch(errSendSync) {
-            console.error(`? [NOTIFICAçãO WA PARTE 1 CRASH]:`, errSendSync.message);
+            console.error(`❌ [NOTIFICAÇÃO WA PARTE ${partNum} CRASH]:`, errSendSync.message);
           }
         } else {
           const isSaldoTransfer = (modoStr === 'saldo' || modoStr === 'credito' || modoStr === 'saldo_ussd' || (order && order.tipo === 'saldo'));
@@ -1706,9 +1710,13 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
           let pacoteLinha = isSaldoTransfer ? `💵 *Saldo Enviado:* *${qtdSaldoMt} MT*\n` : `📦 *Pacote:* *${volStr}*${modoBadge}\n`;
           let consultaSaldoLinha = isSaldoTransfer ? `📊 *Consultar Saldo:* \`*100#\`\n` : `📊 *Consultar Saldo:* \`*100*03#\`\n`;
 
-          if (!isSaldoTransfer && order && order.isSplit && order.splitPart === 2) {
-            headerConclusao = `✅ *RECARGA 100% CONCLUÍDA (2/2)* ⚡\n`;
-            pacoteLinha = `📦 *Pacote Total:* *${volStr}*${modoBadge} _(Entregue em 2 partes)_\n`;
+          if (!isSaldoTransfer && order && order.isSplit && !order.part2Id) {
+            const partNum = Number(order.splitPart) || 2;
+            const totalParts = Number(order.splitTotalParts) || partNum;
+            const totalMb = Number(order.splitTotalMb) || Number(order.quantidade) || 0;
+            const totalVolStr = totalMb < 1024 ? `${totalMb} MB` : `${(totalMb / 1024).toFixed(totalMb % 1024 === 0 ? 0 : 1)} GB`;
+            headerConclusao = `✅ *RECARGA 100% CONCLUÍDA (${partNum}/${totalParts})* ⚡\n`;
+            pacoteLinha = `📦 *Pacote Total:* *${totalVolStr}*${modoBadge} _(Entregue em ${totalParts} partes)_\n`;
           }
 
           try {
@@ -1756,13 +1764,13 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
           smsSalesEngine.notifyOrderCompleted(order);
         }
 
-        // Se este pedido foi a Parte 1 de uma divisão inteligente, liberar a Parte 2 na fila
-        if (order.isSplit && order.splitPart === 1 && order.part2Id) {
+        // Se este pedido foi parte de uma divisão inteligente, liberar a próxima parte na fila
+        if (order.isSplit && order.part2Id) {
           const part2Order = inMemoryOrders.get(order.part2Id);
           if (part2Order && part2Order.status === 'waiting_part1') {
             part2Order.status = 'pending';
             part2Order.updatedAt = new Date().toISOString();
-            console.log(`?? [PARTE 2 LIBERADA] Parte 2 (${part2Order.id} - ${part2Order.quantidade}MB) liberada para envio imediato por outra porta!`);
+            console.log(`🚀 [PARTE ${part2Order.splitPart || 2} LIBERADA] (${part2Order.id} - ${part2Order.quantidade}MB) liberada para envio!`);
           }
         }
       } else if (isParcial && qtdEntregue > 0 && qtdPedida > qtdEntregue) {
@@ -1805,6 +1813,9 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
           txn_id: order.txn_id || null,
           sms_ref: order.sms_ref || null,
           remetente: order.remetente || 'Bot',
+          isFornecimento: Boolean(order.isFornecimento),
+          origem: order.origem || null,
+          tipo: order.tipo || null,
           targetPort: null,
           isSplit: true,
           splitPart: 2,
