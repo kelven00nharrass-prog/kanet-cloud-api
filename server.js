@@ -1212,17 +1212,19 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
                              currentDepth < 4 &&
                              p2Count < 4;
 
-            if (canSplit) {
-              const totalMb = orderMb;
+            if (canSplit && !order.part2Id) {
+              const currentPart = Number(order.splitPart) || 1;
+              const nextPart = currentPart + 1;
+              const totalMb = Number(order.splitTotalMb) || orderMb;
               const parte1 = Math.floor(availableMb);
-              const parte2 = totalMb - parte1;
-              const parentId = order.id || order.orderId || orderId;
-              const part2Id = `${parentId}-P2`;
+              const parte2 = orderMb - parte1;
+              const parentId = order.parentOrderId || order.id || order.orderId || orderId;
+              const part2Id = `${parentId}-P${nextPart}`;
 
-              // Configurar Parte 1 nesta ordem
+              // Configurar Parte atual nesta ordem
               order.isSplit = true;
-              order.splitPart = 1;
-              order.splitTotalParts = 2;
+              order.splitPart = currentPart;
+              order.splitTotalParts = nextPart;
               order.splitDepth = currentDepth + 1;
               order.splitTotalMb = totalMb;
               order.splitOtherPartMb = parte2;
@@ -1233,7 +1235,7 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
               order.assignedToPort = port;
               order.processingAt = new Date().toISOString();
 
-              // Criar Parte 2 aguardando a conclusão da Parte 1
+              // Criar próxima parte aguardando a conclusão desta
               const orderPart2 = {
                 id: part2Id,
                 orderId: part2Id,
@@ -1241,13 +1243,25 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
                 numero: order.numero,
                 quantidade: parte2,
                 modo: order.modo || 'diario',
-                input_val: '', // ?? Limpar input_val para que a Parte 2 use estritamente a quantidade restante (parte2)
+                input_val: '',
                 jid: order.jid || null,
+                sender: order.sender || null,
+                senderPhone: order.senderPhone || null,
+                senderNumber: order.senderNumber || null,
+                senderName: order.senderName || null,
+                senderJid: order.senderJid || null,
+                valor: order.valor || null,
+                valor_pago: order.valor_pago || null,
+                txn_id: order.txn_id || null,
+                sms_ref: order.sms_ref || null,
                 remetente: order.remetente || 'Bot',
+                isFornecimento: Boolean(order.isFornecimento),
+                origem: order.origem || null,
+                tipo: order.tipo || null,
                 targetPort: null,
                 isSplit: true,
-                splitPart: 2,
-                splitTotalParts: 2,
+                splitPart: nextPart,
+                splitTotalParts: nextPart,
                 splitDepth: currentDepth + 1,
                 splitTotalMb: totalMb,
                 splitOtherPartMb: parte1,
