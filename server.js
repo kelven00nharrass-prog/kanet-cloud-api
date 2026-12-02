@@ -1677,7 +1677,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
           );
 
           try {
-            baileysEngine.sendTextMessage(clientJid, msgParte1, { mentions: mentionsList })
+            sendOrderClientMessage(order, clientJid, msgParte1, { mentions: mentionsList })
               .catch(errSend => console.error(`? [NOTIFICAçãO WA PARTE 1 ERRO]:`, errSend.message));
             console.log(`?? [NOTIFICAçãO WA] Cliente ${clientJid} notificado de 1ª PARTE (${part1Str} de ${totalStr}) no pedido ${resId}`);
           } catch(errSendSync) {
@@ -1696,7 +1696,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
           }
 
           try {
-            baileysEngine.sendTextMessage(clientJid,
+            sendOrderClientMessage(order, clientJid,
               headerConclusao +
               `━━━━━━━━━━━━━━━━━━\n` +
               saudacao +
@@ -1844,7 +1844,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
             `?? _A 2ª parte já está na fila para envio imediato por outro terminal!_`
           );
 
-          baileysEngine.sendTextMessage(clientJid, msgParcial, { mentions: mentionsList })
+          sendOrderClientMessage(order, clientJid, msgParcial, { mentions: mentionsList })
             .catch(e => console.warn('?? [ENVIO PARCIAL WA ERRO]:', e.message));
         }
         } // fecha o else do if (diffMb < 50)
@@ -1951,7 +1951,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
         const vipAlert = customerServices.registrarCompra(idParaRegistro, (order && order.orderId) || resId, (order && (order.valor || order.valor_pago)) || 0, (order && order.quantidade) || 0);
         if (vipAlert && vipAlert.mensagemVip && clientJid && baileysEngine && typeof baileysEngine.sendTextMessage === 'function') {
           setTimeout(() => {
-            baileysEngine.sendTextMessage(clientJid, vipAlert.mensagemVip)
+            sendOrderClientMessage(order, clientJid, vipAlert.mensagemVip)
               .catch(e => console.warn('?? [VIP ALERT] Falha ao enviar para cliente:', e.message));
           }, 2500);
         }
@@ -2238,7 +2238,7 @@ app.post('/api/devices/:port/tasks/:orderId/result', async (req, res) => {
             );
 
             try {
-              baileysEngine.sendTextMessage(clientJid, msgParte1, { mentions: mentionsList })
+              sendOrderClientMessage(order, clientJid, msgParte1, { mentions: mentionsList })
                 .catch(e => console.error('? [NOTIFICAçãO WA PARTE 1 ERRO]:', e.message));
               console.log(`?? [NOTIFICAçãO WA] Cliente ${clientJid} notificado de 1ª PARTE no pedido ${orderId}`);
             } catch(e) {
@@ -2254,7 +2254,7 @@ app.post('/api/devices/:port/tasks/:orderId/result', async (req, res) => {
             }
 
             try {
-              baileysEngine.sendTextMessage(clientJid,
+              sendOrderClientMessage(order, clientJid,
                 headerConclusao +
                 `━━━━━━━━━━━━━━━━━━\n` +
                 saudacao +
@@ -4124,6 +4124,16 @@ app.post('/api/admin/sync', async (req, res) => {
 let baileysEngine = null;
 let baileysFornecimento = null;
 
+function sendOrderClientMessage(order, clientJid, text, options = {}) {
+  const isForn = !!(order && (order.isFornecimento || order.origem === 'fornecimento' || order.modo === 'saldo' || order.tipo === 'saldo'));
+  if (isForn && baileysFornecimento && typeof baileysFornecimento.sendTextMessage === 'function') {
+    const st = typeof baileysFornecimento.getStatus === 'function' ? baileysFornecimento.getStatus() : null;
+    if (st && st.status === 'connected') {
+      return baileysFornecimento.sendTextMessage(clientJid, text, options);
+    }
+  }
+  return sendOrderClientMessage(order, clientJid, text, options);
+}
 function notificarGrupoOrdem(order, tipo, texto) {
   const isForn = !!(order && (order.isFornecimento || order.origem === 'fornecimento' || order.modo === 'saldo' || order.tipo === 'saldo'));
   if (isForn && baileysFornecimento) {
