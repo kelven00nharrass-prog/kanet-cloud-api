@@ -786,6 +786,9 @@ function splitSpecialOrderIfEligible(orderDoc) {
       txn_id: orderDoc.txn_id || null,
       sms_ref: orderDoc.sms_ref || null,
       remetente: orderDoc.remetente || 'Bot',
+      isFornecimento: Boolean(orderDoc.isFornecimento),
+      origem: orderDoc.origem || null,
+      tipo: orderDoc.tipo || null,
       targetPort: null,
       isSplit: true,
       splitPart: 2,
@@ -847,6 +850,9 @@ function splitSpecialOrderIfEligible(orderDoc) {
       txn_id: orderDoc.txn_id || null,
       sms_ref: orderDoc.sms_ref || null,
       remetente: orderDoc.remetente || 'Bot',
+      isFornecimento: Boolean(orderDoc.isFornecimento),
+      origem: orderDoc.origem || null,
+      tipo: orderDoc.tipo || null,
       targetPort: null,
       isSplit: true,
       splitPart: 2,
@@ -892,10 +898,17 @@ function splitDailyOrderIfEligible(orderDoc) {
   const qty = Number(orderDoc.quantidade) || 0;
   if (qty < 200) return false; // Para dividir com mínimo de 100MB por parte, precisa de pelo menos 200MB
 
-  // Buscar celulares diários online e aptos
+  const isFornOrder = !!(orderDoc.isFornecimento || orderDoc.origem === 'fornecimento');
+
+  // Buscar celulares diários online e aptos (isolando Fornecimento vs Revenda)
   const dailyDevs = Object.values(inMemoryDevices).filter(d => {
     const port = Number(d.porta);
-    return port !== 8077 && port !== 8777 && port !== 8090 && isDeviceApto(d);
+    if (port === 8077 || port === 8777 || port === 8090 || !isDeviceApto(d)) return false;
+    const devMode = ((port === 8077 || (port >= 8021 && port <= 8028))
+      ? 'revenda'
+      : (port === 8777 || port === 8020 ? 'fornecimento' : (d.operationMode || 'revenda'))
+    ).toLowerCase().trim();
+    return isFornOrder ? devMode === 'fornecimento' : devMode === 'revenda';
   });
   if (dailyDevs.length === 0) return false;
 
@@ -958,6 +971,9 @@ function splitDailyOrderIfEligible(orderDoc) {
       txn_id: orderDoc.txn_id || null,
       sms_ref: orderDoc.sms_ref || null,
       remetente: orderDoc.remetente || 'Bot',
+      isFornecimento: Boolean(orderDoc.isFornecimento),
+      origem: orderDoc.origem || null,
+      tipo: orderDoc.tipo || null,
       targetPort: null,
       isSplit: true,
       splitPart: 2,
