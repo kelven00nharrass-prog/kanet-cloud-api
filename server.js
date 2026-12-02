@@ -4763,6 +4763,14 @@ function getMbFromValor(valor) {
   // 1. Tentar ler do bot_config.js (todas as categorias)
   try {
     const cfg = (baileysEngine && baileysEngine.DYN_CFG) ? baileysEngine.DYN_CFG : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
+    if (m === 'saldo' || m === 'credito') {
+      const tabSaldo = cfg.TABELAS_FORNECIMENTO || {};
+      for (const [valorStr, plan] of Object.entries(tabSaldo)) {
+        const pMb = Number(plan.quantidade_mb || plan.quantidade || 0);
+        if (pMb === numMb) return Number(valorStr);
+      }
+      return numMb;
+    }
     const tabelas = cfg.TABELAS || {};
     const vStr = String(Math.round(v));
 
@@ -4851,6 +4859,14 @@ function getValorFromMb(mb, modo = 'diario') {
 
   try {
     const cfg = (baileysEngine && baileysEngine.DYN_CFG) ? baileysEngine.DYN_CFG : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
+    if (m === 'saldo' || m === 'credito') {
+      const tabSaldo = cfg.TABELAS_FORNECIMENTO || {};
+      for (const [valorStr, plan] of Object.entries(tabSaldo)) {
+        const pMb = Number(plan.quantidade_mb || plan.quantidade || 0);
+        if (pMb === numMb) return Number(valorStr);
+      }
+      return numMb;
+    }
     const tabelas = cfg.TABELAS || {};
     let tab = tabelas['24hrs'];
     if (m === 'semanal') tab = tabelas['semanal'];
