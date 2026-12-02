@@ -2973,6 +2973,26 @@ async function startWhatsApp(orderCallback, db = null) {
                                         continue;
                                     }
 
+                                    // 2.5. Anti-fraude: confirmar contra SMS real da operadora antes de acumular
+                                    const smsOp = findSmsPayment(novoTxnId);
+                                    if (!smsOp) {
+                                        await reply(
+                                            `⏳ *PAGAMENTO AINDA NÃO CONFIRMADO PELO SMS DA OPERADORA*\n\n` +
+                                            `📋 *Transação:* \`${novoTxnId}\` (*${novoValor} MT*)\n` +
+                                            `Não encontrámos ainda o SMS da operadora para este comprovativo. Aguarde alguns segundos e reenvie!`
+                                        );
+                                        continue;
+                                    }
+                                    if (smsOp.usado) {
+                                        await reply(`🚫 *COMPROVATIVO JÁ UTILIZADO!*\n\nA transação \`${novoTxnId}\` já foi processada anteriormente.`);
+                                        continue;
+                                    }
+                                    const valorRealSmsSeq = Number(smsOp.valor || 0);
+                                    if (valorRealSmsSeq > 0 && Math.abs(valorRealSmsSeq - parseFloat(novoValor)) > 2) {
+                                        await reply(`⚠️ *VALOR DIVERGENTE NO COMPROVATIVO!*\n\nO SMS da operadora confirma *${valorRealSmsSeq} MT*, diferente de *${novoValor} MT*.`);
+                                        continue;
+                                    }
+
                                     // 3. Transação válida! Acumular saldo
                                     if (!Array.isArray(pay.txn_ids)) pay.txn_ids = [pay.txn_id];
                                     if (!Array.isArray(pay.transacoes)) pay.transacoes = [{ txn_id: pay.txn_id, valor: parseFloat(pay.valor), metodo: pay.metodo || 'mpesa', metodoNome: pay.metodo === 'emola' ? 'e-Mola' : 'M-Pesa', validado: true }];
@@ -3000,14 +3020,11 @@ async function startWhatsApp(orderCallback, db = null) {
                                     });
                                     salvarTransacoes();
 
-                                    // Marcar SMS da operadora como usado se já tiver chegado
-                                    const smsOp = findSmsPayment(novoTxnId);
-                                    if (smsOp) {
-                                        smsOp.usado = true;
-                                        smsOp.usadoPor = senderNumber;
-                                        smsOp.usadoEm = Date.now();
-                                        salvarSmsPayments();
-                                    }
+                                    // Marcar SMS da operadora como usado
+                                    smsOp.usado = true;
+                                    smsOp.usadoPor = senderNumber;
+                                    smsOp.usadoEm = Date.now();
+                                    salvarSmsPayments();
 
                                     // Verificar se o cliente já enviou o número na linha abaixo do 2º comprovativo
                                     const numDestinoInline2 = extrairNumeroDestinoAbaixoDoComprovativo(text);
@@ -4631,8 +4648,13 @@ async function startWhatsApp(orderCallback, db = null) {
                                 if (reg && (reg.status === 'completed' || (reg.sender && reg.sender !== senderNumber))) {
                                     jaUsada = true;
                                 }
-                                if (jaUsada) {
+                                const smsOpMulti = findSmsPayment(c.txn_id);
+                                if (jaUsada || (smsOpMulti && smsOpMulti.usado)) {
                                     rejeitadas.push({ ...c, motivo: 'já utilizada anteriormente' });
+                                } else if (!smsOpMulti) {
+                                    rejeitadas.push({ ...c, motivo: 'ainda não confirmado pelo SMS da operadora' });
+                                } else if (Number(smsOpMulti.valor || 0) > 0 && Math.abs(Number(smsOpMulti.valor) - Number(c.valor || 0)) > 2) {
+                                    rejeitadas.push({ ...c, motivo: `valor divergente (SMS: ${smsOpMulti.valor} MT)` });
                                 } else {
                                     validas.push(c);
                                 }
@@ -4859,16 +4881,23 @@ async function startWhatsApp(orderCallback, db = null) {
                         // ── 📦 DIVISÃO MULTI-DESTINO EM PAGAMENTO ÚNICO ──
                         const textoAbaixoDoComprovativo = extrairTextoAbaixoDoComprovativo(text);
                         const multiDestinos = customerServices.parseMultiDestino(textoAbaixoDoComprovativo || text, parseFloat(valor), (v) => buscarPacotePorValor(v, jid));
-                        if (multiDestinos && multiDestinos.length >= 2) {
+                        const smsOperadoraMulti = multiDestinos && multiDestinos.length >= 2 ? findSmsPayment(txn_id) : null;
+                        if (multiDestinos && multiDestinos.length >= 2 && smsOperadoraMulti) {
+                            if (smsOperadoraMulti.usado) {
+                                await reply(`🚫 *COMPROVATIVO JÁ UTILIZADO!*\n\nA transação \`${txn_id}\` já foi utilizada anteriormente.`);
+                                continue;
+                            }
+                            const valorRealMulti = Number(smsOperadoraMulti.valor || 0);
+                            if (valorRealMulti > 0 && Math.abs(valorRealMulti - parseFloat(valor)) > 2) {
+                                await reply(`⚠️ *VALOR DIVERGENTE NO COMPROVATIVO!*\n\nO SMS recebido da operadora confirma *${valorRealMulti} MT*, diferente de *${valor} MT* no texto enviado.`);
+                                continue;
+                            }
                             console.log(`📦 [MULTI-DESTINO DETECTADO] Dividindo ${valor} MT entre ${multiDestinos.length} números:`, multiDestinos);
 
-                            const smsOperadora = findSmsPayment(txn_id);
-                            if (smsOperadora) {
-                                smsOperadora.usado = true;
-                                smsOperadora.usadoPor = senderNumber;
-                                smsOperadora.usadoEm = Date.now();
-                                salvarSmsPayments();
-                            }
+                            smsOperadoraMulti.usado = true;
+                            smsOperadoraMulti.usadoPor = senderNumber;
+                            smsOperadoraMulti.usadoEm = Date.now();
+                            salvarSmsPayments();
 
                             multiDestinos.forEach((item, idx) => {
                                 const subOrderId = `WA-${txn_id}-${idx + 1}-${Date.now()}`;
