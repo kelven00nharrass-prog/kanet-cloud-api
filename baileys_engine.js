@@ -1292,6 +1292,9 @@ function calcularPacoteProporcional(valor, jid = null) {
 
 // ══════════════════════════════════════════════════
 // BUSCA DE PACOTE PELO VALOR (COM SUPORTE A TABELAS POR GRUPO)
+let convitePromoAtivo = false;
+const convitesPromoEnviados = new Set();
+
 // ══════════════════════════════════════════════════
 function buscarPacotePorValor(valor, jid = null) {
     const vStr = String(Math.round(parseFloat(String(valor).replace(',', '.'))));
@@ -1304,6 +1307,9 @@ function buscarPacotePorValor(valor, jid = null) {
         for (const cat of ['24hrs', 'semanal', 'mensal', 'ilimitado', 'especial', 'estudantes', 'saldo']) {
             if (grpTabs[cat] && grpTabs[cat][vStr]) {
                 const p = grpTabs[cat][vStr];
+                if (p.expiraEm && Date.now() > Number(p.expiraEm)) {
+                    continue;
+                }
                 return { nome: p.nome, mb: p.quantidade_mb || p.quantidade, tipo: cat, preco: vNum, origem: 'grupo_especifico' };
             }
         }
@@ -4629,6 +4635,244 @@ async function startWhatsApp(orderCallback, db = null) {
                             await reply(`🚨 *EXPULSÃO CONCLUÍDA NO GRUPO "${targetNome}"!*\n\nForam removidos na hora com sucesso *${aExpulsar.length}* membros concorrentes.`);
                         } catch (errExp) {
                             await reply(`❌ Erro ao expulsar membros do grupo "${targetNome}": ${errExp.message}\n_Verifique se o bot é Administrador do grupo._`);
+                        }
+                        continue;
+                    }
+
+                    // ── 8B. LISTAR GRUPOS PARA CAMPANHA DE CONVITES ────────
+                    if (cleanText === '.listargrupos' || cleanText === '!listargrupos') {
+                        if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
+                        try {
+                            const allGroups = await sock.groupFetchAllParticipating();
+                            const lista = Object.values(allGroups).sort((a, b) => (b.participants?.length || 0) - (a.participants?.length || 0));
+                            if (lista.length === 0) {
+                                await reply('⚠️ O bot não está em nenhum grupo no momento.');
+                                continue;
+                            }
+                            const linhas = lista.map((g, i) => `*${i + 1}.* ${g.subject || 'Sem nome'} (${(g.participants || []).length} membros)`).join('\n');
+                            await reply(
+                                `📋 *GRUPOS DISPONÍVEIS (${lista.length})*\n━━━━━━━━━━━━━━━━━━\n` +
+                                linhas +
+                                `\n\n💡 *Para enviar convites da promoção:*\n` +
+                                `\`.convidar https://chat.whatsapp.com/LINK 1,2 50\`\n` +
+                                `_(link do grupo + números dos grupos + quantidade máxima opcional)_`
+                            );
+                        } catch (eLG) {
+                            await reply('❌ Erro ao listar grupos: ' + eLG.message);
+                        }
+                        continue;
+                    }
+
+                    // ── 8C. PROMOÇÃO EXCLUSIVA NO GRUPO (EX: 1GB = 26MT POR 2 DIAS) ──
+                    if (cleanText === '.promogrupo' || cleanText.startsWith('.promogrupo ') || cleanText === '!promogrupo' || cleanText.startsWith('!promogrupo ')) {
+                        if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
+                        const argsPromo = text.replace(/^[.!/]promogrupo\s*/i, '').trim();
+                        let targetPromoJid = jid.endsWith('@g.us') ? jid : null;
+                        let targetPromoNome = 'Grupo Atual';
+
+                        const linkMatch = argsPromo.match(/https?:\/\/chat\.whatsapp\.com\/([A-Za-z0-9_-]+)/i);
+                        if (linkMatch) {
+                            try {
+                                const info = await sock.groupGetInviteInfo(linkMatch[1]);
+                                if (info && info.id) {
+                                    targetPromoJid = info.id;
+                                    targetPromoNome = info.subject || info.id;
+                                }
+                            } catch (eInv) {
+                                await reply('❌ Não consegui ler os dados do link do grupo: ' + eInv.message);
+                                continue;
+                            }
+                        }
+
+                        if (!targetPromoJid) {
+                            await reply(
+                                '⚠️ Envie `.promogrupo` **dentro do grupo da promoção** ou passe o link do grupo:\n' +
+                                'Exemplo: `.promogrupo https://chat.whatsapp.com/XXXX`'
+                            );
+                            continue;
+                        }
+
+                        if (/^(off|desativar|remover|parar)$/i.test(argsPromo)) {
+                            if (DYN_CFG.TABELAS_GRUPO && DYN_CFG.TABELAS_GRUPO[targetPromoJid] && DYN_CFG.TABELAS_GRUPO[targetPromoJid].TABELAS && DYN_CFG.TABELAS_GRUPO[targetPromoJid].TABELAS['24hrs']) {
+                                delete DYN_CFG.TABELAS_GRUPO[targetPromoJid].TABELAS['24hrs']['26'];
+                                salvarBotConfig();
+                            }
+                            await reply(`🛑 Promoção de 26 MT desativada no grupo *${targetPromoNome}*.`);
+                            continue;
+                        }
+
+                        const numsArgs = argsPromo.replace(/https?:\/\/\S+/gi, '').trim().split(/\s+/).filter(Boolean).map(Number).filter(n => !isNaN(n) && n > 0);
+                        const precoPromo = numsArgs[0] || 26;
+                        const mbPromo = numsArgs[1] || 1024;
+                        const diasPromo = numsArgs[2] || 2;
+                        const expiraEm = Date.now() + (diasPromo * 24 * 60 * 60 * 1000);
+
+                        if (!DYN_CFG.TABELAS_GRUPO) DYN_CFG.TABELAS_GRUPO = {};
+                        if (!DYN_CFG.TABELAS_GRUPO[targetPromoJid]) DYN_CFG.TABELAS_GRUPO[targetPromoJid] = { TABELAS: {} };
+                        if (!DYN_CFG.TABELAS_GRUPO[targetPromoJid].TABELAS) DYN_CFG.TABELAS_GRUPO[targetPromoJid].TABELAS = {};
+                        if (!DYN_CFG.TABELAS_GRUPO[targetPromoJid].TABELAS['24hrs']) DYN_CFG.TABELAS_GRUPO[targetPromoJid].TABELAS['24hrs'] = {};
+
+                        const gbLabel = mbPromo >= 1024 ? `${(mbPromo / 1024).toFixed(mbPromo % 1024 === 0 ? 0 : 1)}GB` : `${mbPromo}MB`;
+                        DYN_CFG.TABELAS_GRUPO[targetPromoJid].TABELAS['24hrs'][String(precoPromo)] = {
+                            nome: `${gbLabel} Promo (${diasPromo} Dias)`,
+                            quantidade_mb: mbPromo,
+                            expiraEm
+                        };
+                        salvarBotConfig();
+
+                        const expStr = new Date(expiraEm).toLocaleString('pt-PT', { timeZone: 'Africa/Maputo' });
+                        await reply(
+                            `🔥 *PROMOÇÃO ATIVADA EXCLUSIVAMENTE NO GRUPO!*\n━━━━━━━━━━━━━━━━━━\n` +
+                            `👥 *Grupo:* ${targetPromoNome}\n` +
+                            `📦 *Oferta:* *${gbLabel}* por *${precoPromo} MT*\n` +
+                            `⏳ *Válida por:* *${diasPromo} dias* (até ${expStr})\n` +
+                            `🔒 *Regra:* Só funciona para pedidos feitos dentro deste grupo.`
+                        );
+                        continue;
+                    }
+
+                    // ── 8D. PARAR ENVIO DE CONVITES ──────────────────────────
+                    if (cleanText === '.pararconvites' || cleanText === '!pararconvites') {
+                        if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
+                        convitePromoAtivo = false;
+                        await reply('🛑 Envio de convites promocionais interrompido.');
+                        continue;
+                    }
+
+                    // ── 8E. ENVIAR CONVITES DA PROMOÇÃO PARA CONTACTOS DE GRUPOS ──
+                    if (cleanText === '.convidar' || cleanText.startsWith('.convidar ') || cleanText === '!convidar' || cleanText.startsWith('!convidar ')) {
+                        if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
+                        if (convitePromoAtivo) {
+                            await reply('⏳ Já existe uma campanha de convites em andamento. Envie `.pararconvites` para cancelar antes de iniciar outra.');
+                            continue;
+                        }
+
+                        const restoCmd = text.replace(/^[.!/]convidar\s*/i, '').trim();
+                        const linkMatch = restoCmd.match(/https?:\/\/chat\.whatsapp\.com\/([A-Za-z0-9_-]+)/i);
+                        if (!linkMatch) {
+                            await reply(
+                                '⚠️ Informe o **link do grupo da promoção** e os grupos de origem.\n\n' +
+                                '1️⃣ Primeiro envie `.listargrupos` para ver os números dos grupos.\n' +
+                                '2️⃣ Depois envie:\n' +
+                                '`.convidar https://chat.whatsapp.com/SEULINK 1,2 50`\n' +
+                                '_(onde `1,2` são os grupos de origem ou `todos`, e `50` é o máximo de contactos — opcional)_'
+                            );
+                            continue;
+                        }
+
+                        const promoLink = linkMatch[0];
+                        const promoCode = linkMatch[1];
+                        const semLink = restoCmd.replace(promoLink, '').replace(/\|/g, ' ').trim();
+                        const partes = semLink.split(/\s+/).filter(Boolean);
+                        const origemArg = (partes[0] || 'todos').trim();
+                        const limiteArg = partes[1] && /^\d+$/.test(partes[1]) ? parseInt(partes[1], 10) : 0;
+
+                        try {
+                            const allGroups = await sock.groupFetchAllParticipating();
+                            const listaGrupos = Object.values(allGroups).sort((a, b) => (b.participants?.length || 0) - (a.participants?.length || 0));
+
+                            let promoGroupJid = null;
+                            const jaNoGrupoPromo = new Set();
+                            try {
+                                const infoPromo = await sock.groupGetInviteInfo(promoCode);
+                                if (infoPromo && infoPromo.id) {
+                                    promoGroupJid = infoPromo.id;
+                                    const gPromo = allGroups[promoGroupJid] || await sock.groupMetadata(promoGroupJid).catch(() => null);
+                                    if (gPromo && Array.isArray(gPromo.participants)) {
+                                        for (const p of gPromo.participants) {
+                                            const n = String(p.phoneNumber || p.id || '').split('@')[0].split(':')[0].replace(/\D/g, '');
+                                            if (n) jaNoGrupoPromo.add(n);
+                                        }
+                                    }
+                                }
+                            } catch (_) {}
+
+                            let gruposSelecionados = [];
+                            if (origemArg.toLowerCase() === 'todos') {
+                                gruposSelecionados = listaGrupos.filter(g => g.id !== promoGroupJid);
+                            } else if (/^[\d,]+$/.test(origemArg)) {
+                                const idxs = origemArg.split(',').map(x => parseInt(x, 10) - 1).filter(i => i >= 0 && i < listaGrupos.length);
+                                gruposSelecionados = idxs.map(i => listaGrupos[i]);
+                            } else {
+                                const termo = origemArg.toLowerCase();
+                                gruposSelecionados = listaGrupos.filter(g => g.subject && g.subject.toLowerCase().includes(termo));
+                            }
+
+                            if (gruposSelecionados.length === 0) {
+                                await reply('❌ Nenhum grupo de origem encontrado. Use `.listargrupos` para ver os números dos grupos.');
+                                continue;
+                            }
+
+                            const botNum = sock.user && sock.user.id ? sock.user.id.split(':')[0].split('@')[0].replace(/\D/g, '') : '';
+                            const alvosMap = new Map();
+
+                            for (const g of gruposSelecionados) {
+                                const meta = (g.participants && g.participants.length > 0) ? g : await sock.groupMetadata(g.id).catch(() => g);
+                                for (const p of (meta.participants || [])) {
+                                    const rawNum = String(p.phoneNumber || p.id || '').split('@')[0].split(':')[0].replace(/\D/g, '');
+                                    if (!rawNum || rawNum.length < 9 || rawNum.length > 15) continue;
+                                    if (botNum && rawNum === botNum) continue;
+                                    if (jaNoGrupoPromo.has(rawNum)) continue;
+                                    if (convitesPromoEnviados.has(rawNum)) continue;
+                                    const targetJid = `${rawNum}@s.whatsapp.net`;
+                                    if (!alvosMap.has(rawNum)) alvosMap.set(rawNum, targetJid);
+                                }
+                            }
+
+                            let alvos = Array.from(alvosMap.entries());
+                            if (limiteArg > 0 && alvos.length > limiteArg) {
+                                alvos = alvos.slice(0, limiteArg);
+                            }
+
+                            if (alvos.length === 0) {
+                                await reply('⚠️ Nenhum contacto novo disponível para convidar nos grupos selecionados (todos já estão no grupo da promoção ou já receberam o convite).');
+                                continue;
+                            }
+
+                            const msgConvite =
+                                `🔥 *PROMOÇÃO RELÂMPAGO (2 DIAS)* ⚡\n\n` +
+                                `Olá! Temos uma promoção especial válida por *apenas 2 dias*:\n` +
+                                `📦 *1 GB por apenas 26 MT!*\n\n` +
+                                `⚠️ *Atenção:* Esta promoção funciona *somente dentro deste grupo*:\n` +
+                                `👉 ${promoLink}`;
+
+                            convitePromoAtivo = true;
+                            await reply(
+                                `🚀 *CAMPANHA DE CONVITES INICIADA!*\n━━━━━━━━━━━━━━━━━━\n` +
+                                `👥 *Grupos de origem:* ${gruposSelecionados.map(g => g.subject).join(', ')}\n` +
+                                `📲 *Contactos a convidar:* *${alvos.length}*\n` +
+                                `⏱️ *Ritmo seguro:* 1 convite a cada 8-14 segundos (anti-banimento)\n\n` +
+                                `_Envie \`.pararconvites\` se precisar interromper._`
+                            );
+
+                            (async () => {
+                                let enviados = 0;
+                                let falhas = 0;
+                                for (const [rawNum, targetJid] of alvos) {
+                                    if (!convitePromoAtivo) break;
+                                    try {
+                                        await sock.sendMessage(targetJid, { text: msgConvite });
+                                        convitesPromoEnviados.add(rawNum);
+                                        enviados++;
+                                    } catch (eSend) {
+                                        falhas++;
+                                    }
+                                    const delayMs = 8000 + Math.floor(Math.random() * 6000);
+                                    await new Promise(r => setTimeout(r, delayMs));
+                                }
+                                const interrompido = !convitePromoAtivo;
+                                convitePromoAtivo = false;
+                                try {
+                                    await sock.sendMessage(jid, {
+                                        text: `${interrompido ? '🛑 *CAMPANHA INTERROMPIDA*' : '✅ *CAMPANHA DE CONVITES CONCLUÍDA*'}\n━━━━━━━━━━━━━━━━━━\n` +
+                                              `📤 *Enviados:* *${enviados}*\n` +
+                                              `❌ *Falhas:* *${falhas}*`
+                                    });
+                                } catch (_) {}
+                            })();
+                        } catch (eConv) {
+                            convitePromoAtivo = false;
+                            await reply('❌ Erro ao iniciar convites: ' + eConv.message);
                         }
                         continue;
                     }
