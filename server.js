@@ -1080,7 +1080,7 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
   }
 
   const reqLicenseId = (req.headers['x-license-id'] || req.query.license_id || '').trim();
-  const reqOpMode = (req.headers['x-operation-mode'] || req.query.operation_mode || (port === 8777 ? 'fornecimento' : 'revenda')).trim().toLowerCase();
+  const reqOpMode = ((port === 8077 || (port >= 8021 && port <= 8028)) ? 'revenda' : ((port === 8777 || port === 8020) ? 'fornecimento' : (req.headers['x-operation-mode'] || req.query.operation_mode || 'revenda'))).trim().toLowerCase();
   if (reqLicenseId) dev.licenseId = reqLicenseId;
   if (reqOpMode) dev.operationMode = reqOpMode;
 
@@ -1101,7 +1101,7 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
         }
 
         // -- FILTRO RIGOROSO DE MODO DE OPERA��O (REVENDA vs FORNECIMENTO) --
-        const devMode = (port === 8077 ? 'revenda' : (port === 8777 || port === 8020 ? 'fornecimento' : (dev.operationMode || 'revenda'))).toLowerCase().trim();
+        const devMode = ((port === 8077 || (port >= 8021 && port <= 8028)) ? 'revenda' : (port === 8777 || port === 8020 ? 'fornecimento' : (dev.operationMode || 'revenda'))).toLowerCase().trim();
         const m = String(order.modo || '').toLowerCase().trim();
         const isEspecial = m === 'semanal' || m === 'mensal' || m === 'ilimitado' || m === 'ilimitados' || m.startsWith('esp') || m.includes('seman') || m.includes('mens') || m.includes('top');
         const isSaldo = m === 'saldo' || m === 'credito' || order.tipo === 'saldo';
@@ -1462,7 +1462,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
   const bodyClean = { ...req.body };
 
   const reqStatusLic = (req.body?.license_id || req.headers['x-license-id'] || req.query.license_id || '').trim();
-  const reqStatusMode = (req.body?.operation_mode || req.headers['x-operation-mode'] || req.query.operation_mode || '').trim().toLowerCase();
+  const reqStatusMode = ((port === 8077 || (port >= 8021 && port <= 8028)) ? 'revenda' : ((port === 8777 || port === 8020) ? 'fornecimento' : (req.body?.operation_mode || req.headers['x-operation-mode'] || req.query.operation_mode || ''))).trim().toLowerCase();
   if (reqStatusLic) bodyClean.licenseId = reqStatusLic;
   if (reqStatusMode) bodyClean.operationMode = reqStatusMode;
 
