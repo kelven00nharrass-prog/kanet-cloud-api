@@ -697,10 +697,11 @@ function getPortForModo(modo, requiredMb = 0) {
 
   const reqMb = Number(requiredMb) || 0;
 
-  // Para diários: selecionar dinamicamente a melhor porta diária online e apta
+  // Para diários de REVENDA: selecionar dinamicamente a melhor porta diária de revenda (excluindo 8020/fornecimento)
   const dailyDevs = Object.values(inMemoryDevices).filter(d => {
     const port = Number(d.porta);
-    return port !== 8077 && port !== 8777 && port !== 8090 && isDeviceApto(d);
+    const isFornDev = port === 8020 || port === 8777 || String(d.operationMode || '').toLowerCase().trim() === 'fornecimento';
+    return port !== 8077 && port !== 8777 && port !== 8090 && !isFornDev && isDeviceApto(d);
   });
   if (dailyDevs.length > 0) {
     // 1. Se foi especificada uma quantidade de MB necessária, priorizar dispositivos que cobrem 100% da quantidade
@@ -724,10 +725,11 @@ function getPortForModo(modo, requiredMb = 0) {
     });
     return Number(dailyDevs[0].porta);
   }
-  // Se nenhuma porta diária estiver apta no momento, verificar qualquer porta diária registrada online
+  // Se nenhuma porta diária estiver apta no momento, verificar qualquer porta diária de revenda registrada online
   const anyDailyDev = Object.values(inMemoryDevices).find(d => {
     const port = Number(d.porta);
-    return port !== 8077 && port !== 8777 && port !== 8090;
+    const isFornDev = port === 8020 || port === 8777 || String(d.operationMode || '').toLowerCase().trim() === 'fornecimento';
+    return port !== 8077 && port !== 8777 && port !== 8090 && !isFornDev;
   });
   if (anyDailyDev) return Number(anyDailyDev.porta);
 
