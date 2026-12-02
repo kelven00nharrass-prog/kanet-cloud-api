@@ -904,9 +904,17 @@ async function startWhatsApp(orderCallback, db = null) {
                         continue;
                     }
 
-                    const smsMatchOp =
-                        (mainEngine && typeof mainEngine.findSmsPayment === 'function' ? mainEngine.findSmsPayment(txnId) : null) ||
-                        (mainEngine && typeof mainEngine.getExternalPaymentFinder === 'function' && mainEngine.getExternalPaymentFinder() ? mainEngine.getExternalPaymentFinder()(txnId) : null);
+                    let smsMatchOp =
+                        (mainEngine && typeof mainEngine.findSmsPayment === 'function' ? mainEngine.findSmsPayment(txnId) : null);
+                    if (!smsMatchOp && mainEngine && typeof mainEngine.getExternalPaymentFinder === 'function') {
+                        const extFinder = mainEngine.getExternalPaymentFinder();
+                        if (typeof extFinder === 'function') {
+                            smsMatchOp = await Promise.resolve(extFinder(txnId));
+                        }
+                    }
+                    if (!smsMatchOp || typeof smsMatchOp !== 'object' || typeof smsMatchOp.then === 'function') {
+                        smsMatchOp = null;
+                    }
 
                     if (!smsMatchOp) {
                         await sock.sendMessage(senderJid, {
