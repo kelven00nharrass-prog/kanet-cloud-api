@@ -671,6 +671,28 @@ app.post('/api/devices/reset-all', (req, res) => {
   return res.json({ success: true, mensagem: `Todos os ${count} celulares foram libertados e estáo prontos!`, count });
 });
 
+app.post('/api/admin/promo-grupo', async (req, res) => {
+  const auth = String(req.headers.authorization || '');
+  if (auth !== 'Bearer KaNetKelven2026Secure') return res.status(401).json({ success: false, error: 'Unauthorized' });
+  try {
+    const out = await baileysEngine.ativarPromoGrupo(req.body || {});
+    return res.json(out);
+  } catch (e) {
+    return res.status(400).json({ success: false, error: e.message });
+  }
+});
+
+app.post('/api/admin/promo-convidar', (req, res) => {
+  const auth = String(req.headers.authorization || '');
+  if (auth !== 'Bearer KaNetKelven2026Secure') return res.status(401).json({ success: false, error: 'Unauthorized' });
+  try {
+    const out = baileysEngine.enviarConvitesPromoLista(req.body || {});
+    return res.json(out);
+  } catch (e) {
+    return res.status(400).json({ success: false, error: e.message });
+  }
+});
+
 function isDailyPort(port) {
   const p = Number(port);
   return p !== 8077 && p !== 8777 && p !== 8090;
