@@ -1,4 +1,4 @@
-﻿/**
+/**
  * ==============================================================================
  * axion CLOUD WHATSAPP ENGINE (POWERED BY BAILEYS) - 100% BOT ORIGINAL
  * ==============================================================================
@@ -6875,80 +6875,6 @@ setInterval(executarLembretesDividas, 15 * 60 * 1000);
 // E agendar primeira verificação 1 minuto após início
 setTimeout(executarLembretesDividas, 60 * 1000);
 
-async function ativarPromoGrupo({ link, groupJid, preco = 26, mb = 1024, dias = 2 }) {
-    let targetJid = groupJid || null;
-    let targetNome = groupJid || 'Grupo Promo';
-    if (!targetJid && link) {
-        const m = String(link).match(/https?:\/\/chat\.whatsapp\.com\/([A-Za-z0-9_-]+)/i);
-        if (m && sock) {
-            const info = await sock.groupGetInviteInfo(m[1]);
-            if (info && info.id) {
-                targetJid = info.id;
-                targetNome = info.subject || info.id;
-            }
-        }
-    }
-    if (!targetJid) throw new Error('Link ou JID do grupo inválido');
-    const expiraEm = Date.now() + (Number(dias) * 24 * 60 * 60 * 1000);
-    if (!DYN_CFG.TABELAS_GRUPO) DYN_CFG.TABELAS_GRUPO = {};
-    if (!DYN_CFG.TABELAS_GRUPO[targetJid]) DYN_CFG.TABELAS_GRUPO[targetJid] = { TABELAS: {} };
-    if (!DYN_CFG.TABELAS_GRUPO[targetJid].TABELAS) DYN_CFG.TABELAS_GRUPO[targetJid].TABELAS = {};
-    if (!DYN_CFG.TABELAS_GRUPO[targetJid].TABELAS['24hrs']) DYN_CFG.TABELAS_GRUPO[targetJid].TABELAS['24hrs'] = {};
-    const gbLabel = mb >= 1024 ? `${(mb / 1024).toFixed(mb % 1024 === 0 ? 0 : 1)}GB` : `${mb}MB`;
-    DYN_CFG.TABELAS_GRUPO[targetJid].TABELAS['24hrs'][String(preco)] = {
-        nome: `${gbLabel} Promo (${dias} Dias)`,
-        quantidade_mb: Number(mb),
-        expiraEm
-    };
-    salvarBotConfig();
-    return { success: true, groupJid: targetJid, groupName: targetNome, expiraEm };
-}
-
-function enviarConvitesPromoLista({ link, numeros = [] }) {
-    if (!sock || connectionStatus !== 'connected') throw new Error('WhatsApp não está conectado');
-    if (convitePromoAtivo) throw new Error('Já existe uma campanha de convites em andamento');
-    const m = String(link || '').match(/https?:\/\/chat\.whatsapp\.com\/([A-Za-z0-9_-]+)/i);
-    if (!m) throw new Error('Link do grupo inválido');
-    const promoLink = m[0];
-
-    const alvosMap = new Map();
-    for (const raw of numeros) {
-        const d = String(raw || '').replace(/\D/g, '');
-        const norm = d.length === 9 ? `258${d}` : (d.length === 12 && d.startsWith('258') ? d : null);
-        if (norm && !convitesPromoEnviados.has(norm) && !alvosMap.has(norm)) {
-            alvosMap.set(norm, `${norm}@s.whatsapp.net`);
-        }
-    }
-    const alvos = Array.from(alvosMap.entries());
-    if (alvos.length === 0) return { success: true, total: 0, mensagem: 'Nenhum número novo para enviar.' };
-
-    const msgConvite =
-        `🔥 *PROMOÇÃO RELÂMPAGO (2 DIAS)* ⚡\n\n` +
-        `Olá! Temos uma promoção especial válida por *apenas 2 dias*:\n` +
-        `📦 *1 GB por apenas 26 MT!*\n\n` +
-        `⚠️ *Atenção:* Esta promoção funciona *somente dentro deste grupo*:\n` +
-        `👉 ${promoLink}`;
-
-    convitePromoAtivo = true;
-    (async () => {
-        let enviados = 0;
-        let falhas = 0;
-        for (const [rawNum, targetJid] of alvos) {
-            if (!convitePromoAtivo) break;
-            try {
-                await sock.sendMessage(targetJid, { text: msgConvite });
-                convitesPromoEnviados.add(rawNum);
-                enviados++;
-            } catch (_) { falhas++; }
-            await new Promise(r => setTimeout(r, 8000 + Math.floor(Math.random() * 6000)));
-        }
-        convitePromoAtivo = false;
-        console.log(`📣 [CONVITES API] Concluído: ${enviados} enviados, ${falhas} falhas.`);
-    })();
-
-    return { success: true, total: alvos.length };
-}
-
 module.exports = {
     startWhatsApp,
     getStatus,
@@ -6987,6 +6913,7 @@ module.exports = {
     salvarBotConfig,
     calcularPacoteProporcional,
     buscarPacotePorValor,
+    processarAddTabelaCompleta,
     separarMultiplosComprovativos,
     executarLembretesDividas,
     registrarTransacaoComoUsada,
@@ -6995,8 +6922,6 @@ module.exports = {
     get LOCAL_CFG() { return LOCAL_CFG; },
     getMasterNumbers,
     isMaster,
-    ativarPromoGrupo,
-    enviarConvitesPromoLista,
     getRecentLogs: () => recentLogs
 };
 
