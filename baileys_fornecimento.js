@@ -104,6 +104,12 @@ function loadLiveBotConfig() {
     } catch (e) {
         console.warn('⚠️ [FORNECIMENTO] Erro ao recarregar bot_config.js:', e.message);
     }
+    try {
+        const mainEngine = require('./baileys_engine');
+        if (mainEngine && mainEngine.DYN_CFG) {
+            return { ...(DYN_CFG || {}), ...mainEngine.DYN_CFG };
+        }
+    } catch (_) {}
     return DYN_CFG || {};
 }
 
@@ -761,30 +767,111 @@ async function startWhatsApp(orderCallback, db = null) {
                     continue;
                 }
 
-                // ── .addtabela (CONFIGURAR TABELA) ───────────────────────────
+                // ── .addtabela (CONFIGURAR TABELA DE FORNECIMENTO) ───────────
                 if (textLower.startsWith('.addtabela') || textLower.startsWith('!addtabela')) {
                     if (!(await isSenderMaster(msg, senderJid))) {
                         await sendAccessDenied(msg, senderJid);
                         continue;
                     }
-                    let body = text.replace(/^[.!]addtabela\s*/i, '').trim();
+                    const body = text.replace(/^[.!]addtabela\s*/i, '').trim();
                     if (!body) {
                         await sock.sendMessage(senderJid, {
-                            text: '💡 *USO DO .addtabela*\n\nCole a tabela após o comando:\n`.addtabela\nTabela de Fornecimento\n10.0 GB ➤ 254 MT`'
+                            text: '💡 *USO DO .addtabela (FORNECIMENTO)*\n\n' +
+                                  'Cole a tabela de Internet ou Saldo após o comando:\n' +
+                                  '`.addtabela\n10.0 GB ➔ 254 MT\n20.0 GB ➔ 508 MT`\n' +
+                                  'ou para Saldo:\n' +
+                                  '`.addtabela\nSALDO\n100 MT ➔ 90 MT\n500 MT ➔ 445 MT`'
                         }, { quoted: msg });
                         continue;
                     }
-                    if (!/FORNEC|SALDO|DI[AÁ]R|SEMAN|MENS|ILIMIT|TUDO\s*TOP/i.test(body)) {
-                        body = `TABELA DE FORNECIMENTO\n${body}`;
-                    }
+
                     try {
                         const mainEngine = require('./baileys_engine');
-                        if (mainEngine && typeof mainEngine.processarAddTabelaCompleta === 'function') {
-                            const res = mainEngine.processarAddTabelaCompleta(body, null);
-                            await sock.sendMessage(senderJid, { text: res }, { quoted: msg });
-                        } else {
-                            await sock.sendMessage(senderJid, { text: '⚠️ Motor principal indisponível para gravar a tabela.' }, { quoted: msg });
+                        const targetCfg = (mainEngine && mainEngine.DYN_CFG) ? mainEngine.DYN_CFG : DYN_CFG;
+                        const lines = body.split(/\r?\n/);
+                        let modeSection = null; // 'internet' | 'saldo'
+                        const newInternet = {};
+                        const newSaldo = {};
+                        let countInt = 0;
+                        let countSal = 0;
+
+                        for (const rawLine of lines) {
+                            const line = rawLine.replace(/[*_~`┌┐└┘│─🔹🔸💎🚀💳💵]/g, '').trim();
+                            if (!line) continue;
+
+                            const sizeMatch = line.match(/([\d.,]+)\s*(GB|MB)\b/i);
+                            const mtMatches = [...line.matchAll(/([\d.,]+)\s*MT\b/gi)];
+
+                            if (!sizeMatch && mtMatches.length < 2) {
+                                if (/SALDO|CR[EÉ]DITO/i.test(line)) { modeSection = 'saldo'; continue; }
+                                if (/INTERNET|MEGAS|DADOS|GB|FORNEC/i.test(line)) { modeSection = 'internet'; continue; }
+                                continue;
+                            }
+
+                            if (sizeMatch && (modeSection !== 'saldo')) {
+                                const priceMatch = line.match(/([\d.,]+)\s*MT\b/i) || line.match(/[-—👉:=➔➜➤→>]+\s*([\d.,]+)\s*$/);
+                                if (!priceMatch) continue;
+                                const preco = Math.round(parseFloat(priceMatch[1].replace(',', '.')));
+                                const valSize = parseFloat(sizeMatch[1].replace(',', '.'));
+                                const mb = sizeMatch[2].toUpperCase() === 'GB' ? Math.round(valSize * 1024) : Math.round(valSize);
+                                if (preco > 0 && mb > 0) {
+                                    const gbLabel = mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
+                                    newInternet[String(preco)] = {
+                                        quantidade: mb,
+                                        nome: `${gbLabel} Fornecimento`,
+                                        quantidade_mb: mb,
+                                        periodo: 'fornecimento',
+                                        tipo: 'fornecimento'
+                                    };
+                                    countInt++;
+                                }
+                            } else if (mtMatches.length >= 2) {
+                                const qtdSaldo = Math.round(parseFloat(mtMatches[0][1].replace(',', '.')));
+                                const preco = Math.round(parseFloat(mtMatches[mtMatches.length - 1][1].replace(',', '.')));
+                                if (preco > 0 && qtdSaldo > 0) {
+                                    newSaldo[String(preco)] = {
+                                        quantidade: qtdSaldo,
+                                        nome: `Saldo ${qtdSaldo} MT`,
+                                        quantidade_mb: qtdSaldo,
+                                        periodo: 'imediato',
+                                        tipo: 'saldo',
+                                        input_val: String(qtdSaldo),
+                                        porta_obrigatoria: 8777,
+                                        permite_retry: true
+                                    };
+                                    countSal++;
+                                }
+                            }
                         }
+
+                        if (countInt === 0 && countSal === 0) {
+                            await sock.sendMessage(senderJid, {
+                                text: '⚠️ Não consegui identificar pacotes válidos na tabela colada.\nExemplo:\n`10.0 GB ➔ 254 MT`'
+                            }, { quoted: msg });
+                            continue;
+                        }
+
+                        const resumo = [];
+                        if (countInt > 0) {
+                            targetCfg.TABELAS_FORNECIMENTO_INTERNET = newInternet;
+                            DYN_CFG.TABELAS_FORNECIMENTO_INTERNET = newInternet;
+                            resumo.push(`🌐 *Internet Fornecimento:* *${countInt}* pacotes`);
+                        }
+                        if (countSal > 0) {
+                            targetCfg.TABELAS_FORNECIMENTO = newSaldo;
+                            DYN_CFG.TABELAS_FORNECIMENTO = newSaldo;
+                            resumo.push(`💳 *Saldo Fornecimento:* *${countSal}* pacotes`);
+                        }
+
+                        if (mainEngine && typeof mainEngine.salvarBotConfig === 'function') {
+                            mainEngine.salvarBotConfig();
+                        } else {
+                            fs.writeFileSync(BOT_CONFIG_PATH, '// GERADO PELO SISTEMA AXION CLOUD\nmodule.exports = ' + JSON.stringify(targetCfg, null, 4) + ';\n', 'utf8');
+                        }
+
+                        await sock.sendMessage(senderJid, {
+                            text: `✅ *TABELA DE FORNECIMENTO ATUALIZADA!*\n━━━━━━━━━━━━━━━━━━\n${resumo.join('\n')}\n\n_Envie \`menu\` ou \`saldo\` para conferir._`
+                        }, { quoted: msg });
                     } catch (e) {
                         await sock.sendMessage(senderJid, { text: `⚠️ Erro ao aplicar tabela: ${e.message}` }, { quoted: msg });
                     }
@@ -859,6 +946,42 @@ async function startWhatsApp(orderCallback, db = null) {
                     }
                     await sock.sendMessage(senderJid, { text: '💡 *Formato:* `.enviarsaldo [número] [MT]`\n_Exemplo:_ `.enviarsaldo 841234567 100`' }, { quoted: msg });
                     continue;
+                }
+
+                // ── RESPOSTA DE NÚMERO PARA COMPROVATIVO PENDENTE ──────────
+                const pendingPhoneEntry = pendingCombinedForn.get(senderJid);
+                if (pendingPhoneEntry && pendingPhoneEntry.awaitingPhone && (Date.now() - pendingPhoneEntry.updatedAt <= 30 * 60 * 1000)) {
+                    const numReplyMatch = text.match(/(?:258)?(8[2-7]\d{7})/);
+                    if (numReplyMatch && !/confirmado|transferiste|transaction id|recebeste/i.test(text)) {
+                        const targetPhone = numReplyMatch[1];
+                        pendingCombinedForn.delete(senderJid);
+                        await sock.sendMessage(senderJid, {
+                            text: `🚀 *PEDIDO CONFIRMADO E ENVIADO!*\n\n` +
+                                  `📦 *Pacote:* *${pendingPhoneEntry.pkg.nome}*\n` +
+                                  `📱 *Destino:* *${targetPhone}*\n` +
+                                  `📋 *Ref:* \`${pendingPhoneEntry.refsLabel}\`\n` +
+                                  `⏳ *Estado:* A processar envio!`
+                        }, { quoted: msg });
+                        if (orderDispatchCallback) {
+                            orderDispatchCallback({
+                                orderId: `FORN-${pendingPhoneEntry.txnId}`,
+                                type: pendingPhoneEntry.tipoFornec,
+                                txnId: pendingPhoneEntry.txnId,
+                                valor: pendingPhoneEntry.valorTotal,
+                                pkg: pendingPhoneEntry.pkg,
+                                numero: targetPhone,
+                                quantidade: pendingPhoneEntry.pkg.quantidade_mb,
+                                modo: pendingPhoneEntry.tipoFornec === 'saldo' ? 'saldo' : 'diario',
+                                tipo: pendingPhoneEntry.tipoFornec,
+                                porta_obrigatoria: pendingPhoneEntry.tipoFornec === 'saldo' ? 8777 : undefined,
+                                isFornecimento: true,
+                                senderJid,
+                                jid: senderJid,
+                                raw: text
+                            });
+                        }
+                        continue;
+                    }
                 }
 
                 // ── FORMAS DE PAGAMENTO ──────────────────────────────────────
@@ -1068,12 +1191,34 @@ async function startWhatsApp(orderCallback, db = null) {
                         continue;
                     }
 
+                    if (!singlePhone) {
+                        marcarTodosUsados('aguardando_numero');
+                        pendingCombinedForn.set(senderJid, {
+                            txns: [],
+                            valorTotal,
+                            awaitingPhone: true,
+                            pkg,
+                            tipoFornec,
+                            refsLabel,
+                            txnId,
+                            updatedAt: Date.now()
+                        });
+                        await sock.sendMessage(senderJid, {
+                            text: `✅ *COMPROVATIVO VALIDADO!*\n\n` +
+                                  `📋 *Transação(ões):* \`${refsLabel}\`\n` +
+                                  `💰 *Valor Total:* \`${valorTotal} MT\`\n` +
+                                  `📦 *Pacote:* *${pkg.nome}*\n\n` +
+                                  `📲 *Para qual número deseja enviar?*\nResponda agora com o número (ex: \`84XXXXXXX\`).`
+                        }, { quoted: msg });
+                        continue;
+                    }
+
                     await sock.sendMessage(senderJid, {
                         text: `✅ *COMPROVATIVO DE FORNECIMENTO DETETADO!*\n\n` +
                               `📋 *Transação(ões):* \`${refsLabel}\`\n` +
                               `💰 *Valor Total:* \`${valorTotal} MT\`\n` +
                               `📦 *Pacote:* *${pkg.nome}*\n` +
-                              (singlePhone ? `📱 *Destino:* *${singlePhone}*\n` : '') +
+                              `📱 *Destino:* *${singlePhone}*\n` +
                               `⏳ *Estado:* O seu pedido está a ser processado!`
                     }, { quoted: msg });
 
