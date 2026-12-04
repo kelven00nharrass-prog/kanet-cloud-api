@@ -5833,10 +5833,51 @@ app.get('/api/client/packages', (req, res) => {
   });
 });
 
+function getPackagesSyncedFromBotConfig() {
+  try {
+    const cfg = (baileysEngine && baileysEngine.DYN_CFG)
+      ? baileysEngine.DYN_CFG
+      : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
+    const tabs = cfg && cfg.TABELAS ? cfg.TABELAS : null;
+    if (!tabs) return currentDynamicPackages;
+
+    const toArr = (obj, modo) => Object.entries(obj || {})
+      .map(([preco, p]) => ({
+        preco: Number(preco),
+        nome: p.nome || `${p.quantidade_mb || p.quantidade || 0} MB`,
+        quantidade_mb: Number(p.quantidade_mb || p.quantidade || 0),
+        modo
+      }))
+      .filter(x => x.preco > 0 && x.quantidade_mb > 0)
+      .sort((a, b) => a.preco - b.preco);
+
+    const esp = Object.entries(cfg.PLANOS_ESPECIAIS || {})
+      .map(([preco, p]) => ({
+        preco: Number(preco),
+        nome: p.nome || `Plano ${preco} MT`,
+        quantidade_mb: Number(p.total || p.quantidade_mb || p.inicial || 0),
+        modo: p.tipo || 'renovavel'
+      }))
+      .filter(x => x.preco > 0)
+      .sort((a, b) => a.preco - b.preco);
+
+    return {
+      ...currentDynamicPackages,
+      diario: tabs['24hrs'] && Object.keys(tabs['24hrs']).length > 0 ? toArr(tabs['24hrs'], 'diario') : currentDynamicPackages.diario,
+      semanal: tabs.semanal && Object.keys(tabs.semanal).length > 0 ? toArr(tabs.semanal, 'semanal') : currentDynamicPackages.semanal,
+      mensal: tabs.mensal && Object.keys(tabs.mensal).length > 0 ? toArr(tabs.mensal, 'mensal') : currentDynamicPackages.mensal,
+      diamante: tabs.ilimitado && Object.keys(tabs.ilimitado).length > 0 ? toArr(tabs.ilimitado, 'ilimitado') : currentDynamicPackages.diamante,
+      especiais: esp.length > 0 ? esp : currentDynamicPackages.especiais
+    };
+  } catch (_) {
+    return currentDynamicPackages;
+  }
+}
+
 app.get('/api/admin/packages', (req, res) => {
   return res.json({
     success: true,
-    packages: currentDynamicPackages
+    packages: getPackagesSyncedFromBotConfig()
   });
 });
 
