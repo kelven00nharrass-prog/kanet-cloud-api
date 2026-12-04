@@ -298,56 +298,79 @@ module.exports = {
                 "nome": "3.0 GB Mensal",
                 "quantidade_mb": 3072,
                 "periodo": "mensal",
-                "tipo": "mensal"
+                "tipo": "mensal",
+                "custo_operadora_mt": 95
             },
             "157": {
                 "quantidade": 5120,
                 "nome": "5.0 GB Mensal",
                 "quantidade_mb": 5120,
                 "periodo": "mensal",
-                "tipo": "mensal"
+                "tipo": "mensal",
+                "custo_operadora_mt": 95
             },
             "262": {
                 "quantidade": 8704,
                 "nome": "8.5 GB Mensal",
                 "quantidade_mb": 8704,
                 "periodo": "mensal",
-                "tipo": "mensal"
+                "tipo": "mensal",
+                "custo_operadora_mt": 95
+            },
+            "295": {
+                "quantidade": 10240,
+                "nome": "10.0 GB Mensal",
+                "quantidade_mb": 10240,
+                "periodo": "mensal",
+                "tipo": "mensal",
+                "custo_operadora_mt": 95
             },
             "310": {
                 "quantidade": 11674,
                 "nome": "11.4 GB Mensal",
                 "quantidade_mb": 11674,
                 "periodo": "mensal",
-                "tipo": "mensal"
+                "tipo": "mensal",
+                "custo_operadora_mt": 95
             },
             "397": {
                 "quantidade": 14643,
                 "nome": "14.3 GB Mensal",
                 "quantidade_mb": 14643,
                 "periodo": "mensal",
-                "tipo": "mensal"
+                "tipo": "mensal",
+                "custo_operadora_mt": 95
             },
             "517": {
                 "quantidade": 17613,
                 "nome": "17.2 GB Mensal",
                 "quantidade_mb": 17613,
                 "periodo": "mensal",
-                "tipo": "mensal"
+                "tipo": "mensal",
+                "custo_operadora_mt": 95
             },
-            "607": {
+            "590": {
                 "quantidade": 20480,
                 "nome": "20.0 GB Mensal",
                 "quantidade_mb": 20480,
                 "periodo": "mensal",
-                "tipo": "mensal"
+                "tipo": "mensal",
+                "custo_operadora_mt": 95
+            },
+            "890": {
+                "quantidade": 30720,
+                "nome": "30.0 GB Mensal",
+                "quantidade_mb": 30720,
+                "periodo": "mensal",
+                "tipo": "mensal",
+                "custo_operadora_mt": 95
             }
         },
         "ilimitado": {
             "450": {
-                "quantidade": 11878,
-                "nome": "Voda 11.6GB + Min",
-                "quantidade_mb": 11878,
+                "quantidade": 12288,
+                "nome": "Voda 12GB + Min",
+                "quantidade_mb": 12288,
                 "periodo": "ilimitado",
                 "tipo": "ilimitado",
                 "custo_operadora_mt": 500
