@@ -64,6 +64,7 @@ module.exports = {
     "BOT_EXPIRACAO_DIAS": 10000000,
     "SMS_GATEWAY_SEND_URL": "http://192.168.43.1:8080/send",
     "CUSTO_GB_MT": 25,
+    "CUSTO_SALDO_1000MT": 800,
     "PRECO_VENDA_GB_MT": 28,
     "TABELAS_FORNECIMENTO": {
     "50": {

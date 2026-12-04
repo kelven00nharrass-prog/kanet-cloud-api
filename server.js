@@ -394,18 +394,26 @@ function decrementDeviceSaldo(port, order) {
 
   if (pNum === 8077) {
     const modoStr = String(order.modo || '').toLowerCase();
-    let orderCostMt = Number(order.valor || order.valor_pago) || 0;
+    const isMensalOp = modoStr.includes('mensal');
+    const isTopOp = modoStr === 'tudo_top' || modoStr.includes('ilimitado') || modoStr.includes('top');
+    let orderCostMt = Number(order.custo_operadora_mt || 0);
+    if (!orderCostMt || orderCostMt <= 0) {
+      if (isMensalOp) orderCostMt = 95;
+      else if (isTopOp) orderCostMt = 500;
+      else orderCostMt = Number(order.valor || order.valor_pago) || 0;
+    }
     if (!orderCostMt || orderCostMt <= 0) {
       if (typeof getValorFromMb === 'function') {
         orderCostMt = getValorFromMb(order.quantidade, order.modo);
       }
     }
     if (!orderCostMt || orderCostMt <= 0) {
-      orderCostMt = (modoStr === 'tudo_top' || modoStr === 'ilimitado') ? 500 : 500;
+      orderCostMt = 500;
     }
 
     const currentMt = Number(dev.saldo_mt) || 0;
     const newMt = Math.max(0, currentMt - orderCostMt);
+    order.custo_operadora_mt = orderCostMt;
 
     dev.saldo_mt = newMt;
     dev.saldo_credito = `${newMt} MT`;
@@ -671,6 +679,19 @@ app.post('/api/devices/reset-all', (req, res) => {
   return res.json({ success: true, mensagem: `Todos os ${count} celulares foram libertados e estáo prontos!`, count });
 });
 
+function isSaldoOrder(o) {
+  if (!o) return false;
+  const m = String(o.modo || '').toLowerCase().trim();
+  const p = Number(o.assignedToPort || o.targetPort || 0);
+  return m === 'saldo' || m === 'credito' || m === 'saldo_ussd' || String(o.tipo || '').toLowerCase() === 'saldo' || p === 8777;
+}
+
+function formatOrderVolume(o, qtyOverride) {
+  const qty = Number(qtyOverride !== undefined ? qtyOverride : (o && (o.quantidade || o.quantidade_mb))) || 0;
+  if (isSaldoOrder(o)) return `${qty} MT`;
+  return qty >= 1024 ? `${(qty / 1024).toFixed(1)} GB` : `${qty} MB`;
+}
+
 function isDailyPort(port) {
   const p = Number(port);
   return p !== 8077 && p !== 8777 && p !== 8090;
@@ -766,6 +787,7 @@ function splitSpecialOrderIfEligible(orderDoc) {
     orderDoc.quantidade = parte1;
     orderDoc.targetPort = 8077;
     orderDoc.input_val = '1'; // 1ª oferta mensal
+    orderDoc.custo_operadora_mt = 95;
 
     const orderPart2 = {
       id: part2Id,
@@ -830,6 +852,7 @@ function splitSpecialOrderIfEligible(orderDoc) {
     orderDoc.quantidade = parte1;
     orderDoc.targetPort = 8077;
     orderDoc.input_val = '1'; // 1ª oferta Tudo Top (11GB)
+    orderDoc.custo_operadora_mt = 500;
 
     const orderPart2 = {
       id: part2Id,
@@ -1402,8 +1425,8 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
 
         if (fallbackDev && fallbackPort && fallbackHasBalance) {
           // Redirecionar pedido para a porta de fallback
-          const rawQty = order.quantidade || 0;
-          const volStr = rawQty < 1024 ? `${rawQty} MB` : `${(rawQty / 1024).toFixed(1)} GB`;
+          const volStr = formatOrderVolume(order);
+          const volLabel = isSaldoOrder(order) ? '💵 *Saldo:*' : '📦 *Volume:*';
           const horaAgora = new Date().toLocaleString('pt-PT', { timeZone: 'Africa/Maputo' });
 
           order.status = 'assigned';
@@ -1432,7 +1455,7 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
             `━━━━━━━━━━━━━━━━━━\n` +
             `🔑 *Ref:* \`${orderId}\`\n` +
             `📲 *Destino:* *${order.numero}*\n` +
-            `📦 *Volume:* *${volStr}*\n` +
+            `${volLabel} *${volStr}*\n` +
             `📱 *Porta Original:* Celular ${port} (Sem saldo / Limite atingido)\n` +
             `🔄 *Redirecionado Para:* Celular ${fallbackPort} (Disponível)\n` +
             `🕒 *Hora:* ${horaAgora}\n` +
@@ -1450,15 +1473,15 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
           order.processingAt = null;
           if (!order._noFallbackNotified) {
             order._noFallbackNotified = true;
-            const rawQty = order.quantidade || 0;
-            const volStr = rawQty < 1024 ? `${rawQty} MB` : `${(rawQty / 1024).toFixed(1)} GB`;
+            const volStr = formatOrderVolume(order);
+            const volLabel = isSaldoOrder(order) ? '💵 *Saldo:*' : '📦 *Volume:*';
             const horaAgora = new Date().toLocaleString('pt-PT', { timeZone: 'Africa/Maputo' });
             notificarGrupoOrdem(order, 'erro',
               `⏳ *PEDIDO EM ESPERA — SEM CELULAR DISPONÍVEL* ⚠️\n` +
               `━━━━━━━━━━━━━━━━━━\n` +
               `🔑 *Ref:* \`${orderId}\`\n` +
               `📲 *Destino:* *${order.numero}*\n` +
-              `📦 *Volume:* *${volStr}*\n` +
+              `${volLabel} *${volStr}*\n` +
               `📱 *Porta Necessária:* Celular ${port}\n` +
               `🕒 *Hora:* ${horaAgora}\n` +
               `━━━━━━━━━━━━━━━━━━\n` +
@@ -2544,7 +2567,7 @@ app.get('/api/orders', (req, res) => {
     const ageSeconds = createdMs ? Math.round((now - createdMs) / 1000) : null;
     const processingSeconds = processingMs ? Math.round((now - processingMs) / 1000) : null;
     const mbVal = Number(o.quantidade) || 0;
-    const volStr = mbVal < 1024 ? `${mbVal}MB` : `${(mbVal/1024).toFixed(1)}GB`;
+    const volStr = formatOrderVolume(o, mbVal);
 
     // Detectar pedidos potencialmente fantasmas (assigned h� mais de 5 min sem resultado)
     const isPhantom = (o.status === 'assigned' || o.status === 'processing') &&
@@ -3116,25 +3139,38 @@ app.get('/api/admin/reports', async (req, res) => {
     const failed = filteredOrders.filter(o => o.status === 'failed');
     const pending = filteredOrders.filter(o => o.status === 'pending' || o.status === 'assigned');
 
-    // Evitar duplicação de receita em pedidos divididos (-P2, -P3, -RESTANTE) e separar volume de dados vs saldo MT
+    // Evitar duplicação de receita em pedidos divididos (-P2, -P3, -RESTANTE, -DIARIO) e separar Dados vs Saldo/Ofertas com Saldo
     const seenSplitParents = new Set();
     let totalFaturadoMT = 0;
     let dataFaturadoMT = 0;
+    let saldoFaturadoMT = 0;
     let totalVolumeMB = 0;
+    let totalSaldoConsumidoMT = 0;
 
     completed.forEach(o => {
       const m = String(o.modo || '').toLowerCase().trim();
-      const isSaldoOrd = (m === 'saldo' || m === 'credito' || m === 'saldo_ussd' || o.tipo === 'saldo');
+      const portNum = Number(o.assignedToPort || o.targetPort || 0);
+      const isSaldoDireto = (m === 'saldo' || m === 'credito' || m === 'saldo_ussd' || o.tipo === 'saldo' || portNum === 8777);
+      const isOfertaSaldo = (m === 'tudo_top' || m === 'ilimitado' || m === 'mensal' || m === 'semanal' || portNum === 8077);
       const isChildSplit = (o.isSplit && Number(o.splitPart || 1) > 1) ||
         (!!o.parentOrderId && seenSplitParents.has(o.parentOrderId)) ||
-        /-(?:P\d+|RESTANTE)$/i.test(String(o.orderId || o.id || ''));
+        /-(?:P\d+|RESTANTE|DIARIO)$/i.test(String(o.orderId || o.id || ''));
 
       const parentKey = o.parentOrderId || o.orderId || o.id;
       if (parentKey && o.isSplit) seenSplitParents.add(parentKey);
 
       const rawVal = isChildSplit ? 0 : (Number(o.valor || o.valor_pago) || 0);
       totalFaturadoMT += rawVal;
-      if (!isSaldoOrd) {
+
+      if (isSaldoDireto) {
+        saldoFaturadoMT += rawVal;
+        totalSaldoConsumidoMT += (Number(o.quantidade) || rawVal || 0);
+      } else if (isOfertaSaldo) {
+        saldoFaturadoMT += rawVal;
+        const defaultOpMt = m.includes('mensal') ? 95 : ((m === 'tudo_top' || m.includes('ilimitado') || m.includes('top')) ? 500 : 0);
+        const custoOpMt = Number(o.custo_operadora_mt || o.valor_operadora || o.preco_operadora || defaultOpMt || 0);
+        totalSaldoConsumidoMT += (custoOpMt > 0 ? custoOpMt : rawVal);
+      } else {
         dataFaturadoMT += rawVal;
         totalVolumeMB += (Number(o.quantidade) || 0);
       }
@@ -3142,14 +3178,20 @@ app.get('/api/admin/reports', async (req, res) => {
     const totalVolumeGB = (totalVolumeMB / 1024).toFixed(1);
 
     let custoGb = 24;
+    let custoSaldo1000 = 800;
     try {
       const cfg = (baileysEngine && baileysEngine.DYN_CFG) ? baileysEngine.DYN_CFG : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
       if (cfg && cfg.CUSTO_GB_MT) custoGb = Number(cfg.CUSTO_GB_MT);
-    } catch (_) { console.warn('?? [CONFIG] Falha ao ler CUSTO_GB_MT em /admin/reports:', _.message); }
+      if (cfg && cfg.CUSTO_SALDO_1000MT) custoSaldo1000 = Number(cfg.CUSTO_SALDO_1000MT);
+    } catch (_) { console.warn('?? [CONFIG] Falha ao ler custos em /admin/reports:', _.message); }
 
-    const custoTotalMT = (totalVolumeMB / 1024) * custoGb;
-    const lucroLiquidoMT = dataFaturadoMT - custoTotalMT;
-    const margemLucroPct = dataFaturadoMT > 0 ? ((lucroLiquidoMT / dataFaturadoMT) * 100).toFixed(1) : '0.0';
+    const custoDadosMT = (totalVolumeMB / 1024) * custoGb;
+    const lucroDadosMT = dataFaturadoMT - custoDadosMT;
+    const custoSaldoTotalMT = totalSaldoConsumidoMT * (custoSaldo1000 / 1000);
+    const lucroSaldoMT = saldoFaturadoMT - custoSaldoTotalMT;
+    const custoTotalMT = custoDadosMT + custoSaldoTotalMT;
+    const lucroLiquidoMT = lucroDadosMT + lucroSaldoMT;
+    const margemLucroPct = totalFaturadoMT > 0 ? ((lucroLiquidoMT / totalFaturadoMT) * 100).toFixed(1) : '0.0';
     const precoVendaGb = totalVolumeMB > 0 ? (dataFaturadoMT / (totalVolumeMB / 1024)) : 0;
 
     // Agrupamento por pacote mais vendido
@@ -3171,7 +3213,7 @@ app.get('/api/admin/reports', async (req, res) => {
       return {
         id: o.orderId || o.id || '',
         numero: o.numero || '',
-        volume: qty >= 1024 ? `${(qty / 1024).toFixed(1)} GB` : `${qty} MB`,
+        volume: formatOrderVolume(o, qty),
         valor: isChild ? 0 : Number(o.valor || o.valor_pago || 0),
         status: o.status || 'completed',
         timestamp: new Date(o.completedAt || o.createdAt || 0).getTime(),
@@ -3197,6 +3239,14 @@ app.get('/api/admin/reports', async (req, res) => {
         custo_10gb_mt: Math.round(custoGb * 10 * 100) / 100,
         preco_venda_gb_mt: Math.round(precoVendaGb * 100) / 100,
         preco_venda_10gb_mt: Math.round(precoVendaGb * 10 * 100) / 100,
+        data_faturado_mt: Math.round(dataFaturadoMT * 100) / 100,
+        custo_dados_mt: Math.round(custoDadosMT * 100) / 100,
+        lucro_dados_mt: Math.round(lucroDadosMT * 100) / 100,
+        saldo_faturado_mt: Math.round(saldoFaturadoMT * 100) / 100,
+        total_saldo_consumido_mt: Math.round(totalSaldoConsumidoMT * 100) / 100,
+        custo_saldo_1000mt: custoSaldo1000,
+        custo_saldo_total_mt: Math.round(custoSaldoTotalMT * 100) / 100,
+        lucro_saldo_mt: Math.round(lucroSaldoMT * 100) / 100,
         custo_total_mt: Math.round(custoTotalMT * 100) / 100,
         lucro_liquido_mt: Math.round(lucroLiquidoMT * 100) / 100,
         margem_lucro_pct: parseFloat(margemLucroPct)
@@ -3558,27 +3608,44 @@ app.get('/api/reports', async (req, res) => {
     const sumSalesList = (list) => {
       const seen = new Set();
       let totalMt = 0;
+      let dataFaturadoMt = 0;
+      let saldoFaturadoMt = 0;
       let dataMb = 0;
+      let saldoConsumidoMt = 0;
       list.forEach(o => {
         const m = String(o.modo || '').toLowerCase().trim();
-        const isSaldoOrd = (m === 'saldo' || m === 'credito' || m === 'saldo_ussd' || o.tipo === 'saldo');
+        const portNum = Number(o.assignedToPort || o.targetPort || 0);
+        const isSaldoDireto = (m === 'saldo' || m === 'credito' || m === 'saldo_ussd' || o.tipo === 'saldo' || portNum === 8777);
+        const isOfertaSaldo = (m === 'tudo_top' || m === 'ilimitado' || m === 'mensal' || m === 'semanal' || portNum === 8077);
         const isChildSplit = (o.isSplit && Number(o.splitPart || 1) > 1) ||
           (!!o.parentOrderId && seen.has(o.parentOrderId)) ||
-          /-(?:P\d+|RESTANTE)$/i.test(String(o.orderId || o.id || ''));
+          /-(?:P\d+|RESTANTE|DIARIO)$/i.test(String(o.orderId || o.id || ''));
         const pk = o.parentOrderId || o.orderId || o.id;
         if (pk && o.isSplit) seen.add(pk);
-        if (!isChildSplit) totalMt += (Number(o.valor_pago || o.valor) || 0);
-        if (!isSaldoOrd) dataMb += (Number(o.quantidade) || 0);
+        const v = isChildSplit ? 0 : (Number(o.valor_pago || o.valor) || 0);
+        totalMt += v;
+        if (isSaldoDireto) {
+          saldoFaturadoMt += v;
+          saldoConsumidoMt += (Number(o.quantidade) || v || 0);
+        } else if (isOfertaSaldo) {
+          saldoFaturadoMt += v;
+          const defaultOpMt = m.includes('mensal') ? 95 : ((m === 'tudo_top' || m.includes('ilimitado') || m.includes('top')) ? 500 : 0);
+          const custoOpMt = Number(o.custo_operadora_mt || o.valor_operadora || o.preco_operadora || defaultOpMt || 0);
+          saldoConsumidoMt += (custoOpMt > 0 ? custoOpMt : v);
+        } else {
+          dataFaturadoMt += v;
+          dataMb += (Number(o.quantidade) || 0);
+        }
       });
-      return { totalMt, dataMb };
+      return { totalMt, dataFaturadoMt, saldoFaturadoMt, dataMb, saldoConsumidoMt };
     };
 
     const todaySales = completed.filter(o => toMaputoDate(o.completedAt || o.createdAt) === todayStr);
-    const { totalMt: todayTotalMt, dataMb: todayTotalMb } = sumSalesList(todaySales);
+    const { totalMt: todayTotalMt, dataFaturadoMt: todayDataMt, saldoFaturadoMt: todaySaldoMt, dataMb: todayTotalMb, saldoConsumidoMt: todaySaldoConsMt } = sumSalesList(todaySales);
 
     // Vendas do m�s
     const monthSales = completed.filter(o => toMaputoDate(o.completedAt || o.createdAt).startsWith(monthStr));
-    const { totalMt: monthTotalMt, dataMb: monthTotalMb } = sumSalesList(monthSales);
+    const { totalMt: monthTotalMt, dataFaturadoMt: monthDataMt, saldoFaturadoMt: monthSaldoMt, dataMb: monthTotalMb, saldoConsumidoMt: monthSaldoConsMt } = sumSalesList(monthSales);
 
     // Valores recebidos via SMS (M-Pesa vs e-Mola)
     const mapP = new Map();
@@ -3621,15 +3688,21 @@ app.get('/api/reports', async (req, res) => {
     });
 
     let custoGb = 20;
+    let custoSaldo1000 = 800;
     try {
       const cfg = (baileysEngine && baileysEngine.DYN_CFG) ? baileysEngine.DYN_CFG : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
       if (cfg && cfg.CUSTO_GB_MT) custoGb = Number(cfg.CUSTO_GB_MT);
-    } catch (_) { console.warn('?? [CONFIG] Falha ao ler CUSTO_GB_MT em /api/reports:', _.message); }
+      if (cfg && cfg.CUSTO_SALDO_1000MT) custoSaldo1000 = Number(cfg.CUSTO_SALDO_1000MT);
+    } catch (_) { console.warn('?? [CONFIG] Falha ao ler custos em /api/reports:', _.message); }
 
-    const todayCusto = (todayTotalMb / 1024) * custoGb;
-    const todayLucro = todayTotalMt - todayCusto;
-    const monthCusto = (monthTotalMb / 1024) * custoGb;
-    const monthLucro = monthTotalMt - monthCusto;
+    const todayCustoDados = (todayTotalMb / 1024) * custoGb;
+    const todayCustoSaldo = todaySaldoConsMt * (custoSaldo1000 / 1000);
+    const todayCusto = todayCustoDados + todayCustoSaldo;
+    const todayLucro = (todayDataMt - todayCustoDados) + (todaySaldoMt - todayCustoSaldo);
+    const monthCustoDados = (monthTotalMb / 1024) * custoGb;
+    const monthCustoSaldo = monthSaldoConsMt * (custoSaldo1000 / 1000);
+    const monthCusto = monthCustoDados + monthCustoSaldo;
+    const monthLucro = (monthDataMt - monthCustoDados) + (monthSaldoMt - monthCustoSaldo);
 
     return res.json({
       success: true,
@@ -3670,33 +3743,56 @@ app.get('/api/reports', async (req, res) => {
 
 // -- CONFIGURA��O DE CUSTO DE COMPRA DO GB (PARA C�LCULO DE LUCRO L�QUIDO) --
 app.get('/api/admin/config/custo-gb', (req, res) => {
-  let custo = 20;
+  let custo = 24;
+  let custoSaldo1000 = 800;
   try {
     const cfg = (baileysEngine && baileysEngine.DYN_CFG) ? baileysEngine.DYN_CFG : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
     if (cfg && cfg.CUSTO_GB_MT) custo = Number(cfg.CUSTO_GB_MT);
-  } catch (_) { console.warn('?? [CONFIG] Falha ao obter CUSTO_GB_MT de bot_config.js:', _.message); }
-  return res.json({ success: true, custo_gb_mt: custo });
+    if (cfg && cfg.CUSTO_SALDO_1000MT) custoSaldo1000 = Number(cfg.CUSTO_SALDO_1000MT);
+  } catch (_) { console.warn('?? [CONFIG] Falha ao obter custos de bot_config.js:', _.message); }
+  return res.json({ success: true, custo_gb_mt: custo, custo_saldo_1000mt: custoSaldo1000 });
 });
 
 app.post('/api/admin/config/custo-gb', authenticateAdmin, async (req, res) => {
   try {
-    const novoCusto = parseFloat(req.body?.custo_gb || req.body?.preco_gb);
-    if (isNaN(novoCusto) || novoCusto <= 0) {
-      return res.status(400).json({ success: false, mensagem: 'Valor de custo do GB inválido.' });
+    const rawGb = req.body?.custo_gb ?? req.body?.preco_gb;
+    const rawSaldo = req.body?.custo_saldo_1000 ?? req.body?.custo_saldo_1000mt;
+    const novoCusto = rawGb !== undefined ? parseFloat(rawGb) : null;
+    const novoCustoSaldo = rawSaldo !== undefined ? parseFloat(rawSaldo) : null;
+
+    if ((novoCusto === null || isNaN(novoCusto) || novoCusto <= 0) &&
+        (novoCustoSaldo === null || isNaN(novoCustoSaldo) || novoCustoSaldo <= 0)) {
+      return res.status(400).json({ success: false, mensagem: 'Valor de custo inválido.' });
     }
     const cfgPath = path.resolve(__dirname, 'bot_config.js');
     let cfg = {};
     try {
       delete require.cache[require.resolve(cfgPath)];
       cfg = require(cfgPath);
-    } catch (_) { console.warn('?? [CONFIG] Falha ao recarregar bot_config.js para atualizar custo GB:', _.message); }
-    cfg.CUSTO_GB_MT = novoCusto;
+    } catch (_) { console.warn('?? [CONFIG] Falha ao recarregar bot_config.js para atualizar custos:', _.message); }
+
+    const fbUpdate = {};
+    if (novoCusto !== null && !isNaN(novoCusto) && novoCusto > 0) {
+      cfg.CUSTO_GB_MT = novoCusto;
+      fbUpdate.CUSTO_GB_MT = novoCusto;
+      if (baileysEngine && baileysEngine.DYN_CFG) baileysEngine.DYN_CFG.CUSTO_GB_MT = novoCusto;
+    }
+    if (novoCustoSaldo !== null && !isNaN(novoCustoSaldo) && novoCustoSaldo > 0) {
+      cfg.CUSTO_SALDO_1000MT = novoCustoSaldo;
+      fbUpdate.CUSTO_SALDO_1000MT = novoCustoSaldo;
+      if (baileysEngine && baileysEngine.DYN_CFG) baileysEngine.DYN_CFG.CUSTO_SALDO_1000MT = novoCustoSaldo;
+    }
     fs.writeFileSync(cfgPath, '// GERADO PELO SISTEMA AXION CLOUD\nmodule.exports = ' + JSON.stringify(cfg, null, 4) + ';\n', 'utf8');
 
-    if (db) {
-      db.collection('bot_settings').doc('pricing_tables').set({ CUSTO_GB_MT: novoCusto }, { merge: true }).catch(() => {});
+    if (db && Object.keys(fbUpdate).length > 0) {
+      db.collection('bot_settings').doc('pricing_tables').set(fbUpdate, { merge: true }).catch(() => {});
     }
-    return res.json({ success: true, mensagem: `Custo do GB atualizado para ${novoCusto} MT/GB com sucesso!`, custo_gb_mt: novoCusto });
+    return res.json({
+      success: true,
+      mensagem: `Custos atualizados! GB: ${cfg.CUSTO_GB_MT || 24} MT/GB | Saldo: ${cfg.CUSTO_SALDO_1000MT || 800} MT/1000 MT`,
+      custo_gb_mt: cfg.CUSTO_GB_MT || 24,
+      custo_saldo_1000mt: cfg.CUSTO_SALDO_1000MT || 800
+    });
   } catch (e) {
     return res.status(500).json({ success: false, error: e.message });
   }
@@ -5286,7 +5382,7 @@ app.post('/api/sms/payment', (req, res) => {
           clientPhone: String(item.orderDoc.cliente_solicitante).replace(/\D/g, ''),
           clientName: 'Sistema Axion',
           sender: 'admin',
-          text: `?? Pagamento de ${vNum} MT confirmado pela rede (${metodo || 'M-Pesa'})! O seu pacote de ${item.orderDoc.quantidade}MB foi aprovado e está a ser entregue para +258 ${item.orderDoc.numero}.`,
+          text: `✅ Pagamento de ${vNum} MT confirmado pela rede (${metodo || 'M-Pesa'})! O seu pacote de ${item.orderDoc.quantidade}MB foi aprovado e está a ser entregue para +258 ${item.orderDoc.numero}.`,
           createdAt: new Date().toISOString(),
           read: false
         });
@@ -5319,15 +5415,15 @@ app.post('/api/sms/payment', (req, res) => {
 
     if (baileysEngine && typeof baileysEngine.enviarNotificacaoGrupo === 'function') {
       baileysEngine.enviarNotificacaoGrupo(
-        `?? *PAGAMENTO RECEBIDO (${(metodo || 'M-Pesa').toUpperCase()})* ??\n` +
+        `💰 *PAGAMENTO RECEBIDO (${(metodo || 'M-Pesa').toUpperCase()})* ✅\n` +
         `━━━━━━━━━━━━━━━━━━\n` +
-        `?? *Ref / Txn:* \`${txn_id}\`\n` +
-        `?? *Valor Pago:* *${valor} MT*\n` +
+        `🔑 *Ref / Txn:* \`${txn_id}\`\n` +
+        `💵 *Valor Pago:* *${valor} MT*\n` +
         `📦 *Pacote:* *${volStr}*\n` +
-        `?? *Remetente:* *${remetente}*\n` +
-        `?? *Hora:* ${horaAgora}\n` +
+        `👤 *Remetente:* *${remetente}*\n` +
+        `🕒 *Hora:* ${horaAgora}\n` +
         `━━━━━━━━━━━━━━━━━━\n` +
-        `? *Status:* Registado. A aguardar que o cliente envie o comprovativo com o número de destino no WhatsApp.`
+        `⏳ *Status:* Registado. A aguardar que o cliente envie o comprovativo com o número de destino no WhatsApp.`
       );
     }
 
@@ -6956,6 +7052,20 @@ function criarPlano({ numero, tipo, total_mb, mb_inicial, mb_diaria, valor, sms_
 // -- Detector e Ativador Automático de Planos Especiais ------------------------
 function handleSpecialPlanIfApplicable(orderDoc) {
   if (!orderDoc || orderDoc.isSpecialPlanHandled) return false;
+  const modoRaw = String(orderDoc.modo || '').toLowerCase().trim();
+  const origemRaw = String(orderDoc.origem || '').toLowerCase().trim();
+  const idRaw = String(orderDoc.orderId || orderDoc.id || '').toUpperCase();
+  if (
+    modoRaw === 'saldo' ||
+    modoRaw === 'ilimitado' ||
+    modoRaw === 'tudo_top' ||
+    modoRaw === 'mensal' ||
+    modoRaw === 'semanal' ||
+    origemRaw === 'fornecimento' ||
+    idRaw.startsWith('FORN-')
+  ) {
+    return false;
+  }
   const val = Number(orderDoc.valor) || Number(orderDoc.valor_pago);
   const planos = getPlanosEspeciaisConfig();
   const vKey = val ? String(Math.round(val)) : null;
