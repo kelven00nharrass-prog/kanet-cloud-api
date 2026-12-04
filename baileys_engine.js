@@ -342,7 +342,9 @@ function getPaymentDetails() {
         mpesa_num: LOCAL_CFG.mpesa_number || DYN_CFG.MPESA_NUMBER || process.env.MPESA_NUMBER || '856268811',
         mpesa_name: LOCAL_CFG.mpesa_name || DYN_CFG.MPESA_NAME || process.env.MPESA_NAME || 'Kelven Junior Anabela Nharrava',
         emola_num: LOCAL_CFG.emola_number || DYN_CFG.EMOLA_NUMBER || process.env.EMOLA_NUMBER || '879691565',
-        emola_name: LOCAL_CFG.emola_name || DYN_CFG.EMOLA_NAME || process.env.EMOLA_NAME || 'Kelven Junior Anabela Nharrava'
+        emola_name: LOCAL_CFG.emola_name || DYN_CFG.EMOLA_NAME || process.env.EMOLA_NAME || 'Kelven Junior Anabela Nharrava',
+        bim_num: LOCAL_CFG.bim_number || DYN_CFG.BIM_NUMBER || process.env.BIM_NUMBER || '',
+        bim_name: LOCAL_CFG.bim_name || DYN_CFG.BIM_NAME || process.env.BIM_NAME || ''
     };
 }
 
@@ -912,7 +914,13 @@ function gerarMenuOriginal(jid = null) {
 
     out += `💳 *FORMAS DE PAGAMENTO:*\n`;
     out += `▫️ *M-Pesa:* \`${mpesa_num}\` (${mpesa_name})\n`;
-    out += `▫️ *e-Mola:* \`${emola_num}\` (${emola_name})\n\n`;
+    out += `▫️ *e-Mola:* \`${emola_num}\` (${emola_name})\n`;
+    if (getPaymentDetails().bim_num) {
+        const { bim_num, bim_name } = getPaymentDetails();
+        out += `🏦 *BIM (Millennium BIM):* \`${bim_num}\`${bim_name ? ` (${bim_name})` : ''}\n`;
+        out += `⚠️ _Pagamentos via BIM: após transferir, envie o comprovativo e informe o administrador._\n`;
+    }
+    out += `\n`;
 
     out += `⚡ *COMO ATIVAR AUTOMATICAMENTE:*\n`;
     out += `1️⃣ Pague o valor do pacote desejado.\n`;
@@ -1069,13 +1077,18 @@ function gerarMensagemBoasVindasGrupo(groupName, participantJids) {
 }
 
 function gerarMensagemPagamento(nomeCliente) {
-    const { mpesa_num, mpesa_name, emola_num, emola_name } = getPaymentDetails();
+    const { mpesa_num, mpesa_name, emola_num, emola_name, bim_num, bim_name } = getPaymentDetails();
     return (
         `💳 *FORMAS DE PAGAMENTO*\n\n` +
         `🔴 *M-Pesa:* \`${mpesa_num}\`\n` +
         `👤 *Titular:* ${mpesa_name}\n\n` +
         `🟠 *e-Mola:* \`${emola_num}\`\n` +
         `👤 *Titular:* ${emola_name}\n\n` +
+        (bim_num
+            ? `🏦 *BIM (Millennium BIM):* \`${bim_num}\`\n` +
+              (bim_name ? `👤 *Titular:* ${bim_name}\n` : '') +
+              `⚠️ _Pagamentos via BIM não são automáticos: após transferir, informe o administrador sobre a transferência._\n\n`
+            : '') +
         `━━━━━━━━━━━━━━━━━━\n` +
         `📲 Envie o comprovativo com o seu número na última linha.\n` +
         `⚡ _Ativação imediata 24h!_`
@@ -4040,10 +4053,19 @@ async function startWhatsApp(orderCallback, db = null) {
                                 salvarBotConfig();
                                 await reply(`✅ *e-Mola Atualizado com Sucesso!*\n\n📱 Número: *${num}*\n👤 Titular: *${nomeTitular}*`);
                                 continue;
+                            } else if (tipo.includes('bim')) {
+                                LOCAL_CFG.bim_number = num;
+                                LOCAL_CFG.bim_name = nomeTitular;
+                                DYN_CFG.BIM_NUMBER = num;
+                                DYN_CFG.BIM_NAME = nomeTitular;
+                                salvarLocalConfig();
+                                salvarBotConfig();
+                                await reply(`✅ *BIM (Millennium BIM) Atualizado com Sucesso!*\n\n🏦 Conta/NIB: *${num}*\n👤 Titular: *${nomeTitular}*\n\n⚠️ _Nota: Clientes que pagarem via BIM serão instruídos a informar o administrador sobre a transferência._`);
+                                continue;
                             }
                         }
 
-                        await reply(`💡 *USO DO COMANDO .addpagamento*\n\`.addpagamento [mpesa/emola] [número] [nome do titular]\``);
+                        await reply(`💡 *USO DO COMANDO .addpagamento*\n\`.addpagamento [mpesa/emola/bim] [número/conta] [nome do titular]\``);
                         continue;
                     }
 
