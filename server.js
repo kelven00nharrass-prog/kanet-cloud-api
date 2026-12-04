@@ -1109,7 +1109,8 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
   // - Porta 8077: Exclusiva para pacotes semanais, mensais e ilimitados (NUNCA assume diários)
   // - Porta 8777: Exclusiva para recargas de saldo/cr�dito
   // - S� atribui pedidos se o celular estiver 100% APTO (com saldo >= 100MB e sem ter atingido limite diário)
-  if (isDeviceApto(dev)) {
+  const cooldownActive = dev.lastOrderCompletedAt && (Date.now() - dev.lastOrderCompletedAt < 6000);
+  if (isDeviceApto(dev) && !cooldownActive) {
     for (const [orderId, order] of inMemoryOrders.entries()) {
         if (order.status !== 'pending') continue;
 
@@ -1771,6 +1772,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
         order.status = 'completed';
         order.completedAt = new Date().toISOString();
         order.lastError = null;
+        dev.lastOrderCompletedAt = Date.now();
         console.log(`?? [PEDIDO SUCESSO] Pedido ${resId} concluído com sucesso pelo Celular Porta ${port}!`);
         decrementDeviceSaldo(port, order);
 
