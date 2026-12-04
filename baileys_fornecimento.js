@@ -16,6 +16,62 @@ const http = require('http');
 let sock = null;
 let currentQrBase64 = null;
 const pendingCombinedForn = new Map(); // senderJid -> { txns: [], valorTotal: 0, multiDest: null, singlePhone: null, updatedAt }
+const WALLET_PATH = path.join(__dirname, 'carteira_fornecimento.json');
+const carteiraFornecimento = new Map(); // walletKey -> { saldo: number, updatedAt: number }
+
+function carregarCarteiras() {
+    try {
+        if (fs.existsSync(WALLET_PATH)) {
+            const raw = JSON.parse(fs.readFileSync(WALLET_PATH, 'utf8'));
+            if (raw && typeof raw === 'object') {
+                for (const [k, v] of Object.entries(raw)) {
+                    if (v && Number(v.saldo) > 0) {
+                        carteiraFornecimento.set(k, { saldo: Number(v.saldo), updatedAt: Number(v.updatedAt) || Date.now() });
+                    }
+                }
+            }
+        }
+    } catch (e) {
+        console.warn('⚠️ [FORNECIMENTO CARTEIRA] Erro ao carregar:', e.message);
+    }
+}
+function salvarCarteiras() {
+    try {
+        const obj = {};
+        for (const [k, v] of carteiraFornecimento.entries()) {
+            if (v && Number(v.saldo) > 0) obj[k] = v;
+        }
+        fs.writeFileSync(WALLET_PATH, JSON.stringify(obj, null, 2), 'utf8');
+    } catch (e) {
+        console.warn('⚠️ [FORNECIMENTO CARTEIRA] Erro ao salvar:', e.message);
+    }
+}
+carregarCarteiras();
+
+function getWalletKey(senderJid) {
+    return String(senderJid || '').split('@')[0].split(':')[0].trim();
+}
+function getWalletBalance(senderJid) {
+    const rec = carteiraFornecimento.get(getWalletKey(senderJid));
+    return rec ? Math.round(Number(rec.saldo || 0) * 100) / 100 : 0;
+}
+function creditWallet(senderJid, amount) {
+    const key = getWalletKey(senderJid);
+    const cur = getWalletBalance(senderJid);
+    const next = Math.round((cur + Number(amount || 0)) * 100) / 100;
+    carteiraFornecimento.set(key, { saldo: next, updatedAt: Date.now() });
+    salvarCarteiras();
+    return next;
+}
+function debitWallet(senderJid, amount) {
+    const key = getWalletKey(senderJid);
+    const cur = getWalletBalance(senderJid);
+    const next = Math.max(0, Math.round((cur - Number(amount || 0)) * 100) / 100);
+    if (next <= 0) carteiraFornecimento.delete(key);
+    else carteiraFornecimento.set(key, { saldo: next, updatedAt: Date.now() });
+    salvarCarteiras();
+    return next;
+}
 let connectionStatus = 'connecting';
 let connectedUser = null;
 let orderDispatchCallback = null;
@@ -948,6 +1004,228 @@ async function startWhatsApp(orderCallback, db = null) {
                     continue;
                 }
 
+                // ── .limparcarteiras / .zerarcarteira (ADMIN) ──────────────
+                if (['.limparcarteiras', '!limparcarteiras', '.zerarsaldos', '!zerarsaldos'].includes(textLower)) {
+                    if (!(await isSenderMaster(msg, senderJid))) {
+                        await sendAccessDenied(msg, senderJid);
+                        continue;
+                    }
+                    const totalLimpas = carteiraFornecimento.size;
+                    carteiraFornecimento.clear();
+                    pendingCombinedForn.clear();
+                    salvarCarteiras();
+                    await sock.sendMessage(senderJid, {
+                        text: `🧹 *CARTEIRAS DE CLIENTES LIMPAS!*\nForam zerados *${totalLimpas}* saldos de carteira no Fornecimento.`
+                    }, { quoted: msg });
+                    continue;
+                }
+
+                if (textLower.startsWith('.zerarcarteira ') || textLower.startsWith('!zerarcarteira ')) {
+                    if (!(await isSenderMaster(msg, senderJid))) {
+                        await sendAccessDenied(msg, senderJid);
+                        continue;
+                    }
+                    const alvo = text.replace(/^[.!/]zerarcarteira\s+/i, '').replace(/\D/g, '');
+                    let removidos = 0;
+                    if (alvo) {
+                        for (const k of Array.from(carteiraFornecimento.keys())) {
+                            if (k.includes(alvo) || alvo.includes(k)) {
+                                carteiraFornecimento.delete(k);
+                                removidos++;
+                            }
+                        }
+                        salvarCarteiras();
+                    }
+                    await sock.sendMessage(senderJid, {
+                        text: removidos > 0
+                            ? `🧹 Carteira(s) correspondente(s) a \`${alvo}\` zerada(s) (${removidos} registo(s)).`
+                            : `ℹ️ Nenhum saldo de carteira encontrado para \`${alvo}\`.`
+                    }, { quoted: msg });
+                    continue;
+                }
+
+                // ── CARTEIRA / SAQUE DE DEPÓSITOS (MEGAS OU SALDO) ─────────
+                const cmdClean = textLower.replace(/^[.!/]+/, '').trim();
+                if (['carteira', 'meusaldo', 'meu saldo', 'deposito', 'depósito', 'saldo carteira', 'minha carteira'].includes(cmdClean)) {
+                    const sal = getWalletBalance(senderJid);
+                    await sock.sendMessage(senderJid, {
+                        text: `🏦 *SUA CARTEIRA DE FORNECIMENTO*\n━━━━━━━━━━━━━━━━━━\n` +
+                              `💰 *Saldo Disponível:* *${sal} MT*\n\n` +
+                              `📲 *Comandos para sacar:*\n` +
+                              `• *Megas (mínimo 10 GB):*\n  \`megas 84XXXXXXX 10gb\`\n` +
+                              `• *Saldo / Crédito:*\n  \`saldo 84XXXXXXX 500\`\n` +
+                              `_(Substitua pelo número e pela quantidade desejada)_`
+                    }, { quoted: msg });
+                    continue;
+                }
+
+                // Saque de Megas da Carteira: "megas 84XXXXXXX 10gb" / ".megas 84XXXXXXX 10gb"
+                const saqueMegasMatch = cmdClean.match(/^(?:sacar\s+)?(?:megas|internet|dados)\s+(?:\+?258)?(8[2-7]\d{7})(?:\s+(\d+(?:[.,]\d+)?)\s*(gb|g|mb|m)?)?$/i);
+                if (saqueMegasMatch) {
+                    const numDest = saqueMegasMatch[1];
+                    const qtdRaw = saqueMegasMatch[2] ? parseFloat(saqueMegasMatch[2].replace(',', '.')) : 10;
+                    const unit = (saqueMegasMatch[3] || (qtdRaw >= 100 ? 'mb' : 'gb')).toLowerCase();
+                    const reqMb = unit.startsWith('g') ? Math.round(qtdRaw * 1024) : Math.round(qtdRaw);
+
+                    const cfgNow = loadLiveBotConfig();
+                    const tabInt = cfgNow.TABELAS_FORNECIMENTO_INTERNET || {};
+                    const entriesInt = Object.entries(tabInt)
+                        .map(([p, o]) => ({ preco: Number(p), pkg: o, mb: Number(o.quantidade_mb || o.quantidade || 0) }))
+                        .filter(e => e.preco > 0 && e.mb > 0)
+                        .sort((a, b) => a.mb - b.mb);
+
+                    let chosen = entriesInt.find(e => Math.abs(e.mb - reqMb) <= 50);
+
+                    if (reqMb < 10240 && !chosen) {
+                        const minMb = entriesInt.length > 0 ? entriesInt[0].mb : 10240;
+                        const minLabel = minMb >= 1024 ? `${(minMb / 1024).toFixed(1).replace(/\.0$/, '')} GB` : `${minMb} MB`;
+                        await sock.sendMessage(senderJid, {
+                            text: `⚠️ *PACOTE NÃO DISPONÍVEL NA TABELA!*\n\n` +
+                                  `O pacote de *${(reqMb / 1024).toFixed(1)} GB* não está configurado na tabela de Fornecimento (mínimo atual: *${minLabel}*).\n` +
+                                  `Envie \`menu\` para ver os pacotes disponíveis.`
+                        }, { quoted: msg });
+                        continue;
+                    }
+
+                    if (!chosen && reqMb >= 10240 && entriesInt.length > 0) {
+                        const base10 = entriesInt.find(e => e.mb >= 10240) || entriesInt[0];
+                        const mult = reqMb / base10.mb;
+                        if (Number.isInteger(mult) && mult >= 1) {
+                            chosen = {
+                                preco: Math.round(base10.preco * mult),
+                                mb: reqMb,
+                                pkg: { nome: `${(reqMb / 1024).toFixed(0)}.0 GB Fornecimento`, quantidade_mb: reqMb, tipo: 'fornecimento' }
+                            };
+                        }
+                    }
+
+                    if (!chosen) {
+                        await sock.sendMessage(senderJid, {
+                            text: `⚠️ Não encontrei um pacote de *${(reqMb / 1024).toFixed(1)} GB* na tabela de Fornecimento.\nEnvie \`menu\` para ver os pacotes disponíveis.`
+                        }, { quoted: msg });
+                        continue;
+                    }
+
+                    const saldoAtual = getWalletBalance(senderJid);
+                    if (saldoAtual < chosen.preco) {
+                        const falta = Math.round((chosen.preco - saldoAtual) * 100) / 100;
+                        await sock.sendMessage(senderJid, {
+                            text: `❌ *SALDO INSUFICIENTE NA CARTEIRA!*\n\n` +
+                                  `📦 *Pedido:* *${chosen.pkg.nome}* (*${chosen.preco} MT*)\n` +
+                                  `💰 *Seu Saldo:* *${saldoAtual} MT*\n` +
+                                  `📉 *Faltam:* *${falta} MT*\n\n` +
+                                  `Envie outro comprovativo M-Pesa/e-Mola para adicionar saldo na carteira!`
+                        }, { quoted: msg });
+                        continue;
+                    }
+
+                    const novoSaldo = debitWallet(senderJid, chosen.preco);
+                    const orderId = `FORN-CART-${Date.now()}`;
+                    addLog(`🏦 [CARTEIRA SAQUE MEGAS] ${senderJid.split('@')[0]} | -${chosen.preco}MT -> ${chosen.pkg.nome} p/ ${numDest} | Restante: ${novoSaldo}MT`);
+
+                    await sock.sendMessage(senderJid, {
+                        text: `✅ *SAQUE DE MEGAS CONFIRMADO!*\n━━━━━━━━━━━━━━━━━━\n` +
+                              `📦 *Pacote:* *${chosen.pkg.nome}*\n` +
+                              `📱 *Destino:* *${numDest}*\n` +
+                              `💳 *Debitado:* *${chosen.preco} MT*\n` +
+                              `🏦 *Saldo Restante:* *${novoSaldo} MT*\n` +
+                              `⏳ *Estado:* A processar envio!`
+                    }, { quoted: msg });
+
+                    if (orderDispatchCallback) {
+                        orderDispatchCallback({
+                            orderId,
+                            type: 'fornecimento',
+                            txnId: orderId,
+                            valor: chosen.preco,
+                            pkg: chosen.pkg,
+                            numero: numDest,
+                            quantidade: chosen.mb,
+                            modo: 'diario',
+                            tipo: 'fornecimento',
+                            isFornecimento: true,
+                            senderJid,
+                            jid: senderJid,
+                            raw: text
+                        });
+                    }
+                    continue;
+                }
+
+                // Saque de Saldo da Carteira: "saldo 84XXXXXXX 500" / ".saldo 84XXXXXXX 500"
+                const saqueSaldoMatch = cmdClean.match(/^(?:sacar\s+)?(?:saldo|credito|cr[eé]dito)\s+(?:\+?258)?(8[2-7]\d{7})(?:\s+(\d+))?$/i);
+                if (saqueSaldoMatch) {
+                    const numDest = saqueSaldoMatch[1];
+                    const qtdPedida = saqueSaldoMatch[2] ? parseInt(saqueSaldoMatch[2], 10) : null;
+                    const cfgNow = loadLiveBotConfig();
+                    const tabSal = cfgNow.TABELAS_FORNECIMENTO || {};
+                    const entriesSal = Object.entries(tabSal)
+                        .map(([p, o]) => ({ preco: Number(p), pkg: o, qtdSaldo: Number(o.quantidade || o.quantidade_mb || p) }))
+                        .filter(e => e.preco > 0)
+                        .sort((a, b) => b.preco - a.preco);
+
+                    const saldoAtual = getWalletBalance(senderJid);
+                    let chosen = null;
+                    if (qtdPedida) {
+                        chosen = entriesSal.find(e => e.qtdSaldo === qtdPedida || e.preco === qtdPedida);
+                    } else {
+                        chosen = entriesSal.find(e => e.preco <= saldoAtual);
+                    }
+
+                    if (!chosen) {
+                        await sock.sendMessage(senderJid, {
+                            text: qtdPedida
+                                ? `⚠️ Não encontrei pacote de saldo para *${qtdPedida} MT* na tabela.\nEnvie \`saldo\` para ver os valores disponíveis.`
+                                : `❌ *SALDO INSUFICIENTE NA CARTEIRA!* Seu saldo atual é *${saldoAtual} MT*.`
+                        }, { quoted: msg });
+                        continue;
+                    }
+
+                    if (saldoAtual < chosen.preco) {
+                        const falta = Math.round((chosen.preco - saldoAtual) * 100) / 100;
+                        await sock.sendMessage(senderJid, {
+                            text: `❌ *SALDO INSUFICIENTE NA CARTEIRA!*\n\n` +
+                                  `💵 *Pedido:* *${chosen.pkg.nome}* (custa *${chosen.preco} MT*)\n` +
+                                  `💰 *Seu Saldo:* *${saldoAtual} MT*\n` +
+                                  `📉 *Faltam:* *${falta} MT*`
+                        }, { quoted: msg });
+                        continue;
+                    }
+
+                    const novoSaldo = debitWallet(senderJid, chosen.preco);
+                    const orderId = `FORN-SALDOCART-${Date.now()}`;
+                    addLog(`🏦 [CARTEIRA SAQUE SALDO] ${senderJid.split('@')[0]} | -${chosen.preco}MT -> ${chosen.pkg.nome} p/ ${numDest} | Restante: ${novoSaldo}MT`);
+
+                    await sock.sendMessage(senderJid, {
+                        text: `✅ *SAQUE DE SALDO CONFIRMADO!*\n━━━━━━━━━━━━━━━━━━\n` +
+                              `💵 *Pacote:* *${chosen.pkg.nome}*\n` +
+                              `📱 *Destino:* *${numDest}*\n` +
+                              `💳 *Debitado:* *${chosen.preco} MT*\n` +
+                              `🏦 *Saldo Restante:* *${novoSaldo} MT*\n` +
+                              `⏳ *Estado:* A processar envio na Porta 8777!`
+                    }, { quoted: msg });
+
+                    if (orderDispatchCallback) {
+                        orderDispatchCallback({
+                            orderId,
+                            type: 'saldo',
+                            txnId: orderId,
+                            valor: chosen.preco,
+                            pkg: chosen.pkg,
+                            numero: numDest,
+                            quantidade: chosen.qtdSaldo,
+                            modo: 'saldo',
+                            tipo: 'saldo',
+                            porta_obrigatoria: 8777,
+                            isFornecimento: true,
+                            senderJid,
+                            jid: senderJid,
+                            raw: text
+                        });
+                    }
+                    continue;
+                }
+
                 // ── RESPOSTA DE NÚMERO PARA COMPROVATIVO PENDENTE ──────────
                 const pendingPhoneEntry = pendingCombinedForn.get(senderJid);
                 if (pendingPhoneEntry && pendingPhoneEntry.awaitingPhone && (Date.now() - pendingPhoneEntry.updatedAt <= 30 * 60 * 1000)) {
@@ -1099,20 +1377,31 @@ async function startWhatsApp(orderCallback, db = null) {
                     const phoneMatch = linhasTexto.match(/(?:258)?(8[2-7]\d{7})/);
                     const singlePhone = phoneMatch ? phoneMatch[1] : (pending ? pending.singlePhone : null);
 
-                    // Se ainda não atingiu o valor de nenhum pacote da tabela, acumular como parcial
-                    if (!pkg) {
-                        pendingCombinedForn.set(senderJid, {
-                            txns: txnsList,
-                            valorTotal,
-                            multiDest,
-                            singlePhone,
-                            updatedAt: Date.now()
+                    // Se não atingiu pacote da tabela OU veio sem número de destino (e não é multi-destino): credita na Carteira!
+                    if (!pkg || (!singlePhone && !(multiDest && multiDest.length >= 2))) {
+                        pendingCombinedForn.delete(senderJid);
+                        txnsList.forEach(t => {
+                            t.smsMatchOp.usado = true;
+                            t.smsMatchOp.usadoPor = `forn_carteira_${senderJid.split('@')[0]}`;
+                            t.smsMatchOp.usadoEm = Date.now();
+                            if (mainEngine && typeof mainEngine.registrarTransacaoComoUsada === 'function') {
+                                mainEngine.registrarTransacaoComoUsada(t.txnId, 'carteira', t.valor, 'whatsapp_fornecimento', senderJid.split('@')[0]);
+                            }
                         });
+                        if (mainEngine && typeof mainEngine.salvarSmsPayments === 'function') mainEngine.salvarSmsPayments();
+
+                        const novoSaldoCarteira = creditWallet(senderJid, valorTotal);
+                        addLog(`🏦 [CARTEIRA DEPÓSITO] ${senderJid.split('@')[0]} | +${valorTotal}MT | Saldo: ${novoSaldoCarteira}MT | Ref: ${txnId}`);
+
                         await sock.sendMessage(senderJid, {
-                            text: `➕ *PAGAMENTO PARCIAL REGISTADO!*\n\n` +
-                                  `📋 *Transação:* \`${txnId}\` (+*${valor} MT*)\n` +
-                                  `💰 *Total Acumulado:* *${valorTotal} MT* (${txnsList.length} comprovativo${txnsList.length > 1 ? 's' : ''})\n\n` +
-                                  `⏳ Esse valor ainda não fecha um pacote completo da tabela. Envie o próximo comprovativo (M-Pesa ou e-Mola) em seguida para somar!`
+                            text: `💰 *DEPÓSITO CREDITADO NA SUA CARTEIRA!* 🏦\n━━━━━━━━━━━━━━━━━━\n` +
+                                  `📋 *Ref:* \`${txnId}\`\n` +
+                                  `💵 *Adicionado:* *+${valorTotal} MT*\n` +
+                                  `🏦 *Saldo Disponível:* *${novoSaldoCarteira} MT*\n\n` +
+                                  `📲 *Use um comando abaixo para sacar:*\n` +
+                                  `• *Megas (mínimo 10 GB):*\n  \`megas 84XXXXXXX 10gb\`\n` +
+                                  `• *Saldo / Crédito:*\n  \`saldo 84XXXXXXX 500\`\n` +
+                                  `• *Consultar carteira:* \`carteira\``
                         }, { quoted: msg });
                         continue;
                     }
