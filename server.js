@@ -3798,6 +3798,41 @@ app.post('/api/admin/config/custo-gb', authenticateAdmin, async (req, res) => {
   }
 });
 
+app.post('/api/admin/config/sync-bot-settings', authenticateAdmin, async (req, res) => {
+  try {
+    const cfgPath = path.resolve(__dirname, 'bot_config.js');
+    delete require.cache[require.resolve(cfgPath)];
+    const fileCfg = require(cfgPath);
+    const body = req.body || {};
+
+    const target = (baileysEngine && baileysEngine.DYN_CFG) ? baileysEngine.DYN_CFG : fileCfg;
+    if (body.TABELAS || fileCfg.TABELAS) target.TABELAS = body.TABELAS || fileCfg.TABELAS;
+    if (body.TABELAS_FORNECIMENTO || fileCfg.TABELAS_FORNECIMENTO) target.TABELAS_FORNECIMENTO = body.TABELAS_FORNECIMENTO || fileCfg.TABELAS_FORNECIMENTO;
+    if (body.TABELAS_FORNECIMENTO_INTERNET || fileCfg.TABELAS_FORNECIMENTO_INTERNET) target.TABELAS_FORNECIMENTO_INTERNET = body.TABELAS_FORNECIMENTO_INTERNET || fileCfg.TABELAS_FORNECIMENTO_INTERNET;
+    if (body.PLANOS_ESPECIAIS || fileCfg.PLANOS_ESPECIAIS) target.PLANOS_ESPECIAIS = body.PLANOS_ESPECIAIS || fileCfg.PLANOS_ESPECIAIS;
+    if (body.NOME_SISTEMA || fileCfg.NOME_SISTEMA) target.NOME_SISTEMA = body.NOME_SISTEMA || fileCfg.NOME_SISTEMA;
+    if (body.CUSTO_GB_MT !== undefined || fileCfg.CUSTO_GB_MT !== undefined) target.CUSTO_GB_MT = Number(body.CUSTO_GB_MT ?? fileCfg.CUSTO_GB_MT);
+    if (body.CUSTO_SALDO_1000MT !== undefined || fileCfg.CUSTO_SALDO_1000MT !== undefined) target.CUSTO_SALDO_1000MT = Number(body.CUSTO_SALDO_1000MT ?? fileCfg.CUSTO_SALDO_1000MT);
+
+    fs.writeFileSync(cfgPath, '// GERADO PELO SISTEMA AXION CLOUD\nmodule.exports = ' + JSON.stringify(target, null, 4) + ';\n', 'utf8');
+    if (db) {
+      await db.collection('bot_settings').doc('pricing_tables').set(target, { merge: true });
+    }
+    return res.json({
+      success: true,
+      mensagem: 'Tabelas modelo salvas em bot_settings/pricing_tables com sucesso!',
+      counts: {
+        '24hrs': Object.keys(target.TABELAS?.['24hrs'] || {}).length,
+        semanal: Object.keys(target.TABELAS?.semanal || {}).length,
+        mensal: Object.keys(target.TABELAS?.mensal || {}).length,
+        ilimitado: Object.keys(target.TABELAS?.ilimitado || {}).length
+      }
+    });
+  } catch (e) {
+    return res.status(500).json({ success: false, error: e.message });
+  }
+});
+
 // Endpoint para reiniciar o bot a partir do painel
 app.post('/api/admin/restart-bot', authenticateAdmin, (req, res) => {
   try {
