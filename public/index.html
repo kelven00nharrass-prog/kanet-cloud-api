@@ -1413,7 +1413,10 @@ async function loadDevices() {
           </div>` : ''}
           
           <!-- PAINEL DE MANUSEIO E CONTROLO DIRETO -->
-          <div style="background:rgba(0,0,0,0.3);padding:10px;border-radius:10px;margin-top:12px;border:1px solid rgba(255,255,255,0.05)">
+          <button type="button" class="dev-actions-toggle" onclick="this.nextElementSibling.classList.toggle('dev-actions-hidden')">
+            <span><i class="fa-solid fa-sliders"></i> Gerir Celular</span><i class="fa-solid fa-chevron-down"></i>
+          </button>
+          <div class="dev-actions-hidden" style="background:rgba(0,0,0,0.3);padding:10px;border-radius:10px;margin-top:8px;border:1px solid rgba(255,255,255,0.05)">
             <div style="font-size:0.68rem;font-weight:700;color:var(--cyan);text-transform:uppercase;margin-bottom:6px;letter-spacing:0.05em">
               <i class="fa-solid fa-gamepad"></i> Manuseio do Celular
             </div>
