@@ -187,13 +187,15 @@ function getFornecimentoConfig() {
     const mpesaName = cfg.FORNECIMENTO_MPESA_NAME    || localCfg.fornecimento_mpesa_name    || process.env.FORNECIMENTO_MPESA_NAME   || cfg.MPESA_NAME    || localCfg.mpesa_name    || process.env.MPESA_NAME   || '';
     const emolaNum  = cfg.FORNECIMENTO_EMOLA_NUMBER  || localCfg.fornecimento_emola_number  || process.env.FORNECIMENTO_EMOLA_NUMBER || cfg.EMOLA_NUMBER  || localCfg.emola_number  || process.env.EMOLA_NUMBER || '';
     const emolaName = cfg.FORNECIMENTO_EMOLA_NAME    || localCfg.fornecimento_emola_name    || process.env.FORNECIMENTO_EMOLA_NAME   || cfg.EMOLA_NAME    || localCfg.emola_name    || process.env.EMOLA_NAME   || '';
+    const bimNum    = cfg.FORNECIMENTO_BIM_NUMBER    || localCfg.fornecimento_bim_number    || process.env.FORNECIMENTO_BIM_NUMBER   || cfg.BIM_NUMBER    || localCfg.bim_number    || process.env.BIM_NUMBER   || '';
+    const bimName   = cfg.FORNECIMENTO_BIM_NAME      || localCfg.fornecimento_bim_name      || process.env.FORNECIMENTO_BIM_NAME     || cfg.BIM_NAME      || localCfg.bim_name      || process.env.BIM_NAME     || '';
     const sysName   = (localCfg.nome_sistema || cfg.NOME_SISTEMA || 'KA-NET').toUpperCase();
 
     // Grupos de notificações e erros exclusivos do Fornecimento
     const grupoNotif  = cfg.FORNECIMENTO_GRUPO_NOTIFICACOES || localCfg.fornecimento_grupo_notificacoes || process.env.FORNECIMENTO_GRUPO_NOTIFICACOES || '';
     const grupoErros  = cfg.FORNECIMENTO_GRUPO_ERROS        || localCfg.fornecimento_grupo_erros        || process.env.FORNECIMENTO_GRUPO_ERROS        || '';
 
-    return { cfg, mpesaNum, mpesaName, emolaNum, emolaName, sysName, grupoNotif, grupoErros };
+    return { cfg, mpesaNum, mpesaName, emolaNum, emolaName, bimNum, bimName, sysName, grupoNotif, grupoErros };
 }
 
 async function getSenderCandidates(msg, senderJid) {
@@ -355,7 +357,7 @@ function httpLocal(method, urlPath, body = null) {
 }
 
 function getMenuFornecimento() {
-    const { cfg, mpesaNum, mpesaName, emolaNum, emolaName, sysName } = getFornecimentoConfig();
+    const { cfg, mpesaNum, mpesaName, emolaNum, emolaName, bimNum, bimName, sysName } = getFornecimentoConfig();
 
     const tabInternet = (cfg.TABELAS_FORNECIMENTO_INTERNET && Object.keys(cfg.TABELAS_FORNECIMENTO_INTERNET).length > 0)
         ? cfg.TABELAS_FORNECIMENTO_INTERNET
@@ -378,10 +380,11 @@ function getMenuFornecimento() {
         internetBlock += `│ 🔹 *${gbLabel.padEnd(7)}* ➔ *${preco} MT*\n`;
     }
 
-    const pagBlock = (mpesaNum || emolaNum)
+    const pagBlock = (mpesaNum || emolaNum || bimNum)
         ? `💳 *FORMAS DE PAGAMENTO*\n` +
           (mpesaNum ? `▫️ *M-Pesa:* \`${mpesaNum}\`${mpesaName ? ` (${mpesaName})` : ''}\n` : '') +
           (emolaNum ? `▫️ *e-Mola:* \`${emolaNum}\`${emolaName ? ` (${emolaName})` : ''}\n` : '') +
+          (bimNum ? `🏦 *BIM (Millennium BIM):* \`${bimNum}\`${bimName ? ` (${bimName})` : ''}\n⚠️ _Pagamentos via BIM: informe o administrador sobre a transferência._\n` : '') +
           `\n`
         : `⚠️ _Pagamento ainda não configurado. Contacte o administrador._\n\n`;
 
@@ -402,7 +405,7 @@ function getMenuFornecimento() {
 }
 
 function getMenuSaldoFornecimento() {
-    const { cfg, mpesaNum, mpesaName, emolaNum, emolaName, sysName } = getFornecimentoConfig();
+    const { cfg, mpesaNum, mpesaName, emolaNum, emolaName, bimNum, bimName, sysName } = getFornecimentoConfig();
     const tabSaldo = cfg.TABELAS_FORNECIMENTO || {};
 
     let saldoBlock = '';
@@ -416,10 +419,11 @@ function getMenuSaldoFornecimento() {
         saldoBlock = `│ ⚠️ _Tabela de saldo ainda não configurada._\n`;
     }
 
-    const pagBlock = (mpesaNum || emolaNum)
+    const pagBlock = (mpesaNum || emolaNum || bimNum)
         ? `💳 *FORMAS DE PAGAMENTO*\n` +
           (mpesaNum ? `▫️ *M-Pesa:* \`${mpesaNum}\`${mpesaName ? ` (${mpesaName})` : ''}\n` : '') +
           (emolaNum ? `▫️ *e-Mola:* \`${emolaNum}\`${emolaName ? ` (${emolaName})` : ''}\n` : '') +
+          (bimNum ? `🏦 *BIM (Millennium BIM):* \`${bimNum}\`${bimName ? ` (${bimName})` : ''}\n⚠️ _Pagamentos via BIM: informe o administrador sobre a transferência._\n` : '') +
           `\n`
         : `⚠️ _Pagamento ainda não configurado. Contacte o administrador._\n\n`;
 
@@ -753,16 +757,19 @@ async function startWhatsApp(orderCallback, db = null) {
                         const num = parts[1].replace(/\D/g, '');
                         const nomeTitular = parts.slice(2).join(' ').trim();
 
-                        if ((tipo.includes('mpesa') || tipo.includes('emola')) && num.length >= 9 && nomeTitular) {
+                        if ((tipo.includes('mpesa') || tipo.includes('emola') || tipo.includes('bim')) && num.length >= 9 && nomeTitular) {
                             try {
                                 const mainEngine = require('./baileys_engine');
                                 const targetCfg = (mainEngine && mainEngine.DYN_CFG) ? mainEngine.DYN_CFG : loadLiveBotConfig();
                                 if (tipo.includes('mpesa')) {
                                     targetCfg.FORNECIMENTO_MPESA_NUMBER = num;
                                     targetCfg.FORNECIMENTO_MPESA_NAME = nomeTitular;
-                                } else {
+                                } else if (tipo.includes('emola')) {
                                     targetCfg.FORNECIMENTO_EMOLA_NUMBER = num;
                                     targetCfg.FORNECIMENTO_EMOLA_NAME = nomeTitular;
+                                } else {
+                                    targetCfg.FORNECIMENTO_BIM_NUMBER = num;
+                                    targetCfg.FORNECIMENTO_BIM_NAME = nomeTitular;
                                 }
                                 if (mainEngine && typeof mainEngine.salvarBotConfig === 'function') {
                                     mainEngine.salvarBotConfig();
@@ -770,11 +777,12 @@ async function startWhatsApp(orderCallback, db = null) {
                                     const content = '// GERADO PELO SISTEMA KA-NET\nmodule.exports = ' + JSON.stringify(targetCfg, null, 4) + ';\n';
                                     fs.writeFileSync(BOT_CONFIG_PATH, content, 'utf8');
                                 }
-                                const label = tipo.includes('mpesa') ? 'M-Pesa' : 'e-Mola';
+                                const label = tipo.includes('mpesa') ? 'M-Pesa' : (tipo.includes('emola') ? 'e-Mola' : 'BIM (Millennium BIM)');
                                 await sock.sendMessage(senderJid, {
                                     text: `✅ *${label} do Fornecimento Atualizado!*\n\n` +
-                                          `📱 *Número:* \`${num}\`\n` +
-                                          `👤 *Titular:* *${nomeTitular}*`
+                                          `📱 *Número/Conta:* \`${num}\`\n` +
+                                          `👤 *Titular:* *${nomeTitular}*` +
+                                          (tipo.includes('bim') ? `\n\n⚠️ _Nota: Clientes que pagarem via BIM serão instruídos a informar o administrador sobre a transferência._` : '')
                                 }, { quoted: msg });
                             } catch (e) {
                                 await sock.sendMessage(senderJid, { text: `⚠️ Erro ao guardar pagamento: ${e.message}` }, { quoted: msg });
