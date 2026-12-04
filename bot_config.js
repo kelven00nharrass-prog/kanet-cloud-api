@@ -267,7 +267,7 @@ module.exports = {
             }
         },
         "semanal": {
-            "50": {
+            "47": {
                 "quantidade": 1434,
                 "nome": "1.4 GB Semanal",
                 "quantidade_mb": 1434,
@@ -275,7 +275,7 @@ module.exports = {
                 "tipo": "semanal",
                 "custo_operadora_mt": 50
             },
-            "100": {
+            "95": {
                 "quantidade": 2970,
                 "nome": "2.9 GB Semanal",
                 "quantidade_mb": 2970,
@@ -283,7 +283,7 @@ module.exports = {
                 "tipo": "semanal",
                 "custo_operadora_mt": 100
             },
-            "200": {
+            "190": {
                 "quantidade": 6656,
                 "nome": "6.5 GB Semanal",
                 "quantidade_mb": 6656,
