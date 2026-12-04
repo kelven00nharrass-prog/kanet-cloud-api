@@ -1109,6 +1109,20 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
   // - Porta 8077: Exclusiva para pacotes semanais, mensais e ilimitados (NUNCA assume diários)
   // - Porta 8777: Exclusiva para recargas de saldo/cr�dito
   // - S� atribui pedidos se o celular estiver 100% APTO (com saldo >= 100MB e sem ter atingido limite diário)
+  // Auto-desbloqueio de partes filhas (waiting_part1) caso a parte anterior já tenha concluído
+  for (const [wId, wOrd] of inMemoryOrders.entries()) {
+    if (wOrd.status !== 'waiting_part1') continue;
+    const partNum = Number(wOrd.splitPart) || 2;
+    const baseParentId = wOrd.parentOrderId || String(wId).replace(/-P\d+$/, '');
+    const prevId = partNum <= 2 ? baseParentId : `${baseParentId}-P${partNum - 1}`;
+    const prevOrd = inMemoryOrders.get(prevId) || (wOrd.parentOrderId ? inMemoryOrders.get(wOrd.parentOrderId) : null);
+    if (prevOrd && prevOrd.status === 'completed') {
+      wOrd.status = 'pending';
+      wOrd.updatedAt = new Date().toISOString();
+      console.log(`🔄 [AUTO-DESBLOQUEIO SPLIT] ${wId} promovido de waiting_part1 para pending (parte anterior ${prevId} concluída).`);
+    }
+  }
+
   const cooldownActive = dev.lastOrderCompletedAt && (Date.now() - dev.lastOrderCompletedAt < 6000);
   if (isDeviceApto(dev) && !cooldownActive) {
     for (const [orderId, order] of inMemoryOrders.entries()) {
@@ -2211,8 +2225,8 @@ app.post('/api/devices/:port/tasks/:orderId/result', async (req, res) => {
         customerServices.registrarCompra(clientPhone, orderId, order.valor || order.valor_pago || 0, order.quantidade || 0);
       }
 
-      // Se este pedido foi a Parte 1 de uma divisão inteligente, liberar a Parte 2 na fila
-      if (order.isSplit && order.splitPart === 1 && order.part2Id) {
+      // Se este pedido foi parte de uma divisão inteligente, liberar a próxima parte na fila
+      if (order.isSplit && order.part2Id) {
         const part2Order = inMemoryOrders.get(order.part2Id);
         if (part2Order && part2Order.status === 'waiting_part1') {
           part2Order.status = 'pending';
