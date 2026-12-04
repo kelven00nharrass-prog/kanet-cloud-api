@@ -935,7 +935,7 @@ async function startWhatsApp(orderCallback, db = null) {
                 }
 
                 // ── .enviar (ENVIO MANUAL DE MEGAS) ─────────────────────────
-                if (textLower.startsWith('.enviar') || textLower.startsWith('!enviar') || textLower.startsWith('/enviar')) {
+                if (/^[.!/]enviar(?:\s|$)/i.test(textLower)) {
                     if (!(await isSenderMaster(msg, senderJid))) {
                         await sendAccessDenied(msg, senderJid);
                         continue;
