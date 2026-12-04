@@ -267,33 +267,29 @@ module.exports = {
             }
         },
         "semanal": {
-            "25": {
-                "quantidade": 600,
-                "nome": "600 MB Semanal",
-                "quantidade_mb": 600,
+            "50": {
+                "quantidade": 1434,
+                "nome": "1.4 GB Semanal",
+                "quantidade_mb": 1434,
                 "periodo": "semanal",
-                "tipo": "semanal"
+                "tipo": "semanal",
+                "custo_operadora_mt": 50
             },
-            "60": {
-                "quantidade": 1536,
-                "nome": "1.5 GB Semanal",
-                "quantidade_mb": 1536,
+            "100": {
+                "quantidade": 2970,
+                "nome": "2.9 GB Semanal",
+                "quantidade_mb": 2970,
                 "periodo": "semanal",
-                "tipo": "semanal"
+                "tipo": "semanal",
+                "custo_operadora_mt": 100
             },
-            "115": {
-                "quantidade": 3277,
-                "nome": "3.2 GB Semanal",
-                "quantidade_mb": 3277,
-                "periodo": "semanal",
-                "tipo": "semanal"
-            },
-            "225": {
+            "200": {
                 "quantidade": 6656,
                 "nome": "6.5 GB Semanal",
                 "quantidade_mb": 6656,
                 "periodo": "semanal",
-                "tipo": "semanal"
+                "tipo": "semanal",
+                "custo_operadora_mt": 200
             }
         },
         "mensal": {
