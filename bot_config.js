@@ -345,46 +345,36 @@ module.exports = {
         },
         "ilimitado": {
             "450": {
-                "quantidade": 11264,
-                "nome": "Voda 11GB + Min",
-                "quantidade_mb": 11264,
+                "quantidade": 11878,
+                "nome": "Voda 11.6GB + Min",
+                "quantidade_mb": 11878,
                 "periodo": "ilimitado",
-                "tipo": "ilimitado"
+                "tipo": "ilimitado",
+                "custo_operadora_mt": 500
             },
-            "469": {
-                "quantidade": 9216,
-                "nome": "Voda 9GB + Min",
-                "quantidade_mb": 9216,
-                "periodo": "ilimitado",
-                "tipo": "ilimitado"
-            },
-            "585": {
+            "580": {
                 "quantidade": 15360,
                 "nome": "Voda 15GB + Min",
                 "quantidade_mb": 15360,
                 "periodo": "ilimitado",
-                "tipo": "ilimitado"
+                "tipo": "ilimitado",
+                "custo_operadora_mt": 500
             },
-            "828": {
+            "880": {
                 "quantidade": 25600,
                 "nome": "Voda 25GB + Min",
                 "quantidade_mb": 25600,
                 "periodo": "ilimitado",
-                "tipo": "ilimitado"
+                "tipo": "ilimitado",
+                "custo_operadora_mt": 500
             },
-            "950": {
-                "quantidade": 23552,
-                "nome": "Voda 23GB + Min",
-                "quantidade_mb": 23552,
+            "1250": {
+                "quantidade": 35840,
+                "nome": "Voda 35GB + Min",
+                "quantidade_mb": 35840,
                 "periodo": "ilimitado",
-                "tipo": "ilimitado"
-            },
-            "1450": {
-                "quantidade": 38912,
-                "nome": "Voda 38GB + Min",
-                "quantidade_mb": 38912,
-                "periodo": "ilimitado",
-                "tipo": "ilimitado"
+                "tipo": "ilimitado",
+                "custo_operadora_mt": 500
             }
         }
     },
