@@ -7545,10 +7545,13 @@ function checkScheduledPlans() {
     if (plan.tipo === 'faseado_mensal' && plan.aguardando_confirmacao && plan.confirmacao_expira_em) {
       const confirmaExpira = new Date(plan.confirmacao_expira_em).getTime();
       if (now >= confirmaExpira) {
-        // Sem resposta em 2h ? adiar para amanhã
+        // Sem resposta em 2h ? adiar para amanhã (garantir que proxima_entrega fique estritamente no futuro)
         plan.aguardando_confirmacao = false;
         plan.confirmacao_expira_em  = null;
         const proxima = calcularProximaEntrega(plan);
+        while (proxima.getTime() <= now + (60 * 60 * 1000)) {
+          proxima.setDate(proxima.getDate() + 1);
+        }
         plan.proxima_entrega = proxima.toISOString();
         saveScheduledPlans();
         const horaProx = proxima.toLocaleTimeString('pt-PT', { timeZone: 'Africa/Maputo', hour: '2-digit', minute: '2-digit' });
