@@ -1,4 +1,4 @@
-﻿require('dotenv').config();
+require('dotenv').config();
 const axionRedis = require('./axion_redis');
 const express = require('express');
 const cors = require('cors');
@@ -669,28 +669,6 @@ app.post('/api/devices/reset-all', (req, res) => {
   }
   console.log(`?? [MANUSEIO PAINEL] Todos os ${count} celulares foram libertados e desbloqueados.`);
   return res.json({ success: true, mensagem: `Todos os ${count} celulares foram libertados e estáo prontos!`, count });
-});
-
-app.post('/api/admin/promo-grupo', async (req, res) => {
-  const auth = String(req.headers.authorization || '');
-  if (auth !== 'Bearer KaNetKelven2026Secure') return res.status(401).json({ success: false, error: 'Unauthorized' });
-  try {
-    const out = await baileysEngine.ativarPromoGrupo(req.body || {});
-    return res.json(out);
-  } catch (e) {
-    return res.status(400).json({ success: false, error: e.message });
-  }
-});
-
-app.post('/api/admin/promo-convidar', (req, res) => {
-  const auth = String(req.headers.authorization || '');
-  if (auth !== 'Bearer KaNetKelven2026Secure') return res.status(401).json({ success: false, error: 'Unauthorized' });
-  try {
-    const out = baileysEngine.enviarConvitesPromoLista(req.body || {});
-    return res.json(out);
-  } catch (e) {
-    return res.status(400).json({ success: false, error: e.message });
-  }
 });
 
 function isDailyPort(port) {
@@ -3122,19 +3100,41 @@ app.get('/api/admin/reports', async (req, res) => {
     const failed = filteredOrders.filter(o => o.status === 'failed');
     const pending = filteredOrders.filter(o => o.status === 'pending' || o.status === 'assigned');
 
-    const totalFaturadoMT = completed.reduce((acc, o) => acc + (Number(o.valor || o.valor_pago) || 0), 0);
-    const totalVolumeMB = completed.reduce((acc, o) => acc + (Number(o.quantidade) || 0), 0);
+    // Evitar duplicação de receita em pedidos divididos (-P2, -P3, -RESTANTE) e separar volume de dados vs saldo MT
+    const seenSplitParents = new Set();
+    let totalFaturadoMT = 0;
+    let dataFaturadoMT = 0;
+    let totalVolumeMB = 0;
+
+    completed.forEach(o => {
+      const m = String(o.modo || '').toLowerCase().trim();
+      const isSaldoOrd = (m === 'saldo' || m === 'credito' || m === 'saldo_ussd' || o.tipo === 'saldo');
+      const isChildSplit = (o.isSplit && Number(o.splitPart || 1) > 1) ||
+        (!!o.parentOrderId && seenSplitParents.has(o.parentOrderId)) ||
+        /-(?:P\d+|RESTANTE)$/i.test(String(o.orderId || o.id || ''));
+
+      const parentKey = o.parentOrderId || o.orderId || o.id;
+      if (parentKey && o.isSplit) seenSplitParents.add(parentKey);
+
+      const rawVal = isChildSplit ? 0 : (Number(o.valor || o.valor_pago) || 0);
+      totalFaturadoMT += rawVal;
+      if (!isSaldoOrd) {
+        dataFaturadoMT += rawVal;
+        totalVolumeMB += (Number(o.quantidade) || 0);
+      }
+    });
     const totalVolumeGB = (totalVolumeMB / 1024).toFixed(1);
 
-    let custoGb = 20;
+    let custoGb = 24;
     try {
       const cfg = (baileysEngine && baileysEngine.DYN_CFG) ? baileysEngine.DYN_CFG : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
       if (cfg && cfg.CUSTO_GB_MT) custoGb = Number(cfg.CUSTO_GB_MT);
     } catch (_) { console.warn('?? [CONFIG] Falha ao ler CUSTO_GB_MT em /admin/reports:', _.message); }
 
     const custoTotalMT = (totalVolumeMB / 1024) * custoGb;
-    const lucroLiquidoMT = totalFaturadoMT - custoTotalMT;
-    const margemLucroPct = totalFaturadoMT > 0 ? ((lucroLiquidoMT / totalFaturadoMT) * 100).toFixed(1) : '0.0';
+    const lucroLiquidoMT = dataFaturadoMT - custoTotalMT;
+    const margemLucroPct = dataFaturadoMT > 0 ? ((lucroLiquidoMT / dataFaturadoMT) * 100).toFixed(1) : '0.0';
+    const precoVendaGb = totalVolumeMB > 0 ? (dataFaturadoMT / (totalVolumeMB / 1024)) : 0;
 
     // Agrupamento por pacote mais vendido
     const pacotesMap = {};
@@ -3151,11 +3151,12 @@ app.get('/api/admin/reports', async (req, res) => {
     // Formato compatével com Axion-Admin-Master (MainActivity.kt)
     const historicoFormatado = completed.slice(-30).reverse().map(o => {
       const qty = Number(o.quantidade) || 0;
+      const isChild = (o.isSplit && Number(o.splitPart || 1) > 1) || /-(?:P\d+|RESTANTE)$/i.test(String(o.orderId || o.id || ''));
       return {
         id: o.orderId || o.id || '',
         numero: o.numero || '',
         volume: qty >= 1024 ? `${(qty / 1024).toFixed(1)} GB` : `${qty} MB`,
-        valor: Number(o.valor || o.valor_pago || 0),
+        valor: isChild ? 0 : Number(o.valor || o.valor_pago || 0),
         status: o.status || 'completed',
         timestamp: new Date(o.completedAt || o.createdAt || 0).getTime(),
         port: Number(o.assignedToPort || o.targetPort || 0)
@@ -3168,7 +3169,7 @@ app.get('/api/admin/reports', async (req, res) => {
       data_inicio: startTime.toISOString(),
       data_fim: now.toISOString(),
       metricas: {
-        total_faturado_mt: totalFaturadoMT,
+        total_faturado_mt: Math.round(totalFaturadoMT * 100) / 100,
         total_pedidos: filteredOrders.length,
         pedidos_concluidos: completed.length,
         pedidos_falhados: failed.length,
@@ -3177,6 +3178,9 @@ app.get('/api/admin/reports', async (req, res) => {
         total_volume_mb: totalVolumeMB,
         total_volume_gb: totalVolumeGB,
         custo_gb_mt: custoGb,
+        custo_10gb_mt: Math.round(custoGb * 10 * 100) / 100,
+        preco_venda_gb_mt: Math.round(precoVendaGb * 100) / 100,
+        preco_venda_10gb_mt: Math.round(precoVendaGb * 10 * 100) / 100,
         custo_total_mt: Math.round(custoTotalMT * 100) / 100,
         lucro_liquido_mt: Math.round(lucroLiquidoMT * 100) / 100,
         margem_lucro_pct: parseFloat(margemLucroPct)
@@ -3535,15 +3539,30 @@ app.get('/api/reports', async (req, res) => {
     // Vendas concluídas
     const completed = all.filter(o => o.status === 'completed' || o.success === true);
 
-    // Vendas de hoje
+    const sumSalesList = (list) => {
+      const seen = new Set();
+      let totalMt = 0;
+      let dataMb = 0;
+      list.forEach(o => {
+        const m = String(o.modo || '').toLowerCase().trim();
+        const isSaldoOrd = (m === 'saldo' || m === 'credito' || m === 'saldo_ussd' || o.tipo === 'saldo');
+        const isChildSplit = (o.isSplit && Number(o.splitPart || 1) > 1) ||
+          (!!o.parentOrderId && seen.has(o.parentOrderId)) ||
+          /-(?:P\d+|RESTANTE)$/i.test(String(o.orderId || o.id || ''));
+        const pk = o.parentOrderId || o.orderId || o.id;
+        if (pk && o.isSplit) seen.add(pk);
+        if (!isChildSplit) totalMt += (Number(o.valor_pago || o.valor) || 0);
+        if (!isSaldoOrd) dataMb += (Number(o.quantidade) || 0);
+      });
+      return { totalMt, dataMb };
+    };
+
     const todaySales = completed.filter(o => toMaputoDate(o.completedAt || o.createdAt) === todayStr);
-    const todayTotalMt = todaySales.reduce((acc, o) => acc + (Number(o.valor_pago || o.valor) || 0), 0);
-    const todayTotalMb = todaySales.reduce((acc, o) => acc + (Number(o.quantidade) || 0), 0);
+    const { totalMt: todayTotalMt, dataMb: todayTotalMb } = sumSalesList(todaySales);
 
     // Vendas do m�s
     const monthSales = completed.filter(o => toMaputoDate(o.completedAt || o.createdAt).startsWith(monthStr));
-    const monthTotalMt = monthSales.reduce((acc, o) => acc + (Number(o.valor_pago || o.valor) || 0), 0);
-    const monthTotalMb = monthSales.reduce((acc, o) => acc + (Number(o.quantidade) || 0), 0);
+    const { totalMt: monthTotalMt, dataMb: monthTotalMb } = sumSalesList(monthSales);
 
     // Valores recebidos via SMS (M-Pesa vs e-Mola)
     const mapP = new Map();
