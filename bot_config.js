@@ -348,24 +348,45 @@ module.exports = {
             }
         },
         "ilimitado": {
-            "460": {
-                "quantidade": 12288,
-                "nome": "Voda 12GB + Min",
-                "quantidade_mb": 12288,
+            "450": {
+                "quantidade": 11264,
+                "nome": "Voda 11GB + Min",
+                "quantidade_mb": 11264,
                 "periodo": "ilimitado",
                 "tipo": "ilimitado"
             },
-            "580": {
+            "469": {
+                "quantidade": 9216,
+                "nome": "Voda 9GB + Min",
+                "quantidade_mb": 9216,
+                "periodo": "ilimitado",
+                "tipo": "ilimitado"
+            },
+            "585": {
                 "quantidade": 15360,
                 "nome": "Voda 15GB + Min",
                 "quantidade_mb": 15360,
                 "periodo": "ilimitado",
                 "tipo": "ilimitado"
             },
-            "880": {
+            "828": {
                 "quantidade": 25600,
                 "nome": "Voda 25GB + Min",
                 "quantidade_mb": 25600,
+                "periodo": "ilimitado",
+                "tipo": "ilimitado"
+            },
+            "950": {
+                "quantidade": 23552,
+                "nome": "Voda 23GB + Min",
+                "quantidade_mb": 23552,
+                "periodo": "ilimitado",
+                "tipo": "ilimitado"
+            },
+            "1450": {
+                "quantidade": 38912,
+                "nome": "Voda 38GB + Min",
+                "quantidade_mb": 38912,
                 "periodo": "ilimitado",
                 "tipo": "ilimitado"
             }
