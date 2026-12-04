@@ -170,21 +170,69 @@ body::after { content: ''; position: fixed; width: 600px; height: 600px; border-
 @media(max-width: 640px) {
   .grid-4 { grid-template-columns: 1fr; }
   .send-form { grid-template-columns: 1fr; }
-  .header { flex-direction: column; align-items: stretch; }
-  .nav-tabs { width: 100%; justify-content: space-around; }
+  .header { flex-direction: row; flex-wrap: wrap; align-items: center; }
 }
+
+/* HAMBURGER DRAWER MODELO NOVO */
+.hamburger-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 42px; height: 42px; border-radius: 10px;
+  background: rgba(0, 240, 255, 0.10); border: 1px solid rgba(0, 240, 255, 0.35);
+  color: var(--cyan); font-size: 1.2rem; cursor: pointer; transition: all .2s;
+}
+.hamburger-btn:hover { background: rgba(0, 240, 255, 0.22); transform: scale(1.04); }
+.active-tab-pill {
+  font-size: 0.78rem; font-weight: 700; color: var(--cyan);
+  background: rgba(0, 240, 255, 0.10); border: 1px solid rgba(0, 240, 255, 0.25);
+  padding: 5px 12px; border-radius: 999px; letter-spacing: 0.02em;
+}
+.nav-tabs { display: none !important; }
+.nav-overlay {
+  position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(4px); z-index: 9990;
+  opacity: 0; pointer-events: none; transition: opacity .25s ease;
+}
+.nav-overlay.open { opacity: 1; pointer-events: auto; }
+.nav-drawer {
+  position: fixed; top: 0; left: 0; bottom: 0; width: 285px; max-width: 82vw;
+  background: #070d1f; border-right: 1px solid rgba(0, 240, 255, 0.28);
+  box-shadow: 12px 0 40px rgba(0, 0, 0, 0.65); z-index: 9995;
+  transform: translateX(-105%); transition: transform .25s cubic-bezier(.4,0,.2,1);
+  display: flex; flex-direction: column; padding: 20px 16px; gap: 8px;
+}
+.nav-drawer.open { transform: translateX(0); }
+.drawer-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding-bottom: 14px; margin-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+.drawer-item {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 12px 14px; border-radius: 10px; border: 1px solid transparent;
+  background: transparent; color: #cbd5e1; font-size: 0.92rem; font-weight: 600;
+  cursor: pointer; text-align: left; transition: all .18s;
+}
+.drawer-item:hover { background: rgba(0, 240, 255, 0.08); color: #fff; }
+.drawer-item.active {
+  background: rgba(0, 240, 255, 0.14); color: var(--cyan);
+  border-color: rgba(0, 240, 255, 0.35);
+}
+.drawer-item i { width: 20px; text-align: center; font-size: 1rem; }
 </style>
 </head>
 <body>
 
 <!-- HEADER -->
 <div class="header">
-  <div class="logo">
-    <img src="/logo.jpg" alt="Ka-Net" style="height:38px;width:38px;border-radius:10px;object-fit:cover;box-shadow:0 0 12px rgba(0,240,255,0.25);border:1px solid rgba(0,240,255,0.3)">
-    <div style="display:flex;flex-direction:column">
-      <span style="font-size:1.25rem;font-weight:800;color:var(--cyan);line-height:1;letter-spacing:-0.02em">Ka-Net</span>
-      <span style="font-size:0.64rem;font-weight:600;color:var(--muted);letter-spacing:0.04em;text-transform:uppercase;margin-top:2px">Internet rápida e segura</span>
+  <div style="display:flex;align-items:center;gap:12px;">
+    <button class="hamburger-btn" onclick="toggleDrawer()" aria-label="Menu"><i class="fa-solid fa-bars"></i></button>
+    <div class="logo">
+      <img src="/logo.jpg" alt="Ka-Net" style="height:38px;width:38px;border-radius:10px;object-fit:cover;box-shadow:0 0 12px rgba(0,240,255,0.25);border:1px solid rgba(0,240,255,0.3)">
+      <div style="display:flex;flex-direction:column">
+        <span style="font-size:1.25rem;font-weight:800;color:var(--cyan);line-height:1;letter-spacing:-0.02em">Ka-Net</span>
+        <span style="font-size:0.64rem;font-weight:600;color:var(--muted);letter-spacing:0.04em;text-transform:uppercase;margin-top:2px">Internet rápida e segura</span>
+      </div>
     </div>
+    <span class="active-tab-pill" id="activeTabPill">⚡ Operações</span>
   </div>
   
   <!-- NAVIGATION TABS -->
@@ -205,6 +253,38 @@ body::after { content: ''; position: fixed; width: 600px; height: 600px; border-
     <span class="refresh-info" id="lastRefresh">A actualizar...</span>
   </div>
 </div>
+
+<div class="nav-overlay" id="navOverlay" onclick="toggleDrawer(false)"></div>
+<aside class="nav-drawer" id="navDrawer">
+  <div class="drawer-head">
+    <span style="font-weight:800;color:var(--cyan);font-size:1.05rem;"><i class="fa-solid fa-bars"></i> MENU KA-NET</span>
+    <button onclick="toggleDrawer(false)" style="background:none;border:none;color:var(--muted);font-size:1.2rem;cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
+  </div>
+  <button class="drawer-item active" id="drawerBtn-operacoes" onclick="selectDrawerTab('operacoes','⚡ Operações')"><i class="fa-solid fa-bolt"></i> Operações</button>
+  <button class="drawer-item" id="drawerBtn-remote" onclick="selectDrawerTab('remote','🎮 Controle Remoto')"><i class="fa-solid fa-gamepad"></i> Controle Remoto</button>
+  <button class="drawer-item" id="drawerBtn-relatorios" onclick="selectDrawerTab('relatorios','📊 Relatórios & Finanças')"><i class="fa-solid fa-chart-line"></i> Relatórios & Finanças</button>
+  <button class="drawer-item" id="drawerBtn-grupos" onclick="selectDrawerTab('grupos','👥 Grupos & Tabelas')"><i class="fa-solid fa-users"></i> Grupos & Tabelas</button>
+  <button class="drawer-item" id="drawerBtn-crm" onclick="selectDrawerTab('crm','🛠️ Clientes & Suporte Hub')"><i class="fa-solid fa-users-gear"></i> Clientes & Suporte Hub</button>
+</aside>
+<script>
+function toggleDrawer(force) {
+  const d = document.getElementById('navDrawer');
+  const o = document.getElementById('navOverlay');
+  if (!d || !o) return;
+  const open = force !== undefined ? force : !d.classList.contains('open');
+  d.classList.toggle('open', open);
+  o.classList.toggle('open', open);
+}
+function selectDrawerTab(tabId, label) {
+  if (typeof switchTab === 'function') switchTab(tabId);
+  document.querySelectorAll('.drawer-item').forEach(el => el.classList.remove('active'));
+  const btn = document.getElementById('drawerBtn-' + tabId);
+  if (btn) btn.classList.add('active');
+  const pill = document.getElementById('activeTabPill');
+  if (pill && label) pill.textContent = label;
+  toggleDrawer(false);
+}
+</script>
 
 <div class="container">
 
