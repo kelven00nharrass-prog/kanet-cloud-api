@@ -217,6 +217,8 @@ body::after { content: ''; position: fixed; width: 600px; height: 600px; border-
   border-color: rgba(0, 240, 255, 0.35);
 }
 .drawer-item i { width: 20px; text-align: center; font-size: 1rem; }
+#tab-operacoes .card.collapsed > *:not(:first-child) { display: none !important; }
+#tab-operacoes .card > *:first-child { cursor: pointer; user-select: none; }
 </style>
 </head>
 <body>
@@ -284,6 +286,13 @@ function selectDrawerTab(tabId, label) {
   if (pill && label) pill.textContent = label;
   toggleDrawer(false);
 }
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('#tab-operacoes .card').forEach(card => {
+    card.classList.add('collapsed');
+    const hdr = card.firstElementChild;
+    if (hdr) hdr.addEventListener('click', () => card.classList.toggle('collapsed'));
+  });
+});
 </script>
 
 <div class="container">
