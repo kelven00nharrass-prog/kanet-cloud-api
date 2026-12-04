@@ -359,8 +359,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const collapseDeviceActions = () => {
     document.querySelectorAll('.device-card').forEach(card => {
       if (card.dataset.cleanInit) return;
-      const box = card.querySelector('[class*="manuseio"], [class*="actions"], .device-actions');
-      const target = box || Array.from(card.children).find(el => el.textContent && el.textContent.includes('MANUSEIO DO CELULAR'));
+      const target = Array.from(card.querySelectorAll('div')).find(el =>
+        el.firstElementChild && /MANUSEIO DO CELULAR/i.test(el.firstElementChild.textContent || '')
+      );
       if (target) {
         card.dataset.cleanInit = '1';
         target.classList.add('dev-actions-hidden');
