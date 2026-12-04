@@ -367,11 +367,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const sp = document.getElementById('kanetSplash');
     if (sp) sp.classList.add('hide');
   }, 1700);
-  document.querySelectorAll('#tab-operacoes .card').forEach(card => {
+  document.querySelectorAll('#tab-operacoes .card, #tab-operacoes .section-box, #tab-operacoes > .grid-2 > div').forEach(card => {
     card.classList.add('collapsed');
     const hdr = card.firstElementChild;
     if (hdr) hdr.addEventListener('click', () => card.classList.toggle('collapsed'));
   });
+  const acoesEl = Array.from(document.querySelectorAll('#tab-operacoes > div')).find(el => /AÇÕES RÁPIDAS/i.test(el.textContent || '') && el.children.length <= 3);
+  if (acoesEl && acoesEl.children.length >= 2) {
+    acoesEl.classList.add('card', 'collapsed');
+    acoesEl.firstElementChild.style.cursor = 'pointer';
+    acoesEl.firstElementChild.addEventListener('click', () => acoesEl.classList.toggle('collapsed'));
+  }
   const collapseDeviceActions = () => {
     document.querySelectorAll('.device-card').forEach(card => {
       if (card.dataset.cleanInit) return;
