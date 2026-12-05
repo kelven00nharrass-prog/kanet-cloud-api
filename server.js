@@ -287,17 +287,25 @@ app.post('/api/send/manual', async (req, res) => {
     const orderId = `MANUAL-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const timestamp = new Date().toISOString();
 
+    const modoLower = String(modo || 'diario').toLowerCase().trim();
+    const isSaldoManual = modoLower === 'saldo' || modoLower === 'credito' || modoLower === 'saldo_ussd';
+    const rawBodyValor = Number(req.body.valor ?? req.body.valor_pago);
+    let calcValor = (!isNaN(rawBodyValor) && rawBodyValor > 0) ? rawBodyValor : getValorFromMb(qtyMb, modoLower);
+    if ((!calcValor || isNaN(calcValor) || calcValor <= 0) && isSaldoManual) {
+      calcValor = qtyMb;
+    }
+
     const orderDoc = {
       orderId,
       id: orderId,
       numero: numLimpo,
       quantidade: qtyMb,
-      valor: getValorFromMb(qtyMb, modo),
-      valor_pago: getValorFromMb(qtyMb, modo),
-      modo: modo.toLowerCase(),
+      valor: calcValor,
+      valor_pago: calcValor,
+      modo: modoLower,
       targetPort: porta ? Number(porta) : null,
       remetente: 'Admin Master (Manual)',
-      input_val: req.body.input_val || (modo === 'mensal' ? '1' : ''),
+      input_val: req.body.input_val || (modoLower === 'mensal' ? '1' : ''),
       status: 'pending',
       createdAt: timestamp,
       updatedAt: timestamp
@@ -317,12 +325,13 @@ app.post('/api/send/manual', async (req, res) => {
       db.collection('orders').doc(orderId).set(orderDoc).catch(e => console.warn('Firebase manual order save err:', e.message));
     }
 
-    console.log(`?? [ENVIO MANUAL] Ordem ${orderId} criada pelo Admin: ${qtyMb}MB (${modo}) para ${numLimpo}`);
+    const unitLabel = isSaldoManual ? 'MT' : 'MB';
+    console.log(`?? [ENVIO MANUAL] Ordem ${orderId} criada pelo Admin: ${qtyMb}${unitLabel} (${modoLower}) | Valor: ${calcValor} MT para ${numLimpo}`);
 
     return res.status(200).json({
       success: true,
       orderId,
-      message: `Pacote de ${qtyMb}MB (${modo}) despachado com sucesso para ${numLimpo}!`
+      message: `Pacote de ${qtyMb}${unitLabel} (${modoLower}) despachado com sucesso para ${numLimpo}!`
     });
   } catch (err) {
     console.error('? [ENVIO MANUAL ERRO]:', err);
@@ -3159,7 +3168,14 @@ app.get('/api/admin/reports', async (req, res) => {
       const parentKey = o.parentOrderId || o.orderId || o.id;
       if (parentKey && o.isSplit) seenSplitParents.add(parentKey);
 
-      const rawVal = isChildSplit ? 0 : (Number(o.valor || o.valor_pago) || 0);
+      let orderValor = Number(o.valor || o.valor_pago) || 0;
+      if (!isChildSplit && orderValor <= 0) {
+        orderValor = getValorFromMb(o.quantidade, o.modo);
+        if (orderValor <= 0 && isSaldoDireto) {
+          orderValor = Number(o.quantidade) || 0;
+        }
+      }
+      const rawVal = isChildSplit ? 0 : orderValor;
       totalFaturadoMT += rawVal;
 
       if (isSaldoDireto) {
@@ -3210,11 +3226,16 @@ app.get('/api/admin/reports', async (req, res) => {
     const historicoFormatado = completed.slice(-30).reverse().map(o => {
       const qty = Number(o.quantidade) || 0;
       const isChild = (o.isSplit && Number(o.splitPart || 1) > 1) || /-(?:P\d+|RESTANTE)$/i.test(String(o.orderId || o.id || ''));
+      let histVal = Number(o.valor || o.valor_pago || 0);
+      if (!isChild && histVal <= 0) {
+        histVal = getValorFromMb(qty, o.modo);
+        if (histVal <= 0 && isSaldoOrder(o)) histVal = qty;
+      }
       return {
         id: o.orderId || o.id || '',
         numero: o.numero || '',
         volume: formatOrderVolume(o, qty),
-        valor: isChild ? 0 : Number(o.valor || o.valor_pago || 0),
+        valor: isChild ? 0 : histVal,
         status: o.status || 'completed',
         timestamp: new Date(o.completedAt || o.createdAt || 0).getTime(),
         port: Number(o.assignedToPort || o.targetPort || 0)
@@ -5005,11 +5026,12 @@ function getMbFromValor(valor) {
   // 1. Tentar ler do bot_config.js (todas as categorias)
   try {
     const cfg = (baileysEngine && baileysEngine.DYN_CFG) ? baileysEngine.DYN_CFG : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
-    if (m === 'saldo' || m === 'credito') {
+    if (m === 'saldo' || m === 'credito' || m === 'saldo_ussd') {
       const tabSaldo = cfg.TABELAS_FORNECIMENTO || {};
       for (const [valorStr, plan] of Object.entries(tabSaldo)) {
         const pMb = Number(plan.quantidade_mb || plan.quantidade || 0);
-        if (pMb === numMb) return Number(valorStr);
+        const vParsed = Number(valorStr);
+        if (pMb === numMb && !isNaN(vParsed) && vParsed > 0) return vParsed;
       }
       return numMb;
     }
@@ -5101,11 +5123,12 @@ function getValorFromMb(mb, modo = 'diario') {
 
   try {
     const cfg = (baileysEngine && baileysEngine.DYN_CFG) ? baileysEngine.DYN_CFG : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
-    if (m === 'saldo' || m === 'credito') {
+    if (m === 'saldo' || m === 'credito' || m === 'saldo_ussd') {
       const tabSaldo = cfg.TABELAS_FORNECIMENTO || {};
       for (const [valorStr, plan] of Object.entries(tabSaldo)) {
         const pMb = Number(plan.quantidade_mb || plan.quantidade || 0);
-        if (pMb === numMb) return Number(valorStr);
+        const vParsed = Number(valorStr);
+        if (pMb === numMb && !isNaN(vParsed) && vParsed > 0) return vParsed;
       }
       return numMb;
     }
