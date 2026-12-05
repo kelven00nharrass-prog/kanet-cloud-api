@@ -4935,7 +4935,10 @@ async function startWhatsApp(orderCallback, db = null) {
                             continue;
                         }
                         const promoLink = linkMatchNums[0];
-                        const semLinkNums = restoNums.replace(promoLink, ' ');
+                        const semLinkNumsRaw = restoNums.replace(promoLink, ' ');
+                        const precoNumsMatch = semLinkNumsRaw.match(/(\d+(?:[.,]\d+)?)\s*mt\b/i);
+                        const preco1GbNums = precoNumsMatch ? precoNumsMatch[1].replace(',', '.') : '26';
+                        const semLinkNums = precoNumsMatch ? semLinkNumsRaw.replace(precoNumsMatch[0], ' ') : semLinkNumsRaw;
                         const matchesNums = semLinkNums.match(/(?:\+?258)?\s*8[2-7](?:[\s-]?\d){7}/g) || [];
                         const alvosMapNums = new Map();
                         for (const raw of matchesNums) {
@@ -4954,12 +4957,12 @@ async function startWhatsApp(orderCallback, db = null) {
                         const msgConviteNums =
                             `🔥 *PROMOÇÃO RELÂMPAGO (2 DIAS)* ⚡\n\n` +
                             `Olá! Temos uma promoção especial válida por *apenas 2 dias*:\n` +
-                            `📦 *1 GB por apenas 26 MT!*\n\n` +
+                            `📦 *1 GB por apenas ${preco1GbNums} MT!*\n\n` +
                             `⚠️ *Atenção:* Esta promoção funciona *somente dentro deste grupo*:\n` +
                             `👉 ${promoLink}`;
 
                         convitePromoAtivo = true;
-                        await reply(`🚀 *ENVIO PARA LISTA INICIADO!*\n📲 *Contactos:* *${alvosNums.length}*\n⏱️ *Ritmo:* 1 convite a cada 8-14s`);
+                        await reply(`🚀 *ENVIO PARA LISTA INICIADO!*\n📦 *Oferta:* *1 GB = ${preco1GbNums} MT*\n📲 *Contactos:* *${alvosNums.length}*\n⏱️ *Ritmo:* 1 convite a cada 8-14s`);
 
                         (async () => {
                             let enviados = 0;
@@ -4999,15 +5002,18 @@ async function startWhatsApp(orderCallback, db = null) {
                                 '⚠️ Informe o **link do grupo da promoção** e os grupos de origem.\n\n' +
                                 '1️⃣ Primeiro envie `.listargrupos` para ver os números dos grupos.\n' +
                                 '2️⃣ Depois envie:\n' +
-                                '`.convidar https://chat.whatsapp.com/SEULINK 1,2 50`\n' +
-                                '_(onde `1,2` são os grupos de origem ou `todos`, e `50` é o máximo de contactos — opcional)_'
+                                '`.convidar https://chat.whatsapp.com/SEULINK 1,2 25mt 50`\n' +
+                                '_(onde `1,2` são os grupos de origem ou `todos`, `25mt` é o preço de 1GB — opcional, padrão 26mt — e `50` é o máximo de contactos — opcional)_'
                             );
                             continue;
                         }
 
                         const promoLink = linkMatch[0];
                         const promoCode = linkMatch[1];
-                        const semLink = restoCmd.replace(promoLink, ' ').replace(/\|/g, ' ').replace(/\s*,\s*/g, ',').trim();
+                        const semLinkRaw = restoCmd.replace(promoLink, ' ').replace(/\|/g, ' ');
+                        const precoMatch = semLinkRaw.match(/(\d+(?:[.,]\d+)?)\s*mt\b/i);
+                        const preco1Gb = precoMatch ? precoMatch[1].replace(',', '.') : '26';
+                        const semLink = (precoMatch ? semLinkRaw.replace(precoMatch[0], ' ') : semLinkRaw).replace(/\s*,\s*/g, ',').trim();
                         const partes = semLink.split(/\s+/).filter(Boolean);
                         const origemArg = (partes[0] || 'todos').trim();
                         const limiteArg = partes[1] && /^\d+$/.test(partes[1]) ? parseInt(partes[1], 10) : 0;
@@ -5077,13 +5083,14 @@ async function startWhatsApp(orderCallback, db = null) {
                             const msgConvite =
                                 `🔥 *PROMOÇÃO RELÂMPAGO (2 DIAS)* ⚡\n\n` +
                                 `Olá! Temos uma promoção especial válida por *apenas 2 dias*:\n` +
-                                `📦 *1 GB por apenas 26 MT!*\n\n` +
+                                `📦 *1 GB por apenas ${preco1Gb} MT!*\n\n` +
                                 `⚠️ *Atenção:* Esta promoção funciona *somente dentro deste grupo*:\n` +
                                 `👉 ${promoLink}`;
 
                             convitePromoAtivo = true;
                             await reply(
                                 `🚀 *CAMPANHA DE CONVITES INICIADA!*\n━━━━━━━━━━━━━━━━━━\n` +
+                                `📦 *Oferta:* *1 GB = ${preco1Gb} MT*\n` +
                                 `👥 *Grupos de origem:* ${gruposSelecionados.map(g => g.subject).join(', ')}\n` +
                                 `📲 *Contactos a convidar:* *${alvos.length}*\n` +
                                 `⏱️ *Ritmo seguro:* 1 convite a cada 8-14 segundos (anti-banimento)\n\n` +
