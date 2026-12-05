@@ -2284,6 +2284,53 @@ app.post('/api/devices/:port/tasks/:orderId/result', async (req, res) => {
         }
       }
 
+      // Notificar Grupo de Notificações sobre conclusão (evitando duplicação com heartbeat)
+      if ((baileysEngine || baileysFornecimento) && !order.groupNotified) {
+        order.groupNotified = true;
+        const gRawQty = Number(order.quantidade) || 1024;
+        const gVolStr = (order.modo === 'saldo' || order.modo === 'credito' || order.tipo === 'saldo' || Number(port) === 8777)
+          ? `${gRawQty} MT`
+          : (gRawQty < 1024 ? `${gRawQty} MB` : `${(gRawQty / 1024).toFixed(gRawQty % 1024 === 0 ? 0 : 1)} GB`);
+        const gHora = new Date().toLocaleTimeString('pt-PT', { timeZone: 'Africa/Maputo' });
+        if (order.isSplit && order.splitPart === 1) {
+          notificarGrupoOrdem(order, 'notif',
+            `⚡ *1ª PARTE ENTREGUE (1/2)* 📦\n` +
+            `━━━━━━━━━━━━━━━━━━\n` +
+            `🔑 *Ref:* \`${orderId}\`\n` +
+            `📲 *Destino:* *${order.numero || '?'}*\n` +
+            `📦 *Volume:* *${gVolStr}* (Total: ${order.splitTotalMb} MB)\n` +
+            `📱 *Porta:* Celular ${port}\n` +
+            `🕒 *Hora:* ${gHora}\n` +
+            `━━━━━━━━━━━━━━━━━━\n` +
+            `⏳ *Status:* 1ª parte entregue! 2ª parte (${order.splitOtherPartMb} MB) liberada para envio imediato.`
+          );
+        } else if (order.isSplit && order.splitPart === 2) {
+          notificarGrupoOrdem(order, 'notif',
+            `🎉 *PACOTE 100% CONCLUÍDO (2/2)* ⚡\n` +
+            `━━━━━━━━━━━━━━━━━━\n` +
+            `🔑 *Ref:* \`${orderId}\`\n` +
+            `📲 *Destino:* *${order.numero || '?'}*\n` +
+            `📦 *Volume:* *${gVolStr}* (Total: ${order.splitTotalMb} MB)\n` +
+            `📱 *Porta:* Celular ${port}\n` +
+            `🕒 *Hora:* ${gHora}\n` +
+            `━━━━━━━━━━━━━━━━━━\n` +
+            `✅ *Status:* Pedido dividido totalmente finalizado com sucesso!`
+          );
+        } else {
+          notificarGrupoOrdem(order, 'notif',
+            `✅ *PACOTE ATIVADO COM SUCESSO!* ⚡\n` +
+            `━━━━━━━━━━━━━━━━━━\n` +
+            `🔑 *Ref:* \`${orderId}\`\n` +
+            `📲 *Destino:* *${order.numero || '?'}*\n` +
+            `📦 *Volume:* *${gVolStr}*\n` +
+            `📱 *Porta:* Celular ${port}\n` +
+            `🕒 *Hora:* ${gHora}\n` +
+            `━━━━━━━━━━━━━━━━━━\n` +
+            `🚀 *Status:* Concluído e confirmado pela operadora`
+          );
+        }
+      }
+
       // Notificar cliente no WhatsApp caso ainda não tenha sido notificado
       if (!order.notified && baileysEngine) {
         let clientJid = order.jid || null;
