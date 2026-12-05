@@ -4922,14 +4922,14 @@ async function startWhatsApp(orderCallback, db = null) {
                     }
 
                     // ── 8E2. ENVIAR CONVITES PARA LISTA MANUAL DE NÚMEROS ────
-                    if (cleanText.startsWith('.convidar_nums ') || cleanText.startsWith('!convidar_nums ')) {
+                    if (cleanText === '.convidar_nums' || cleanText.startsWith('.convidar_nums ') || cleanText === '!convidar_nums' || cleanText.startsWith('!convidar_nums ') || cleanText === '/convidar_nums' || cleanText.startsWith('/convidar_nums ')) {
                         if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
                         if (convitePromoAtivo) {
                             await reply('⏳ Já existe uma campanha de convites em andamento. Envie `.pararconvites` para cancelar antes de iniciar outra.');
                             continue;
                         }
                         const restoNums = text.replace(/^[.!/]convidar_nums\s*/i, '').trim();
-                        const linkMatchNums = restoNums.match(/https?:\/\/chat\.whatsapp\.com\/([A-Za-z0-9_-]+)/i);
+                        const linkMatchNums = restoNums.match(/https?:\/\/chat\.whatsapp\.com\/([A-Za-z0-9_-]+)(?:\?[^\s]*)?/i);
                         if (!linkMatchNums) {
                             await reply('⚠️ Informe o link do grupo e os números.\nExemplo: `.convidar_nums https://chat.whatsapp.com/SEULINK 841234567 851234567`');
                             continue;
@@ -4985,7 +4985,7 @@ async function startWhatsApp(orderCallback, db = null) {
                     }
 
                     // ── 8E. ENVIAR CONVITES DA PROMOÇÃO PARA CONTACTOS DE GRUPOS ──
-                    if (cleanText === '.convidar' || cleanText.startsWith('.convidar ') || cleanText === '!convidar' || cleanText.startsWith('!convidar ')) {
+                    if (cleanText === '.convidar' || cleanText.startsWith('.convidar ') || cleanText === '!convidar' || cleanText.startsWith('!convidar ') || cleanText === '/convidar' || cleanText.startsWith('/convidar ')) {
                         if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
                         if (convitePromoAtivo) {
                             await reply('⏳ Já existe uma campanha de convites em andamento. Envie `.pararconvites` para cancelar antes de iniciar outra.');
@@ -4993,7 +4993,7 @@ async function startWhatsApp(orderCallback, db = null) {
                         }
 
                         const restoCmd = text.replace(/^[.!/]convidar\s*/i, '').trim();
-                        const linkMatch = restoCmd.match(/https?:\/\/chat\.whatsapp\.com\/([A-Za-z0-9_-]+)/i);
+                        const linkMatch = restoCmd.match(/https?:\/\/chat\.whatsapp\.com\/([A-Za-z0-9_-]+)(?:\?[^\s]*)?/i);
                         if (!linkMatch) {
                             await reply(
                                 '⚠️ Informe o **link do grupo da promoção** e os grupos de origem.\n\n' +
@@ -5007,7 +5007,7 @@ async function startWhatsApp(orderCallback, db = null) {
 
                         const promoLink = linkMatch[0];
                         const promoCode = linkMatch[1];
-                        const semLink = restoCmd.replace(promoLink, '').replace(/\|/g, ' ').trim();
+                        const semLink = restoCmd.replace(promoLink, ' ').replace(/\|/g, ' ').replace(/\s*,\s*/g, ',').trim();
                         const partes = semLink.split(/\s+/).filter(Boolean);
                         const origemArg = (partes[0] || 'todos').trim();
                         const limiteArg = partes[1] && /^\d+$/.test(partes[1]) ? parseInt(partes[1], 10) : 0;
