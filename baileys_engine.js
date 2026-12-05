@@ -3895,6 +3895,38 @@ async function startWhatsApp(orderCallback, db = null) {
                         continue;
                     }
 
+                    // ── 2A. COMANDO .limpartabela (REMOVER CATEGORIA DA TABELA) ──
+                    if (/^[.!/]limpartabela\b/i.test(cleanText)) {
+                        if (!senderIsMaster) {
+                            await reply('🚫 *ACESSO NEGADO*\n━━━━━━━━━━━━━━━━━━━\n⚠️ Comando restrito ao Administrador Master.');
+                            continue;
+                        }
+                        const arg = cleanText.replace(/^[.!/]limpartabela\s*/i, '').trim().toLowerCase();
+                        let cat = '';
+                        if (/diar|diár|24/.test(arg)) cat = '24hrs';
+                        else if (/seman/.test(arg)) cat = 'semanal';
+                        else if (/mens/.test(arg)) cat = 'mensal';
+                        else if (/ilimit|top/.test(arg)) cat = 'ilimitado';
+                        else if (/sald/.test(arg)) cat = 'saldo';
+
+                        if (!cat) {
+                            await reply('💡 *Uso:* `.limpartabela [24hrs | semanal | mensal | ilimitado | saldo]`\n_Exemplo:_ `.limpartabela semanal`');
+                            continue;
+                        }
+
+                        if (jid.endsWith('@g.us') && DYN_CFG.TABELAS_GRUPO && DYN_CFG.TABELAS_GRUPO[jid]?.TABELAS) {
+                            DYN_CFG.TABELAS_GRUPO[jid].TABELAS[cat] = {};
+                            salvarBotConfig();
+                            await reply(`🧹 Categoria *${cat}* removida da tabela exclusiva deste grupo!`);
+                        } else {
+                            if (!DYN_CFG.TABELAS) DYN_CFG.TABELAS = {};
+                            DYN_CFG.TABELAS[cat] = {};
+                            salvarBotConfig();
+                            await reply(`🧹 Categoria *${cat}* removida da tabela geral! Os pacotes dessa categoria não serão mais exibidos nem vendidos até você adicioná-los novamente com \`.addtabela\`.`);
+                        }
+                        continue;
+                    }
+
                     // ── 2. COMANDO .addtabela e .addtabelagrupo (ADMIN MASTER) ──
                     const ehCmdAddTabela = cleanText.startsWith('.addtabela') || cleanText.startsWith('!addtabela') ||
                         cleanText.startsWith('.addtabelagrupo') || cleanText.startsWith('!addtabelagrupo');
