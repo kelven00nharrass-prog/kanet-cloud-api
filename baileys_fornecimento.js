@@ -1033,21 +1033,39 @@ async function startWhatsApp(orderCallback, db = null) {
                         await sendAccessDenied(msg, senderJid);
                         continue;
                     }
-                    const alvo = text.replace(/^[.!/](?:zerar|limpar)carteira\s+/i, '').replace(/\D/g, '');
+                    const targets = new Set();
+                    const rawAlvo = text.replace(/^[.!/](?:zerar|limpar)carteira\s+/i, '').replace(/\D/g, '');
+                    if (rawAlvo) targets.add(rawAlvo);
+                    const mentioned = msg.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
+                    for (const mJid of mentioned) {
+                        const d = String(mJid).split('@')[0].split(':')[0].replace(/\D/g, '');
+                        if (d) targets.add(d);
+                        try {
+                            const pn = await sock?.signalRepository?.lidMapping?.getPNForLID?.(mJid);
+                            if (pn) {
+                                const pd = String(pn).split('@')[0].split(':')[0].replace(/\D/g, '');
+                                if (pd) targets.add(pd);
+                            }
+                        } catch (_) {}
+                    }
                     let removidos = 0;
-                    if (alvo) {
+                    if (targets.size > 0) {
                         for (const k of Array.from(carteiraFornecimento.keys())) {
-                            if (k.includes(alvo) || alvo.includes(k)) {
-                                carteiraFornecimento.delete(k);
-                                removidos++;
+                            for (const t of targets) {
+                                if (k.includes(t) || t.includes(k)) {
+                                    carteiraFornecimento.delete(k);
+                                    removidos++;
+                                    break;
+                                }
                             }
                         }
                         salvarCarteiras();
                     }
+                    const labelAlvo = rawAlvo || (mentioned[0] ? `@${String(mentioned[0]).split('@')[0]}` : '?');
                     await sock.sendMessage(senderJid, {
                         text: removidos > 0
-                            ? `🧹 Carteira(s) correspondente(s) a \`${alvo}\` zerada(s) (${removidos} registo(s)).`
-                            : `ℹ️ Nenhum saldo de carteira encontrado para \`${alvo}\`.`
+                            ? `🧹 Carteira(s) correspondente(s) a \`${labelAlvo}\` zerada(s) (${removidos} registo(s)).`
+                            : `ℹ️ Nenhum saldo de carteira encontrado para \`${labelAlvo}\`.`
                     }, { quoted: msg });
                     continue;
                 }
