@@ -1782,6 +1782,7 @@ function processarAddTabelaCompleta(corpo, targetJid = null) {
         const isPackageLine = Boolean(priceMatch && sizeMatch);
 
         if (!isPackageLine) {
+            if (/RENOV[AÁ]V|FASEAD|INTERATIV/i.test(line)) { currentSection = null; continue; }
             if (/DI[AÁ]R/i.test(line)) { currentSection = '24hrs'; continue; }
             if (/SEMAN/i.test(line)) { currentSection = 'semanal'; continue; }
             if (/MENS/i.test(line)) { currentSection = 'mensal'; continue; }
