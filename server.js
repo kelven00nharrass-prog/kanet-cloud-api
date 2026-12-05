@@ -1248,6 +1248,23 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
 
           // Se for modo diário e o celular atual N�O tiver saldo suficiente para cobrir o pedido inteiro:
           if (isDiarioMode && orderMb > availableMb) {
+            // Se existir outro celular online, livre e apto com saldo suficiente para cobrir o pedido inteiro,
+            // não dividir agora — deixar esse celular pegar o pedido completo!
+            const hasFullCapablePort = Object.values(inMemoryDevices).some(d => {
+              if (!d || !d.porta) return false;
+              const dPort = Number(d.porta);
+              if (dPort === port) return false;
+              const dLastSeen = new Date(d.lastSeen || 0).getTime();
+              const dOnline = (Date.now() - dLastSeen) < 90000;
+              if (!dOnline || !isDeviceApto(d) || d.isBusy || d.pending_order) return false;
+              if (!isPortCompatibleWithModo(dPort, order.modo)) return false;
+              if (order.failedPorts && order.failedPorts.includes(dPort)) return false;
+              return getDeviceAvailableMb(d) >= orderMb;
+            });
+            if (hasFullCapablePort) {
+              continue;
+            }
+
             // Tentar divisão inteligente se este celular tiver pelo menos MIN_TRANSFER_MB (100MB) e sobra >= 100MB:
             // FIX: Permitir re-split mesmo em pedidos isSplit=true (ex: camada diaria do mensal/tudo-top)
             //    A flag isSplit indica apenas que eh uma fatia de um pedido maior; ela mesma pode ser
