@@ -219,6 +219,8 @@ body::after {
 .main-workspace {
   flex: 1;
   min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
 }
@@ -816,10 +818,10 @@ body::after {
     <span style="font-weight:800;color:var(--cyan);font-size:1.05rem;"><i class="fa-solid fa-bars"></i> MENU KA-NET</span>
     <button onclick="toggleDrawer(false)" style="background:none;border:none;color:var(--muted);font-size:1.2rem;cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
   </div>
-  <button class="drawer-item active" id="drawerBtn-operacoes" onclick="selectDrawerTab('operacoes','Painel de Operações')"><i class="fa-solid fa-table-cells-large"></i> Operações</button>
-  <button class="drawer-item" onclick="goToOpSection('sendPanel','Envio Manual')"><i class="fa-solid fa-paper-plane"></i> Envio Manual</button>
-  <button class="drawer-item" onclick="goToOpSection('queuePanel','Filas &amp; Logs')"><i class="fa-solid fa-list-check"></i> Filas &amp; Logs</button>
-  <button class="drawer-item" onclick="goToOpSection('devicesGrid','Dispositivos')"><i class="fa-solid fa-mobile-screen-button"></i> Dispositivos</button>
+  <button class="drawer-item active" id="drawerBtn-operacoes" onclick="openOpView('overview','Painel de Operações')"><i class="fa-solid fa-table-cells-large"></i> Operações</button>
+  <button class="drawer-item" id="drawerBtn-envio" onclick="openOpView('send','Envio Manual')"><i class="fa-solid fa-paper-plane"></i> Envio Manual</button>
+  <button class="drawer-item" id="drawerBtn-filas" onclick="openOpView('queue','Filas &amp; Logs')"><i class="fa-solid fa-list-check"></i> Filas &amp; Logs</button>
+  <button class="drawer-item" id="drawerBtn-dispositivos" onclick="openOpView('devices','Dispositivos')"><i class="fa-solid fa-mobile-screen-button"></i> Dispositivos</button>
   <div class="sidebar-divider"></div>
   <button class="drawer-item" id="drawerBtn-remote" onclick="selectDrawerTab('remote','Controle Remoto')"><i class="fa-solid fa-gamepad"></i> Controle Remoto</button>
   <button class="drawer-item" id="drawerBtn-relatorios" onclick="selectDrawerTab('relatorios','Relatórios &amp; Finanças')"><i class="fa-solid fa-chart-line"></i> Relatórios &amp; Finanças</button>
@@ -840,16 +842,16 @@ body::after {
       </div>
 
       <nav class="sidebar-nav">
-        <button class="side-item active" id="sideBtn-operacoes" onclick="selectDrawerTab('operacoes','Painel de Operações')">
+        <button class="side-item active" id="sideBtn-operacoes" onclick="openOpView('overview','Painel de Operações')">
           <i class="fa-solid fa-table-cells-large"></i><span>Operações</span>
         </button>
-        <button class="side-item" id="sideBtn-envio" onclick="goToOpSection('sendPanel','Envio Manual')">
+        <button class="side-item" id="sideBtn-envio" onclick="openOpView('send','Envio Manual')">
           <i class="fa-solid fa-paper-plane"></i><span>Envio Manual</span>
         </button>
-        <button class="side-item" id="sideBtn-filas" onclick="goToOpSection('queuePanel','Filas &amp; Logs')">
+        <button class="side-item" id="sideBtn-filas" onclick="openOpView('queue','Filas &amp; Logs')">
           <i class="fa-solid fa-list-check"></i><span>Filas &amp; Logs</span>
         </button>
-        <button class="side-item" id="sideBtn-dispositivos" onclick="goToOpSection('devicesGrid','Dispositivos')">
+        <button class="side-item" id="sideBtn-dispositivos" onclick="openOpView('devices','Dispositivos')">
           <i class="fa-solid fa-mobile-screen-button"></i><span>Dispositivos</span>
         </button>
         <div class="sidebar-divider"></div>
@@ -939,17 +941,40 @@ function selectDrawerTab(tabId, label) {
   if (pt && label) pt.textContent = label;
   toggleDrawer(false);
 }
-function goToOpSection(targetId, label) {
-  selectDrawerTab('operacoes', 'Painel de Operações');
-  setTimeout(() => {
-    const el = document.getElementById(targetId);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      el.style.transition = 'box-shadow 0.4s ease';
-      el.style.boxShadow = '0 0 0 2px rgba(0, 240, 255, 0.55), 0 0 28px rgba(0, 240, 255, 0.2)';
-      setTimeout(() => { el.style.boxShadow = ''; }, 1400);
-    }
-  }, 80);
+function openOpView(view, label) {
+  if (typeof switchTab === 'function') switchTab('operacoes');
+  document.querySelectorAll('.drawer-item, .side-item').forEach(el => el.classList.remove('active'));
+  const mapBtn = {
+    overview: 'operacoes',
+    send: 'envio',
+    queue: 'filas',
+    devices: 'dispositivos'
+  };
+  const key = mapBtn[view] || 'operacoes';
+  const dBtn = document.getElementById('drawerBtn-' + key);
+  const sBtn = document.getElementById('sideBtn-' + key);
+  if (dBtn) dBtn.classList.add('active');
+  if (sBtn) sBtn.classList.add('active');
+
+  const pt = document.getElementById('pageTitle');
+  if (pt && label) pt.textContent = label;
+  const pill = document.getElementById('activeTabPill');
+  if (pill && label) pill.textContent = label;
+
+  const kpis = document.getElementById('opSecKpis');
+  const actions = document.getElementById('opSecActions');
+  const devices = document.getElementById('opSecDevices');
+  const queue = document.getElementById('opSecQueue');
+  const send = document.getElementById('opSecSend');
+
+  if (kpis) kpis.style.display = (view === 'overview') ? '' : 'none';
+  if (actions) actions.style.display = (view === 'overview') ? '' : 'none';
+  if (devices) devices.style.display = (view === 'overview' || view === 'devices') ? '' : 'none';
+  if (queue) queue.style.display = (view === 'queue') ? '' : 'none';
+  if (send) send.style.display = (view === 'send') ? '' : 'none';
+
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  toggleDrawer(false);
 }
 function updateLiveClock() {
   const el = document.getElementById('liveClock');
@@ -963,6 +988,7 @@ function updateLiveClock() {
 document.addEventListener('DOMContentLoaded', () => {
   updateLiveClock();
   setInterval(updateLiveClock, 1000);
+  openOpView('overview', 'Painel de Operações');
   setTimeout(() => {
     const sp = document.getElementById('kanetSplash');
     if (sp) sp.classList.add('hide');
@@ -978,7 +1004,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <div id="tab-operacoes" class="tab-content active">
     
     <!-- METRICS ROW (4 ANIMATED KPI CARDS) -->
-    <div class="grid-4">
+    <div class="grid-4" id="opSecKpis">
       <div class="card kpi-card kpi-emerald">
         <div class="kpi-top">
           <div>
@@ -1039,50 +1065,53 @@ document.addEventListener('DOMContentLoaded', () => {
     </div>
 
     <!-- ACTION BUTTONS -->
-    <div class="actions-row">
+    <div class="actions-row" id="opSecActions">
       <button class="btn btn-primary" onclick="reloadAll()"><i class="fa-solid fa-rotate"></i> Atualizar Tudo</button>
       <button class="btn btn-warn" onclick="showQr(true)"><i class="fa-solid fa-qrcode"></i> Ver QR Code</button>
       <button class="btn btn-success" onclick="clearCompletedQueue()"><i class="fa-solid fa-broom"></i> Limpar Concluídos</button>
       <button class="btn btn-danger" onclick="clearQueue()"><i class="fa-solid fa-trash"></i> Limpar Fila</button>
-      <button class="btn btn-primary" onclick="goToOpSection('sendPanel','Painel de Operações')"><i class="fa-solid fa-paper-plane"></i> Envio Manual</button>
+      <button class="btn btn-primary" onclick="openOpView('send','Envio Manual')"><i class="fa-solid fa-paper-plane"></i> Envio Manual</button>
       <button class="btn btn-purple" onclick="restartBot()"><i class="fa-solid fa-power-off"></i> Reiniciar Bot</button>
     </div>
 
     <!-- DEVICES -->
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px">
-      <div class="section-title" style="margin-bottom:0"><i class="fa-solid fa-mobile-screen-button"></i> Celulares Gateway USSD & Manuseio</div>
-      <div style="display:flex;gap:8px">
-        <button class="btn btn-sm btn-primary" onclick="loadDevices()"><i class="fa-solid fa-rotate"></i> Atualizar Celulares</button>
-        <button class="btn btn-sm btn-success" onclick="resetAllDevices()"><i class="fa-solid fa-unlock"></i> Libertar Todos</button>
+    <div id="opSecDevices">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px">
+        <div class="section-title" style="margin-bottom:0"><i class="fa-solid fa-mobile-screen-button"></i> Celulares Gateway USSD & Manuseio</div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-sm btn-primary" onclick="loadDevices()"><i class="fa-solid fa-rotate"></i> Atualizar Celulares</button>
+          <button class="btn btn-sm btn-success" onclick="resetAllDevices()"><i class="fa-solid fa-unlock"></i> Libertar Todos</button>
+        </div>
+      </div>
+      <div class="grid-devices" id="devicesGrid"><div style="text-align:center;padding:40px;color:var(--muted)"><i class="fa-solid fa-spinner fa-spin"></i> A carregar celulares...</div></div>
+    </div>
+
+    <!-- QUEUE (FULL WIDTH WHEN SELECTED) -->
+    <div id="opSecQueue" style="display:none">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+        <div class="section-title" style="margin-bottom:0"><i class="fa-solid fa-list-check"></i> Fila de Pedidos em Tempo Real</div>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-sm btn-primary" onclick="loadQueue()"><i class="fa-solid fa-rotate"></i> Atualizar</button>
+          <button class="btn btn-sm btn-danger" onclick="clearFailedOrders()" title="Limpar pedidos falhados"><i class="fa-solid fa-trash"></i> Limpar Falhados</button>
+        </div>
+      </div>
+
+      <!-- FILTROS RÁPIDOS DA FILA -->
+      <div id="queueFilterTabs" style="display:flex;gap:6px;margin-bottom:12px;overflow-x:auto;padding-bottom:4px">
+        <button class="btn btn-sm btn-primary" id="qf-all" onclick="setQueueFilter('all')">📋 Todos (<span id="qc-all">0</span>)</button>
+        <button class="btn btn-sm" id="qf-pending" onclick="setQueueFilter('pending')" style="background:rgba(245,158,11,.15);color:var(--yellow)">⏳ Pendentes (<span id="qc-pending">0</span>)</button>
+        <button class="btn btn-sm" id="qf-active" onclick="setQueueFilter('active')" style="background:rgba(168,85,247,.15);color:var(--purple)">⚡ Activos (<span id="qc-active">0</span>)</button>
+        <button class="btn btn-sm" id="qf-failed" onclick="setQueueFilter('failed')" style="background:rgba(239,68,68,.15);color:var(--red)">❌ Falhados (<span id="qc-failed">0</span>)</button>
+        <button class="btn btn-sm" id="qf-completed" onclick="setQueueFilter('completed')" style="background:rgba(16,185,129,.15);color:var(--green)">✅ Concluídos (<span id="qc-completed">0</span>)</button>
+      </div>
+
+      <div class="card" id="queuePanel" style="max-height:680px;overflow-y:auto;padding:16px">
+        <div style="text-align:center;color:var(--muted);padding:20px"><i class="fa-solid fa-spinner fa-spin"></i> A carregar fila...</div>
       </div>
     </div>
-    <div class="grid-devices" id="devicesGrid"><div style="text-align:center;padding:40px;color:var(--muted)"><i class="fa-solid fa-spinner fa-spin"></i> A carregar celulares...</div></div>
-
-    <!-- QUEUE & MANUAL SEND -->
-    <div class="grid-2">
-      <div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
-          <div class="section-title" style="margin-bottom:0"><i class="fa-solid fa-list-check"></i> Fila de Pedidos em Tempo Real</div>
-          <div style="display:flex;gap:6px">
-            <button class="btn btn-sm btn-primary" onclick="loadQueue()"><i class="fa-solid fa-rotate"></i> Atualizar</button>
-            <button class="btn btn-sm btn-danger" onclick="clearFailedOrders()" title="Limpar pedidos falhados"><i class="fa-solid fa-trash"></i> Limpar Falhados</button>
-          </div>
-        </div>
-
-        <!-- FILTROS RÁPIDOS DA FILA -->
-        <div id="queueFilterTabs" style="display:flex;gap:6px;margin-bottom:12px;overflow-x:auto;padding-bottom:4px">
-          <button class="btn btn-sm btn-primary" id="qf-all" onclick="setQueueFilter('all')">📋 Todos (<span id="qc-all">0</span>)</button>
-          <button class="btn btn-sm" id="qf-pending" onclick="setQueueFilter('pending')" style="background:rgba(245,158,11,.15);color:var(--yellow)">⏳ Pendentes (<span id="qc-pending">0</span>)</button>
-          <button class="btn btn-sm" id="qf-active" onclick="setQueueFilter('active')" style="background:rgba(168,85,247,.15);color:var(--purple)">⚡ Activos (<span id="qc-active">0</span>)</button>
-          <button class="btn btn-sm" id="qf-failed" onclick="setQueueFilter('failed')" style="background:rgba(239,68,68,.15);color:var(--red)">❌ Falhados (<span id="qc-failed">0</span>)</button>
-          <button class="btn btn-sm" id="qf-completed" onclick="setQueueFilter('completed')" style="background:rgba(16,185,129,.15);color:var(--green)">✅ Concluídos (<span id="qc-completed">0</span>)</button>
-        </div>
-
-        <div class="card" id="queuePanel" style="max-height:520px;overflow-y:auto;padding:14px">
-          <div style="text-align:center;color:var(--muted);padding:20px"><i class="fa-solid fa-spinner fa-spin"></i> A carregar fila...</div>
-        </div>
-      </div>
       
+    <!-- MANUAL SEND (FULL WIDTH WHEN SELECTED) -->
+    <div id="opSecSend" style="display:none">
       <div id="sendPanel">
         <div class="section-title"><i class="fa-solid fa-paper-plane"></i> Envio Manual de Pacotes</div>
         <div class="card">
