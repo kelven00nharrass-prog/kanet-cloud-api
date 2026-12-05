@@ -330,9 +330,10 @@ body::after {
   margin-bottom: 20px;
   background:
     radial-gradient(circle at 12% 50%, rgba(0, 240, 255, 0.16) 0%, transparent 48%),
-    radial-gradient(circle at 88% 30%, rgba(79, 107, 255, 0.22) 0%, transparent 52%),
-    linear-gradient(135deg, rgba(14, 22, 42, 0.92) 0%, rgba(8, 13, 27, 0.95) 100%);
-  border: 1px solid rgba(0, 240, 255, 0.2);
+    radial-gradient(circle at 52% 20%, rgba(168, 85, 247, 0.24) 0%, transparent 55%),
+    radial-gradient(circle at 88% 70%, rgba(16, 185, 129, 0.20) 0%, transparent 52%),
+    linear-gradient(125deg, rgba(14, 22, 42, 0.94) 0%, rgba(18, 16, 46, 0.92) 55%, rgba(8, 18, 30, 0.96) 100%);
+  border: 1px solid rgba(129, 140, 248, 0.28);
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   display: flex;
   align-items: center;
@@ -340,6 +341,22 @@ body::after {
   gap: 24px;
   flex-wrap: wrap;
   animation: cardRise 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.hero-aurora-ribbon {
+  position: absolute;
+  inset: -40% -15%;
+  background:
+    radial-gradient(ellipse 55% 40% at 62% 38%, rgba(192, 38, 211, 0.26), transparent 65%),
+    radial-gradient(ellipse 50% 45% at 78% 68%, rgba(16, 185, 129, 0.24), transparent 65%),
+    radial-gradient(ellipse 45% 40% at 38% 60%, rgba(56, 189, 248, 0.22), transparent 65%);
+  filter: blur(26px);
+  animation: auroraRibbon 11s ease-in-out infinite alternate;
+  pointer-events: none;
+  z-index: 1;
+}
+@keyframes auroraRibbon {
+  0% { transform: translate(-2%, 2%) rotate(-2deg) scale(1); }
+  100% { transform: translate(3%, -3%) rotate(2deg) scale(1.08); }
 }
 .hero-brand-banner::after {
   content: '';
@@ -583,6 +600,49 @@ body::after {
 @keyframes drawSpark { to { stroke-dashoffset: 0; } }
 
 /* BUTTONS & SEGMENTED ACTIONS BAR */
+.actions-bar-wrap {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px; margin-bottom: 24px;
+}
+.actions-segmented {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  padding: 6px; border-radius: 14px;
+  background: rgba(15, 22, 39, 0.72);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(14px);
+}
+.btn-cta-green {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 11px 20px; border-radius: 12px; border: none;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #032217; font-family: inherit; font-size: .86rem; font-weight: 800;
+  cursor: pointer; box-shadow: 0 6px 22px rgba(16, 185, 129, 0.35);
+  transition: all .24s ease;
+}
+.btn-cta-green:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 28px rgba(16, 185, 129, 0.52);
+}
+.side-qr-box {
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 8px;
+  margin-bottom: 4px;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 18px rgba(0, 240, 255, 0.18);
+  cursor: pointer;
+  transition: transform 0.22s ease;
+}
+.side-qr-box:hover { transform: scale(1.03); }
+.side-qr-box img { width: 100%; max-width: 148px; height: auto; display: block; margin: 0 auto; border-radius: 8px; }
+.dev-watermark-phone {
+  position: absolute;
+  right: 12px; bottom: 52px;
+  width: 120px; height: 165px;
+  opacity: 0.08;
+  pointer-events: none;
+  z-index: 0;
+}
 .actions-row {
   display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 24px;
 }
@@ -1000,6 +1060,9 @@ body::after {
     </div>
 
     <div class="sidebar-footer">
+      <div class="side-qr-box" id="sideQrBox" style="display:none" onclick="showQr(true)" title="Clique para ampliar o QR Code">
+        <img id="sideQrImg" src="" alt="WhatsApp QR">
+      </div>
       <button class="side-item" onclick="showQr(true)" style="padding:9px 12px;">
         <i class="fa-solid fa-qrcode"></i><span>WhatsApp QR</span>
       </button>
@@ -1136,6 +1199,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     <!-- HERO BRAND BANNER (LARGE LOGO SHOWCASE) -->
     <div class="hero-brand-banner" id="opSecHero">
+      <div class="hero-aurora-ribbon"></div>
       <div class="hero-left">
         <div class="hero-logo-orb">
           <img src="/logo.jpg" alt="Ka-Net Logo">
@@ -1218,13 +1282,15 @@ document.addEventListener('DOMContentLoaded', () => {
     </div>
 
     <!-- ACTION BUTTONS -->
-    <div class="actions-row" id="opSecActions">
-      <button class="btn btn-primary" onclick="reloadAll()"><i class="fa-solid fa-rotate"></i> Atualizar Tudo</button>
-      <button class="btn btn-warn" onclick="showQr(true)"><i class="fa-solid fa-qrcode"></i> Ver QR Code</button>
-      <button class="btn btn-success" onclick="clearCompletedQueue()"><i class="fa-solid fa-broom"></i> Limpar Concluídos</button>
-      <button class="btn btn-danger" onclick="clearQueue()"><i class="fa-solid fa-trash"></i> Limpar Fila</button>
-      <button class="btn btn-primary" onclick="openOpView('send','Envio Manual')"><i class="fa-solid fa-paper-plane"></i> Envio Manual</button>
-      <button class="btn btn-purple" onclick="restartBot()"><i class="fa-solid fa-power-off"></i> Reiniciar Bot</button>
+    <div class="actions-bar-wrap" id="opSecActions">
+      <div class="actions-segmented">
+        <button class="btn btn-sm btn-primary" onclick="reloadAll()"><i class="fa-solid fa-rotate"></i> Atualizar Tudo</button>
+        <button class="btn btn-sm btn-warn" onclick="showQr(true)"><i class="fa-solid fa-qrcode"></i> Ver QR Code</button>
+        <button class="btn btn-sm btn-success" onclick="clearCompletedQueue()"><i class="fa-solid fa-broom"></i> Limpar Concluídos</button>
+        <button class="btn btn-sm btn-danger" onclick="clearQueue()"><i class="fa-solid fa-trash"></i> Limpar Fila</button>
+        <button class="btn btn-sm btn-purple" onclick="restartBot()"><i class="fa-solid fa-power-off"></i> Reiniciar Bot</button>
+      </div>
+      <button class="btn-cta-green" onclick="openOpView('send','Envio Manual')"><i class="fa-solid fa-plus"></i> Novo Envio Manual</button>
     </div>
 
     <!-- DEVICES -->
@@ -2035,6 +2101,8 @@ async function fetchAPI(path, opts={}) {
 async function loadWAStatus() {
   const sideWa = document.getElementById('sideWaStatus');
   const sideWaLbl = document.getElementById('sideWaLabel');
+  const sideQrBox = document.getElementById('sideQrBox');
+  const sideQrImg = document.getElementById('sideQrImg');
   try {
     const d = await fetchAPI('/api/whatsapp/status');
     const el = document.getElementById('waStatus');
@@ -2046,15 +2114,21 @@ async function loadWAStatus() {
       tx.textContent = phone !== 'Conectado' ? '+' + phone : 'WhatsApp Online';
       if (sideWa) sideWa.classList.remove('offline');
       if (sideWaLbl) sideWaLbl.textContent = phone !== 'Conectado' ? '+' + phone : 'Conectado';
+      if (sideQrBox) sideQrBox.style.display = 'none';
     } else if (d.hasQr || d.status === 'qr_ready') {
       el.className = 'wa-status loading';
       tx.textContent = 'QR Code Pronto';
       if (sideWaLbl) sideWaLbl.textContent = 'QR Pronto';
+      if (sideQrBox && sideQrImg && d.qrImage) {
+        sideQrImg.src = d.qrImage;
+        sideQrBox.style.display = 'block';
+      }
     } else {
       el.className = 'wa-status offline';
       tx.textContent = 'Desconectado';
       if (sideWa) sideWa.classList.add('offline');
       if (sideWaLbl) sideWaLbl.textContent = 'Desconectado';
+      if (sideQrBox) sideQrBox.style.display = 'none';
     }
     updateManutencaoBtn(!!d.modoManutencao);
   } catch(e) {
@@ -2062,6 +2136,7 @@ async function loadWAStatus() {
     document.getElementById('waStatusText').textContent = 'Desconectado';
     if (sideWa) sideWa.classList.add('offline');
     if (sideWaLbl) sideWaLbl.textContent = 'Desconectado';
+    if (sideQrBox) sideQrBox.style.display = 'none';
   }
 }
 
@@ -2235,7 +2310,12 @@ async function loadDevices() {
 
       return `
         <div class="device-card-pro ${isPaused ? 'paused' : ''}">
-          <div class="dev-top-row">
+          <svg class="dev-watermark-phone" viewBox="0 0 80 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="6" y="4" width="68" height="112" rx="14" stroke="rgba(255,255,255,0.65)" stroke-width="2.5" fill="rgba(255,255,255,0.06)"/>
+            <rect x="28" y="10" width="24" height="4" rx="2" fill="rgba(255,255,255,0.5)"/>
+            <rect x="12" y="18" width="56" height="84" rx="8" fill="rgba(56,189,248,0.18)"/>
+          </svg>
+          <div class="dev-top-row" style="position:relative;z-index:1">
             <div class="dev-identity">
               ${phoneSvg}
               <div style="min-width:0">
