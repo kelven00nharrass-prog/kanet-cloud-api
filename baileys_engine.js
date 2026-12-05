@@ -1307,6 +1307,143 @@ function calcularPacoteProporcional(valor, jid = null) {
 // BUSCA DE PACOTE PELO VALOR (COM SUPORTE A TABELAS POR GRUPO)
 let convitePromoAtivo = false;
 const convitesPromoEnviados = new Set();
+const INVITE_DAILY_LIMIT = 80;
+let convitesHojeDate = '';
+let convitesHojeCount = 0;
+
+function getConvitesRestantesHoje() {
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Africa/Maputo' });
+    if (convitesHojeDate !== today) {
+        convitesHojeDate = today;
+        convitesHojeCount = 0;
+    }
+    return Math.max(0, INVITE_DAILY_LIMIT - convitesHojeCount);
+}
+
+function buildSafeInviteText(promoLink, preco1Gb, idx) {
+    const saudacoes = [
+        'Olá! Tudo bem? 👋',
+        'Saudações! ⚡',
+        'Boas notícias para você! 🔥',
+        'Olá! Passando para avisar 😉'
+    ];
+    const fechamentos = [
+        'Entre pelo link abaixo para aproveitar:',
+        'Acesse o grupo oficial da promoção aqui:',
+        'Garanta já entrando no grupo:'
+    ];
+    const s = saudacoes[idx % saudacoes.length];
+    const f = fechamentos[idx % fechamentos.length];
+    return (
+        `🔥 *PROMOÇÃO RELÂMPAGO (2 DIAS)* ⚡\n\n` +
+        `${s}\n` +
+        `Temos uma oferta especial válida por *apenas 2 dias*:\n` +
+        `📦 *1 GB por apenas ${preco1Gb} MT!*\n\n` +
+        `⚠️ *Atenção:* Esta promoção funciona *somente dentro deste grupo*.\n` +
+        `${f}\n👉 ${promoLink}`
+    );
+}
+
+function runSafeInviteCampaign({ reportJid, alvos, promoLink, preco1Gb, label }) {
+    convitePromoAtivo = true;
+    (async () => {
+        let enviados = 0;
+        let falhas = 0;
+        let ignorados = 0;
+        let errosSeguidos = 0;
+        let motivoParada = '';
+
+        for (let i = 0; i < alvos.length; i++) {
+            const [rawNum, targetJid] = alvos[i];
+            if (!convitePromoAtivo) {
+                motivoParada = 'interrompido';
+                break;
+            }
+            if (getConvitesRestantesHoje() <= 0) {
+                motivoParada = 'limite_diario';
+                break;
+            }
+            if (!sock || connectionStatus !== 'connected') {
+                motivoParada = 'desconectado';
+                break;
+            }
+            if (banidosSet.has(rawNum) || convitesPromoEnviados.has(rawNum)) {
+                ignorados++;
+                continue;
+            }
+
+            try {
+                // Verificar se o número existe no WhatsApp antes de enviar
+                let exists = true;
+                if (typeof sock.onWhatsApp === 'function') {
+                    const check = await sock.onWhatsApp(targetJid).catch(() => null);
+                    if (Array.isArray(check) && check.length > 0 && check[0] && check[0].exists === false) {
+                        exists = false;
+                    }
+                }
+                if (!exists) {
+                    ignorados++;
+                    continue;
+                }
+
+                // Simular digitação humana (1.5s - 3s)
+                await sock.sendPresenceUpdate('composing', targetJid).catch(() => {});
+                await new Promise(r => setTimeout(r, 1500 + Math.floor(Math.random() * 1500)));
+
+                const textoMsg = buildSafeInviteText(promoLink, preco1Gb, i);
+                await sock.sendMessage(targetJid, { text: textoMsg });
+                await sock.sendPresenceUpdate('paused', targetJid).catch(() => {});
+
+                convitesPromoEnviados.add(rawNum);
+                convitesHojeCount++;
+                enviados++;
+                errosSeguidos = 0;
+            } catch (eSend) {
+                falhas++;
+                errosSeguidos++;
+                console.warn(`⚠️ [CONVITE ERRO] ${rawNum}: ${eSend.message}`);
+                if (errosSeguidos >= 5) {
+                    motivoParada = 'circuit_breaker';
+                    break;
+                }
+            }
+
+            if (!convitePromoAtivo || i === alvos.length - 1) break;
+
+            // A cada 10 envios, pausa longa de 3 a 5 minutos (anti-banimento)
+            if (enviados > 0 && enviados % 10 === 0) {
+                const pausaLoteMs = 180000 + Math.floor(Math.random() * 120000);
+                console.log(`🛡️ [ANTI-BAN CONVITES] ${enviados} enviados. Pausa de segurança de ${Math.round(pausaLoteMs / 1000)}s...`);
+                await new Promise(r => setTimeout(r, pausaLoteMs));
+            } else {
+                // Intervalo aleatório seguro entre mensagens: 25s a 45s
+                const delayMs = 25000 + Math.floor(Math.random() * 20000);
+                await new Promise(r => setTimeout(r, delayMs));
+            }
+        }
+
+        convitePromoAtivo = false;
+        const titulo = motivoParada === 'interrompido'
+            ? `🛑 *${label} INTERROMPIDO*`
+            : motivoParada === 'circuit_breaker'
+            ? `🚨 *${label} PAUSADO POR SEGURANÇA (5 erros seguidos)*`
+            : motivoParada === 'limite_diario'
+            ? `🛡️ *${label} PAUSADO (Limite diário de ${INVITE_DAILY_LIMIT} atingido)*`
+            : motivoParada === 'desconectado'
+            ? `⚠️ *${label} INTERROMPIDO (WhatsApp desconectado)*`
+            : `✅ *${label} CONCLUÍDO*`;
+
+        try {
+            await sock.sendMessage(reportJid, {
+                text: `${titulo}\n━━━━━━━━━━━━━━━━━━\n` +
+                      `📤 *Enviados:* *${enviados}*\n` +
+                      `⏭️ *Ignorados/Inválidos:* *${ignorados}*\n` +
+                      `❌ *Falhas:* *${falhas}*\n` +
+                      `🛡️ *Restante hoje:* *${getConvitesRestantesHoje()}/${INVITE_DAILY_LIMIT}*`
+            });
+        } catch (_) {}
+    })();
+}
 
 // ══════════════════════════════════════════════════
 function buscarPacotePorValor(valor, jid = null) {
@@ -4948,42 +5085,35 @@ async function startWhatsApp(orderCallback, db = null) {
                                 alvosMapNums.set(norm, `${norm}@s.whatsapp.net`);
                             }
                         }
-                        const alvosNums = Array.from(alvosMapNums.entries());
+                        let alvosNums = Array.from(alvosMapNums.entries());
                         if (alvosNums.length === 0) {
                             await reply('⚠️ Nenhum número novo válido encontrado (ou todos já receberam o convite).');
                             continue;
                         }
 
-                        const msgConviteNums =
-                            `🔥 *PROMOÇÃO RELÂMPAGO (2 DIAS)* ⚡\n\n` +
-                            `Olá! Temos uma promoção especial válida por *apenas 2 dias*:\n` +
-                            `📦 *1 GB por apenas ${preco1GbNums} MT!*\n\n` +
-                            `⚠️ *Atenção:* Esta promoção funciona *somente dentro deste grupo*:\n` +
-                            `👉 ${promoLink}`;
+                        const restantesHojeNums = getConvitesRestantesHoje();
+                        if (restantesHojeNums <= 0) {
+                            await reply(`🛡️ *Limite diário de segurança (${INVITE_DAILY_LIMIT} convites/dia) atingido!* Aguarde até amanhã para evitar banimento do número.`);
+                            continue;
+                        }
+                        if (alvosNums.length > restantesHojeNums) {
+                            alvosNums = alvosNums.slice(0, restantesHojeNums);
+                        }
 
-                        convitePromoAtivo = true;
-                        await reply(`🚀 *ENVIO PARA LISTA INICIADO!*\n📦 *Oferta:* *1 GB = ${preco1GbNums} MT*\n📲 *Contactos:* *${alvosNums.length}*\n⏱️ *Ritmo:* 1 convite a cada 8-14s`);
+                        await reply(
+                            `🚀 *ENVIO PARA LISTA INICIADO (ANTI-BAN ATIVO)!*\n` +
+                            `📦 *Oferta:* *1 GB = ${preco1GbNums} MT*\n` +
+                            `📲 *Contactos:* *${alvosNums.length}* (Restante hoje após envio: ${restantesHojeNums - alvosNums.length})\n` +
+                            `🛡️ *Proteção:* 25-45s por envio + pausa 3-5min a cada 10 + variação de texto`
+                        );
 
-                        (async () => {
-                            let enviados = 0;
-                            let falhas = 0;
-                            for (const [rawNum, targetJid] of alvosNums) {
-                                if (!convitePromoAtivo) break;
-                                try {
-                                    await sock.sendMessage(targetJid, { text: msgConviteNums });
-                                    convitesPromoEnviados.add(rawNum);
-                                    enviados++;
-                                } catch (_) { falhas++; }
-                                await new Promise(r => setTimeout(r, 8000 + Math.floor(Math.random() * 6000)));
-                            }
-                            const interrompido = !convitePromoAtivo;
-                            convitePromoAtivo = false;
-                            try {
-                                await sock.sendMessage(jid, {
-                                    text: `${interrompido ? '🛑 *ENVIO INTERROMPIDO*' : '✅ *ENVIO PARA LISTA CONCLUÍDO*'}\n📤 *Enviados:* *${enviados}*\n❌ *Falhas:* *${falhas}*`
-                                });
-                            } catch (_) {}
-                        })();
+                        runSafeInviteCampaign({
+                            reportJid: jid,
+                            alvos: alvosNums,
+                            promoLink,
+                            preco1Gb: preco1GbNums,
+                            label: 'ENVIO PARA LISTA'
+                        });
                         continue;
                     }
 
@@ -5080,48 +5210,31 @@ async function startWhatsApp(orderCallback, db = null) {
                                 continue;
                             }
 
-                            const msgConvite =
-                                `🔥 *PROMOÇÃO RELÂMPAGO (2 DIAS)* ⚡\n\n` +
-                                `Olá! Temos uma promoção especial válida por *apenas 2 dias*:\n` +
-                                `📦 *1 GB por apenas ${preco1Gb} MT!*\n\n` +
-                                `⚠️ *Atenção:* Esta promoção funciona *somente dentro deste grupo*:\n` +
-                                `👉 ${promoLink}`;
+                            const restantesHoje = getConvitesRestantesHoje();
+                            if (restantesHoje <= 0) {
+                                await reply(`🛡️ *Limite diário de segurança (${INVITE_DAILY_LIMIT} convites/dia) atingido!* Aguarde até amanhã para evitar banimento do número.`);
+                                continue;
+                            }
+                            if (alvos.length > restantesHoje) {
+                                alvos = alvos.slice(0, restantesHoje);
+                            }
 
-                            convitePromoAtivo = true;
                             await reply(
-                                `🚀 *CAMPANHA DE CONVITES INICIADA!*\n━━━━━━━━━━━━━━━━━━\n` +
+                                `🚀 *CAMPANHA DE CONVITES INICIADA (ANTI-BAN ATIVO)!*\n━━━━━━━━━━━━━━━━━━\n` +
                                 `📦 *Oferta:* *1 GB = ${preco1Gb} MT*\n` +
                                 `👥 *Grupos de origem:* ${gruposSelecionados.map(g => g.subject).join(', ')}\n` +
-                                `📲 *Contactos a convidar:* *${alvos.length}*\n` +
-                                `⏱️ *Ritmo seguro:* 1 convite a cada 8-14 segundos (anti-banimento)\n\n` +
+                                `📲 *Contactos a convidar:* *${alvos.length}* (Limite diário: ${INVITE_DAILY_LIMIT}/dia)\n` +
+                                `🛡️ *Proteção:* 25-45s por envio + pausa 3-5min a cada 10 + simulação de digitação + variação de texto\n\n` +
                                 `_Envie \`.pararconvites\` se precisar interromper._`
                             );
 
-                            (async () => {
-                                let enviados = 0;
-                                let falhas = 0;
-                                for (const [rawNum, targetJid] of alvos) {
-                                    if (!convitePromoAtivo) break;
-                                    try {
-                                        await sock.sendMessage(targetJid, { text: msgConvite });
-                                        convitesPromoEnviados.add(rawNum);
-                                        enviados++;
-                                    } catch (eSend) {
-                                        falhas++;
-                                    }
-                                    const delayMs = 8000 + Math.floor(Math.random() * 6000);
-                                    await new Promise(r => setTimeout(r, delayMs));
-                                }
-                                const interrompido = !convitePromoAtivo;
-                                convitePromoAtivo = false;
-                                try {
-                                    await sock.sendMessage(jid, {
-                                        text: `${interrompido ? '🛑 *CAMPANHA INTERROMPIDA*' : '✅ *CAMPANHA DE CONVITES CONCLUÍDA*'}\n━━━━━━━━━━━━━━━━━━\n` +
-                                              `📤 *Enviados:* *${enviados}*\n` +
-                                              `❌ *Falhas:* *${falhas}*`
-                                    });
-                                } catch (_) {}
-                            })();
+                            runSafeInviteCampaign({
+                                reportJid: jid,
+                                alvos,
+                                promoLink,
+                                preco1Gb,
+                                label: 'CAMPANHA DE CONVITES'
+                            });
                         } catch (eConv) {
                             convitePromoAtivo = false;
                             await reply('❌ Erro ao iniciar convites: ' + eConv.message);
