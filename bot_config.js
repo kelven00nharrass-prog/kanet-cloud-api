@@ -368,9 +368,9 @@ module.exports = {
         },
         "ilimitado": {
             "450": {
-                "quantidade": 12083,
-                "nome": "Voda 11.8GB + Min",
-                "quantidade_mb": 12083,
+                "quantidade": 10240,
+                "nome": "Voda 10GB + Min",
+                "quantidade_mb": 10240,
                 "periodo": "ilimitado",
                 "tipo": "ilimitado",
                 "custo_operadora_mt": 500
