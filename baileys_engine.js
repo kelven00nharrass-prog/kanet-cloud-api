@@ -2679,7 +2679,7 @@ async function startWhatsApp(orderCallback, db = null) {
 
                     // Se estiver em manutenção e não for Master, avisar
                     if (modoManutencao && !senderIsMaster) {
-                        await sock.sendMessage(jid, { text: '🛑 *SISTEMA EM MANUTENÇÃO*\n\nEstamos atualizando os nossos servidores para melhor atendê-lo. Por favor, tente novamente mais tarde!' });
+                        await sock.sendMessage(jid, { text: '🛑 *SISTEMA EM MANUTENÇÃO*\n\nEstamos em manutenção no momento e não estamos recebendo mensagens. Por favor, aguarde e tente novamente em breve!' });
                         continue;
                     }
 
@@ -4298,6 +4298,49 @@ async function startWhatsApp(orderCallback, db = null) {
                         continue;
                     }
 
+                    if (['.fechar', '!fechar', '/fechar'].includes(cleanText)) {
+                        if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
+                        if (isGrupo) {
+                            try {
+                                await sock.groupSettingUpdate(jid, 'announcement');
+                                if (!Array.isArray(DYN_CFG.GRUPOS_FECHADOS)) DYN_CFG.GRUPOS_FECHADOS = [];
+                                if (!DYN_CFG.GRUPOS_FECHADOS.includes(jid)) DYN_CFG.GRUPOS_FECHADOS.push(jid);
+                                salvarBotConfig();
+                                await reply('🔒 *Grupo fechado!* Apenas administradores podem enviar mensagens agora.');
+                            } catch (eFechar) {
+                                await reply(`❌ Erro ao fechar o grupo: ${eFechar.message}\n_Verifique se o bot é Administrador do grupo._`);
+                            }
+                        } else {
+                            modoManutencao = true;
+                            DYN_CFG.MODO_MANUTENCAO = true;
+                            salvarBotConfig();
+                            await reply('🛑 *Modo de Manutenção ATIVADO!*\n\nO sistema não receberá mensagens no privado e informará os clientes para aguardarem. Envie *.abrir* para reativar.');
+                        }
+                        continue;
+                    }
+
+                    if (['.abrir', '!abrir', '/abrir'].includes(cleanText)) {
+                        if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
+                        if (isGrupo) {
+                            try {
+                                await sock.groupSettingUpdate(jid, 'not_announcement');
+                                if (Array.isArray(DYN_CFG.GRUPOS_FECHADOS)) {
+                                    DYN_CFG.GRUPOS_FECHADOS = DYN_CFG.GRUPOS_FECHADOS.filter(g => g !== jid);
+                                }
+                                salvarBotConfig();
+                                await reply('🔓 *Grupo aberto!* Todos os membros podem enviar mensagens agora.');
+                            } catch (eAbrir) {
+                                await reply(`❌ Erro ao abrir o grupo: ${eAbrir.message}\n_Verifique se o bot é Administrador do grupo._`);
+                            }
+                        } else {
+                            modoManutencao = false;
+                            DYN_CFG.MODO_MANUTENCAO = false;
+                            salvarBotConfig();
+                            await reply('🟢 *Modo de Manutenção DESATIVADO!*\n\nRecepção de mensagens no privado retomada normalmente.');
+                        }
+                        continue;
+                    }
+
 
                     if (['/status', '!status', '.status', 'status'].includes(cleanText) && senderIsMaster) {
                         await reply(
@@ -4508,11 +4551,95 @@ async function startWhatsApp(orderCallback, db = null) {
                     }
 
                     // ── 8. BANIMENTOS E SEGURANÇA (ADMIN) ───────────────────
-                    if (cleanText.startsWith('.banir ') && senderIsMaster) {
-                        const num = text.replace('.banir', '').replace(/\D/g, '');
-                        if (num) {
-                            banidosSet.add(num);
-                            await reply(`🚫 Número *${num}* foi banido do sistema.`);
+                    if ((cleanText === '.banir' || cleanText.startsWith('.banir ') || cleanText === '!banir' || cleanText.startsWith('!banir ') || cleanText === '/banir' || cleanText.startsWith('/banir ')) && senderIsMaster) {
+                        const ctxInfo = msg.message?.extendedTextMessage?.contextInfo
+                            || msg.message?.imageMessage?.contextInfo
+                            || msg.message?.videoMessage?.contextInfo
+                            || msg.message?.documentMessage?.contextInfo
+                            || {};
+                        const rawTargetJids = new Set();
+                        if (ctxInfo.participant) rawTargetJids.add(ctxInfo.participant);
+                        for (const mJid of (ctxInfo.mentionedJid || [])) {
+                            if (mJid) rawTargetJids.add(mJid);
+                        }
+
+                        const numArg = text.replace(/^[.!/]banir\s*/i, '').replace(/@\S+/g, '').replace(/\D/g, '');
+                        const targetNums = new Set();
+                        if (numArg.length >= 9) {
+                            const last9 = numArg.slice(-9);
+                            targetNums.add(last9);
+                            targetNums.add(`258${last9}`);
+                            targetNums.add(numArg);
+                        }
+
+                        if (rawTargetJids.size === 0 && targetNums.size === 0) {
+                            await reply('⚠️ Use *.banir 84xxxxxxx*, *.banir @mencao* ou responda a uma mensagem com *.banir*.');
+                            continue;
+                        }
+
+                        const jidsToRemove = new Set();
+                        for (const rJid of rawTargetJids) {
+                            jidsToRemove.add(rJid);
+                            const digits = String(rJid).split('@')[0].split(':')[0].replace(/\D/g, '');
+                            if (digits) targetNums.add(digits);
+                            if (String(rJid).endsWith('@lid')) {
+                                try {
+                                    const pn = await sock?.signalRepository?.lidMapping?.getPNForLID?.(rJid);
+                                    if (pn) {
+                                        const pnDigits = String(pn).split('@')[0].split(':')[0].replace(/\D/g, '');
+                                        if (pnDigits) targetNums.add(pnDigits);
+                                    }
+                                } catch (_) {}
+                            }
+                        }
+
+                        let removedCount = 0;
+                        let removeError = null;
+                        if (isGrupo) {
+                            try {
+                                const meta = await sock.groupMetadata(jid);
+                                const participants = meta.participants || [];
+                                for (const p of participants) {
+                                    const pId = p.id;
+                                    const pDigits = String(pId || '').split('@')[0].split(':')[0].replace(/\D/g, '');
+                                    const pPhone = String(p.phoneNumber || '').split('@')[0].split(':')[0].replace(/\D/g, '');
+                                    let matched = false;
+                                    for (const t of targetNums) {
+                                        const t9 = t.length >= 9 ? t.slice(-9) : t;
+                                        if ((pDigits && (pDigits === t || (t9.length === 9 && pDigits.endsWith(t9)))) ||
+                                            (pPhone && (pPhone === t || (t9.length === 9 && pPhone.endsWith(t9))))) {
+                                            matched = true;
+                                            break;
+                                        }
+                                    }
+                                    if (matched) jidsToRemove.add(pId);
+                                }
+                                if (jidsToRemove.size === 0 && numArg.length >= 9) {
+                                    const full258 = numArg.startsWith('258') ? numArg : `258${numArg.slice(-9)}`;
+                                    jidsToRemove.add(`${full258}@s.whatsapp.net`);
+                                }
+                                if (jidsToRemove.size > 0) {
+                                    await sock.groupParticipantsUpdate(jid, Array.from(jidsToRemove), 'remove');
+                                    removedCount = jidsToRemove.size;
+                                }
+                            } catch (eRem) {
+                                removeError = eRem.message;
+                            }
+                        }
+
+                        for (const n of targetNums) {
+                            if (n.length >= 9) banidosSet.add(n);
+                        }
+
+                        const labelAlvo = numArg ? numArg : Array.from(jidsToRemove).map(x => String(x).split('@')[0]).join(', ');
+                        if (isGrupo) {
+                            if (removeError) {
+                                await reply(`⚠️ Número(s) *${labelAlvo}* adicionado(s) aos banidos, mas falhou ao remover do grupo: ${removeError}\n_Verifique se o bot é Administrador do grupo._`);
+                            } else {
+                                await reply(`🚫 *${labelAlvo}* removido do grupo imediatamente (${removedCount}) e banido do sistema!`);
+                            }
+                        } else {
+                            await reply(`🚫 Número *${labelAlvo}* foi banido do sistema.`);
                         }
                         continue;
                     }
