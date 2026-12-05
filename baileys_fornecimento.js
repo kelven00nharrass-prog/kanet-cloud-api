@@ -1028,12 +1028,12 @@ async function startWhatsApp(orderCallback, db = null) {
                     continue;
                 }
 
-                if (textLower.startsWith('.zerarcarteira ') || textLower.startsWith('!zerarcarteira ')) {
+                if (textLower.startsWith('.zerarcarteira ') || textLower.startsWith('!zerarcarteira ') || textLower.startsWith('.limparcarteira ') || textLower.startsWith('!limparcarteira ')) {
                     if (!(await isSenderMaster(msg, senderJid))) {
                         await sendAccessDenied(msg, senderJid);
                         continue;
                     }
-                    const alvo = text.replace(/^[.!/]zerarcarteira\s+/i, '').replace(/\D/g, '');
+                    const alvo = text.replace(/^[.!/](?:zerar|limpar)carteira\s+/i, '').replace(/\D/g, '');
                     let removidos = 0;
                     if (alvo) {
                         for (const k of Array.from(carteiraFornecimento.keys())) {
