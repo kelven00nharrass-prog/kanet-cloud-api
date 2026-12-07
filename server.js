@@ -363,6 +363,7 @@ app.post('/api/devices/:port/reset', (req, res) => {
 
   // Resetar flags de bloqueio
   dev.sem_saldo = false;
+  dev.sem_saldo_locked = false;
   dev.limite_atingido = false;
   dev.livre = true;
   dev.is_apto = true;
@@ -505,6 +506,7 @@ app.post('/api/devices/:port/set-saldo', (req, res) => {
   const maxMb = Math.max(dev.sim1_saldo_mb || 0, dev.sim2_saldo_mb || 0, dev.saldo_mb || 0);
   if (isOk8077 || maxMb >= 100 || (dev.saldo_mt !== undefined && dev.saldo_mt > 0)) {
     dev.sem_saldo = false;
+    dev.sem_saldo_locked = false;
     dev.is_apto = true;
     dev.livre = true;
   } else {
@@ -650,6 +652,7 @@ app.post('/api/devices/:port/force-dispatch-override', (req, res) => {
   foundOrder._overrideDispatch = true;
 
   dev.sem_saldo = false;
+  dev.sem_saldo_locked = false;
   dev.limite_atingido = false;
   dev.livre = true;
   dev.is_apto = true;
@@ -674,6 +677,7 @@ app.post('/api/devices/reset-all', (req, res) => {
   let count = 0;
   for (const [portStr, dev] of Object.entries(inMemoryDevices)) {
     dev.sem_saldo = false;
+    dev.sem_saldo_locked = false;
     dev.limite_atingido = false;
     dev.livre = true;
     dev.is_apto = true;
@@ -1603,6 +1607,10 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
       bodyClean.is_apto = true;
       bodyClean.livre = true;
     }
+  } else if (currentDev.sem_saldo_locked) {
+    // Manter porta bloqueada por falta de saldo até o operador zerar ou atualizar o saldo
+    bodyClean.sem_saldo = true;
+    bodyClean.is_apto = false;
   }
 
   // Auto-expirar currentOrder preso por mais de 10 min
@@ -1970,9 +1978,28 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
         if (!order.failedPorts.includes(port)) order.failedPorts.push(port);
 
         // AUTO-FAILOVER NA FILA:
-        // Se falhar (saldo, limite, timeout USSD ou erro de execução), recolocar na fila (pending)
-        // para ser atendido por outra porta disponível ou aguardar assim que uma porta ficar livre (até 5 tentativas).
-        if (order.retryCount < 5) {
+        // Se for falta de saldo/crédito/txuna/limite, bloquear a porta (até zerar) e manter na fila sem gastar tentativas.
+        // Se for outro erro (timeout USSD, etc.), recolocar na fila para outra porta (até 5 tentativas).
+        const errLower = String(errorMsg || '').toLowerCase();
+        const isNoSaldoErr = errLower.includes('saldo') || errLower.includes('txuna') ||
+          errLower.includes('credito suficiente') || errLower.includes('crédito suficiente') ||
+          errLower.includes('recarregar') || errLower.includes('insuficiente') || errLower.includes('limite');
+
+        if (isNoSaldoErr) {
+          order.retryCount = Math.max(0, (order.retryCount || 1) - 1);
+          if (inMemoryDevices[port]) {
+            inMemoryDevices[port].sem_saldo = true;
+            inMemoryDevices[port].sem_saldo_locked = true;
+            inMemoryDevices[port].is_apto = false;
+          }
+          order.status = 'pending';
+          order.assignedToPort = null;
+          order.processingAt = null;
+          order.targetPort = null;
+          order.notified = false;
+          order.groupNotified = false;
+          console.log(`⏸️ [SEM SALDO -> FILA] Porta ${port} sem saldo/crédito para ${resId} (${errorMsg}). Porta bloqueada até zerar e pedido mantido na fila.`);
+        } else if (order.retryCount < 5) {
           order.status = 'pending';
           order.assignedToPort = null;
           order.processingAt = null;
@@ -2452,8 +2479,29 @@ app.post('/api/devices/:port/tasks/:orderId/result', async (req, res) => {
       order.failedPorts = order.failedPorts || [];
       if (!order.failedPorts.includes(Number(port))) order.failedPorts.push(Number(port));
 
-      // Recolocar na fila para tentar noutra porta disponível (ou aguardar porta livre), até 5 tentativas
-      if ((order.retryCount || 0) < 5) {
+      // Se for falta de saldo/crédito/txuna/limite, bloquear a porta (até zerar) e manter na fila sem gastar tentativas.
+      // Se for outro erro, recolocar na fila para tentar noutra porta disponível (ou aguardar porta livre), até 5 tentativas.
+      const errLowerRes = String(mensagem || '').toLowerCase();
+      const isNoSaldoRes = errLowerRes.includes('saldo') || errLowerRes.includes('txuna') ||
+        errLowerRes.includes('credito suficiente') || errLowerRes.includes('crédito suficiente') ||
+        errLowerRes.includes('recarregar') || errLowerRes.includes('insuficiente') || errLowerRes.includes('limite');
+
+      if (isNoSaldoRes) {
+        order.retryCount = Math.max(0, (order.retryCount || 1) - 1);
+        if (inMemoryDevices[port]) {
+          inMemoryDevices[port].sem_saldo = true;
+          inMemoryDevices[port].sem_saldo_locked = true;
+          inMemoryDevices[port].is_apto = false;
+        }
+        order.status = 'pending';
+        order.assignedToPort = null;
+        order.processingAt = null;
+        order.targetPort = null;
+        order.notified = false;
+        order.groupNotified = false;
+        order.lastError = mensagem || 'Sem saldo/crédito - aguardando zerar ou outra porta';
+        console.log(`⏸️ [SEM SALDO -> FILA] Celular ${port} sem saldo/crédito para ${orderId} (${order.lastError}). Porta bloqueada até zerar e pedido mantido na fila.`);
+      } else if ((order.retryCount || 0) < 5) {
         order.status = 'pending';
         order.assignedToPort = null;
         order.processingAt = null;
