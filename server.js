@@ -8184,6 +8184,40 @@ app.post('/api/plans/hora-preferida', (req, res) => {
 // -- Ka-Net Licensing System (3 linhas � não altera nada existente) --
 const licenseManager = require('./licensing/license_manager');
 if (db) licenseManager.initFirestore(db);
+global.findAndUseLicensePayment = async function(txnId, licenseId) {
+  const cleanId = String(txnId || '').trim().toUpperCase().replace(/\.$/, '');
+  if (!cleanId) return { ok: false, reason: 'ID de transação inválido' };
+  let pay = inMemoryPayments.get(cleanId) || null;
+  if (!pay && baileysEngine && baileysEngine.smsPaymentsMap) {
+    pay = baileysEngine.smsPaymentsMap.get(cleanId) || null;
+  }
+  if (!pay && db) {
+    try {
+      const doc = await db.collection('sms_payments').doc(cleanId).get();
+      if (doc.exists) pay = doc.data();
+    } catch (_) {}
+  }
+  if (!pay) return { ok: false, notFound: true, reason: `Pagamento ${cleanId} ainda não confirmado pela operadora. Aguarde alguns segundos e tente novamente.` };
+  if (pay.usado) return { ok: false, used: true, reason: `Comprovativo ${cleanId} já foi utilizado anteriormente.` };
+  return {
+    ok: true,
+    payment: pay,
+    markUsed: async () => {
+      pay.usado = true;
+      pay.usadoPor = `LICENSE-${licenseId}`;
+      inMemoryPayments.set(cleanId, pay);
+      if (baileysEngine && baileysEngine.smsPaymentsMap) baileysEngine.smsPaymentsMap.set(cleanId, pay);
+      if (db) {
+        await db.collection('sms_payments').doc(cleanId).set({ usado: true, usadoPor: `LICENSE-${licenseId}`, updatedAt: new Date().toISOString() }, { merge: true }).catch(() => {});
+      }
+    }
+  };
+};
+global.notifyLicenseRenewal = function(msg) {
+  if (baileysEngine && typeof baileysEngine.enviarNotificacaoGrupo === 'function') {
+    baileysEngine.enviarNotificacaoGrupo(msg).catch(() => {});
+  }
+};
 app.use('/licensing', require('./licensing/license_routes'));
 require('./licensing/license_checker').startChecker();
 

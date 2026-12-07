@@ -1565,16 +1565,34 @@ try {
     }
 } catch (_) { }
 
+function normalizarValorMT(raw) {
+    let s = String(raw || '').replace(/\s/g, '');
+    if (!s) return null;
+    if (s.includes(',') && s.includes('.')) {
+        if (s.lastIndexOf('.') > s.lastIndexOf(',')) {
+            s = s.replace(/,/g, '');
+        } else {
+            s = s.replace(/\./g, '').replace(',', '.');
+        }
+    } else if (s.includes(',')) {
+        if (/^\d{1,3}(,\d{3})+$/.test(s)) s = s.replace(/,/g, '');
+        else s = s.replace(',', '.');
+    } else if ((s.match(/\./g) || []).length > 1) {
+        s = s.replace(/\./g, '');
+    }
+    return s;
+}
+
 function extrairValorMT(texto) {
     if (!texto) return null;
     const mTransf = texto.match(/Transferiste\s+([\d.,]+)\s*(?:MT|MZN|Mts?)/i);
-    if (mTransf) return mTransf[1].replace(/\s/g, '').replace(',', '.');
+    if (mTransf) return normalizarValorMT(mTransf[1]);
     const mReceb = texto.match(/(?:Recebeste|Recebeu|Creditado|Depositado)\s+([\d.,]+)\s*(?:MT|MZN|Mts?)/i);
-    if (mReceb) return mReceb[1].replace(/\s/g, '').replace(',', '.');
+    if (mReceb) return normalizarValorMT(mReceb[1]);
     const mValor = texto.match(/Valor\s*[:.]?\s*([\d.,]+)\s*(?:MT|MZN|Mts?)/i);
-    if (mValor) return mValor[1].replace(/\s/g, '').replace(',', '.');
+    if (mValor) return normalizarValorMT(mValor[1]);
     const mGeral = texto.match(/([\d.,]+)\s*(?:MT|MZN|Mts?)\b/i);
-    if (mGeral) return mGeral[1].replace(/\s/g, '').replace(',', '.');
+    if (mGeral) return normalizarValorMT(mGeral[1]);
     return null;
 }
 
@@ -2794,8 +2812,8 @@ async function startWhatsApp(orderCallback, db = null) {
                         }
                     }
 
-                    // Se o bot estiver silenciado, ignorar TUDO (exceto master)
-                    if (botSilenciado && !senderIsMaster) {
+                    // Se o bot estiver silenciado, ignorar TUDO (para Master, apenas comandos iniciados com '.')
+                    if (botSilenciado && (!senderIsMaster || !cleanText.startsWith('.'))) {
                         console.log(`🤫 [DEBUG] Bloqueado: bot silenciado`);
                         continue;
                     }
@@ -4536,6 +4554,43 @@ async function startWhatsApp(orderCallback, db = null) {
                         salvarLocalConfig();
                         salvarBotConfig();
                         await reply(`🚨 *Grupo de Erros definido com sucesso!*\n\n📋 *ID:* \`${jid}\`\n⚠️ Todos os alertas de falhas e problemas serão enviados para cá.`);
+                        continue;
+                    }
+
+                    if ((cleanText === '.zeraracumulado' || cleanText.startsWith('.zeraracumulado ') || cleanText === '.zerarcarteira' || cleanText.startsWith('.zerarcarteira ')) && senderIsMaster) {
+                        const argNum = cleanText.replace(/^\.(zeraracumulado|zerarcarteira)\s*/i, '').replace(/\D/g, '');
+                        const quotedPart = msg.message?.extendedTextMessage?.contextInfo?.participant || '';
+                        const mentioned = msg.message?.extendedTextMessage?.contextInfo?.mentionedJid?.[0] || '';
+                        const targetDigits = argNum
+                            || (quotedPart ? String(quotedPart).split('@')[0].replace(/\D/g, '') : '')
+                            || (mentioned ? String(mentioned).split('@')[0].replace(/\D/g, '') : '')
+                            || (!jid.endsWith('@g.us') ? String(jid).split('@')[0].replace(/\D/g, '') : '');
+                        const short9 = targetDigits.length >= 9 ? targetDigits.slice(-9) : targetDigits;
+                        let clearedCount = 0;
+                        let clearedTotal = 0;
+                        for (const [pk, pv] of pendingPayments.entries()) {
+                            const pkDigits = String(pk).replace(/\D/g, '');
+                            const pSender = String(pv?.senderNumber || pv?.sender || '').replace(/\D/g, '');
+                            const pJid = String(pv?.jid || '');
+                            const matchChat = (!jid.endsWith('@g.us') && !argNum && !quotedPart && !mentioned && (pJid === jid || pk.includes(jid)));
+                            const matchNum = targetDigits && (pk.includes(targetDigits) || pSender.includes(targetDigits) || (short9 && (pkDigits.endsWith(short9) || pSender.endsWith(short9))));
+                            if (matchChat || matchNum) {
+                                clearedTotal += Number(pv?.valor_total || pv?.valor || 0);
+                                pendingPayments.delete(pk);
+                                clearedCount++;
+                            }
+                        }
+                        if (clearedCount > 0) {
+                            await reply(
+                                `✅ *Saldo acumulado zerado com sucesso!*\n` +
+                                `━━━━━━━━━━━━━━━━━━\n` +
+                                `👤 *Alvo:* \`${targetDigits || jid}\`\n` +
+                                `💰 *Valor acumulado removido:* *${clearedTotal} MT*\n` +
+                                `💳 *Saldo acumulado atual:* *0 MT*`
+                            );
+                        } else {
+                            await reply(`ℹ️ Nenhum saldo acumulado pendente encontrado para \`${targetDigits || jid}\` (já está em *0 MT*).`);
+                        }
                         continue;
                     }
 
@@ -6407,10 +6462,17 @@ function getModoManutencao() {
  */
 function setBotSilenciado(ativo) {
     botSilenciado = !!ativo;
+    global.KANET_BOT_SILENCIADO = botSilenciado;
+    LOCAL_CFG.bot_silenciado = botSilenciado;
+    try { salvarLocalConfig(); } catch (_) {}
     return botSilenciado;
 }
 
 function getBotSilenciado() {
+    if (LOCAL_CFG && typeof LOCAL_CFG.bot_silenciado === 'boolean') {
+        botSilenciado = LOCAL_CFG.bot_silenciado;
+        global.KANET_BOT_SILENCIADO = botSilenciado;
+    }
     return botSilenciado;
 }
 

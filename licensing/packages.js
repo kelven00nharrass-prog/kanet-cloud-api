@@ -10,8 +10,8 @@ const PACKAGES = {
   revendedor_basico: {
     id: 'revendedor_basico',
     name: '🔵 Revendedor Básico',
-    price: 500,           // MT/mês
-    maxWhatsapps: 2,      // máx sessões Baileys
+    price: 1200,          // MT/mês
+    maxWhatsapps: 2,      // máx grupos de vendas (fora grupos de erros/notificações)
     ports: {
       normalCount: 1,     // 1 porta normal
       port8777: true,     // tem porta 8777
@@ -19,13 +19,13 @@ const PACKAGES = {
     },
     portMapping: false,   // sem configuração de mapeamento por tipo
     masterNumbers: true,  // pode definir números master
-    description: 'Até 2 WhatsApps, 1 porta normal, 1 porta 8777'
+    description: 'Até 2 grupos de vendas (+2 dedicados: erros e notificações), 1 porta normal, 1 porta 8777'
   },
 
   revendedor_pro: {
     id: 'revendedor_pro',
     name: '🟡 Revendedor Pro',
-    price: 1200,
+    price: 1500,
     maxWhatsapps: 5,
     ports: {
       normalCount: 4,
@@ -34,13 +34,13 @@ const PACKAGES = {
     },
     portMapping: false,
     masterNumbers: true,
-    description: 'Até 5 WhatsApps, 4 portas normais, 1 porta 8777'
+    description: 'Até 5 grupos de vendas (+2 dedicados: erros e notificações), 4 portas normais, 1 porta 8777'
   },
 
   fornecedor: {
     id: 'fornecedor',
     name: '🟠 Fornecedor',
-    price: 1500,
+    price: 1800,
     maxWhatsapps: -1,     // -1 = ilimitado
     ports: {
       normalCount: -1,    // todas as portas normais
@@ -49,7 +49,7 @@ const PACKAGES = {
     },
     portMapping: false,
     masterNumbers: true,
-    description: 'WhatsApps ilimitados, todas as portas normais, porta saldo'
+    description: 'Grupos de vendas ilimitados (+2 dedicados: erros e notificações), todas as portas normais, porta saldo'
   },
 
   full: {
@@ -64,7 +64,7 @@ const PACKAGES = {
     },
     portMapping: true,    // pode configurar qual porta responde a revenda/fornecimento
     masterNumbers: true,
-    description: 'WhatsApps ilimitados, todas as portas, configuração por tipo'
+    description: 'Tudo ilimitado (grupos de vendas + 2 grupos dedicados para cada sistema), porta 8777, saldo e mapeamento'
   }
 };
 

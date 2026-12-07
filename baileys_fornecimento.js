@@ -574,6 +574,14 @@ async function startWhatsApp(orderCallback, db = null) {
 
                 const textLower = text.toLowerCase();
 
+                // 🤫 Silenciador global do bot
+                if (global.KANET_BOT_SILENCIADO) {
+                    const _isM = await isSenderMaster(msg, senderJid);
+                    if (!_isM || !textLower.startsWith('.')) {
+                        continue;
+                    }
+                }
+
                 // ── .comandos (PAINEL DE COMANDOS ADMIN DO FORNECIMENTO) ────
                 if (['.comandos', '!comandos', '/comandos', 'comandos', '.ajuda', '!ajuda', '/ajuda'].includes(textLower)) {
                     if (!(await isSenderMaster(msg, senderJid))) {
@@ -673,6 +681,67 @@ async function startWhatsApp(orderCallback, db = null) {
                         }, { quoted: msg });
                     } catch (e) {
                         await sock.sendMessage(senderJid, { text: `⚠️ Erro ao limpar fila: ${e.message}` }, { quoted: msg });
+                    }
+                    continue;
+                }
+
+                // ── .carteiras (LISTAR CARTEIRAS COM SALDO) ─────────────────
+                if (textLower === '.carteiras' || textLower === '!carteiras') {
+                    if (!(await isSenderMaster(msg, senderJid))) {
+                        await sendAccessDenied(msg, senderJid);
+                        continue;
+                    }
+                    const items = Array.from(carteiraFornecimento.entries())
+                        .filter(([, v]) => v && Number(v.saldo) > 0)
+                        .sort((a, b) => Number(b[1].saldo) - Number(a[1].saldo));
+                    if (items.length === 0) {
+                        await sock.sendMessage(senderJid, { text: '💳 Nenhuma carteira com saldo positivo no momento.' }, { quoted: msg });
+                    } else {
+                        const linhas = items.slice(0, 30).map(([k, v], i) => `${i + 1}. \`${k}\` — *${v.saldo} MT*`).join('\n');
+                        await sock.sendMessage(senderJid, {
+                            text: `💳 *CARTEIRAS COM SALDO (${items.length})*\n━━━━━━━━━━━━━━━━━━━\n${linhas}\n\n💡 _Use \`.zerarcarteira [número]\` ou responda à msg do cliente._`
+                        }, { quoted: msg });
+                    }
+                    continue;
+                }
+
+                // ── .zerarcarteira (ZERAR SALDO DE CLIENTE) ─────────────────
+                if (textLower === '.zerarcarteira' || textLower.startsWith('.zerarcarteira ') || textLower === '!zerarcarteira' || textLower.startsWith('!zerarcarteira ')) {
+                    if (!(await isSenderMaster(msg, senderJid))) {
+                        await sendAccessDenied(msg, senderJid);
+                        continue;
+                    }
+                    const argNum = text.replace(/^[.!]\s*zerarcarteira\s*/i, '').replace(/\D/g, '');
+                    const quotedPart = msg.message?.extendedTextMessage?.contextInfo?.participant || '';
+                    const mentioned = msg.message?.extendedTextMessage?.contextInfo?.mentionedJid?.[0] || '';
+                    const rawTarget = argNum || (quotedPart ? getWalletKey(quotedPart) : '') || (mentioned ? getWalletKey(mentioned) : '') || (!senderJid.endsWith('@g.us') ? getWalletKey(senderJid) : '');
+                    const cleanTarget = String(rawTarget || '').replace(/\D/g, '');
+                    if (!cleanTarget) {
+                        await sock.sendMessage(senderJid, {
+                            text: '⚠️ Indique o número do cliente, responda à mensagem dele ou envie `.zerarcarteira` no privado dele.\nEx: `.zerarcarteira 841234567`'
+                        }, { quoted: msg });
+                        continue;
+                    }
+                    const short9 = cleanTarget.length >= 9 ? cleanTarget.slice(-9) : cleanTarget;
+                    let removedKey = null;
+                    let prevSaldo = 0;
+                    for (const [k, v] of carteiraFornecimento.entries()) {
+                        const kd = String(k).replace(/\D/g, '');
+                        if (k === cleanTarget || kd === cleanTarget || (short9 && kd.endsWith(short9))) {
+                            removedKey = k;
+                            prevSaldo = Number(v?.saldo || 0);
+                            carteiraFornecimento.delete(k);
+                        }
+                    }
+                    if (removedKey) {
+                        salvarCarteiras();
+                        await sock.sendMessage(senderJid, {
+                            text: `✅ *Carteira zerada com sucesso!*\n━━━━━━━━━━━━━━━━━━━\n👤 *Cliente:* \`${removedKey}\`\n💰 *Saldo anterior:* ${prevSaldo} MT\n💳 *Saldo atual:* *0 MT*`
+                        }, { quoted: msg });
+                    } else {
+                        await sock.sendMessage(senderJid, {
+                            text: `ℹ️ Nenhuma carteira com saldo encontrada para \`${cleanTarget}\` (já está em *0 MT*).`
+                        }, { quoted: msg });
                     }
                     continue;
                 }
@@ -1316,7 +1385,15 @@ async function startWhatsApp(orderCallback, db = null) {
                     text.match(/\b(PP\d{6}\.\d{4}\.[A-Z0-9]+)\b[\s\S]*?(?:Transferiu|Transferiste|Recebeu|Recebeste)\s*([\d,.]+)\s*MT/i);
 
                 if (mpesaMatch) {
-                    const valorStr = (mpesaMatch[1].match(/^\d/) ? mpesaMatch[1] : mpesaMatch[2]).replace(',', '.');
+                    let rawVal = (mpesaMatch[1].match(/^\d/) ? mpesaMatch[1] : mpesaMatch[2]).replace(/\s/g, '');
+                    if (rawVal.includes(',') && rawVal.includes('.')) {
+                        rawVal = rawVal.lastIndexOf('.') > rawVal.lastIndexOf(',')
+                            ? rawVal.replace(/,/g, '')
+                            : rawVal.replace(/\./g, '').replace(',', '.');
+                    } else if (rawVal.includes(',')) {
+                        rawVal = /^\d{1,3}(,\d{3})+$/.test(rawVal) ? rawVal.replace(/,/g, '') : rawVal.replace(',', '.');
+                    }
+                    const valorStr = rawVal;
                     const txnId = mpesaMatch[1].match(/^\d/) ? mpesaMatch[2] : mpesaMatch[1];
                     const valor = parseFloat(valorStr);
                     const cfg = loadLiveBotConfig();

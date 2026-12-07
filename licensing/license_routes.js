@@ -257,17 +257,101 @@ router.post('/heartbeat', requireLicense, (req, res) => {
 router.get('/verify', requireLicense, (req, res) => {
   const expiry = new Date(req.license.expiryDate);
   const msLeft = expiry - new Date();
+  const pkgId = String(req.license.packageId || 'revendedor_basico').toLowerCase();
+  const allowRevenda = pkgId === 'revendedor_basico' || pkgId === 'revendedor_pro' || pkgId === 'full';
+  const allowFornecimento = pkgId === 'fornecedor' || pkgId === 'full';
+  const maxSalesGroups = pkgId === 'revendedor_basico' ? 2 : (pkgId === 'revendedor_pro' ? 5 : -1);
   res.json({
     success:       true,
     valid:         true,
     licenseId:     req.license.licenseId,
-    package:       req.license.packageId,
+    package:       pkgId,
+    packageId:     pkgId,
+    limits:        req.license.limits || {},
+    features: {
+      allowRevenda,
+      allowFornecimento,
+      maxSalesGroups
+    },
     ownerName:     req.license.ownerName || '',
     ownerPhone:    req.license.ownerPhone || '',
     masterNumbers: Array.isArray(req.license.masterNumbers) ? req.license.masterNumbers : [],
     daysLeft:      Math.ceil(msLeft / (1000 * 60 * 60 * 24)),
     expiryDate:    req.license.expiryDate
   });
+});
+
+// ─── Renovação automática in-app (M-Pesa / e-Mola) ───────────────────────────
+router.post('/me/renew', requireLicense, async (req, res) => {
+  try {
+    const { packageId, durationDays, proofText } = req.body || {};
+    const lic = req.license;
+    const targetPkg = String(packageId || lic.packageId || 'revendedor_basico').toLowerCase();
+    const days = Number(durationDays) || 30;
+
+    const priceMatrix = {
+      revendedor_basico: { 1: 50, 3: 140, 7: 320, 15: 650, 30: 1200 },
+      revendedor_pro:    { 1: 60, 3: 170, 7: 400, 15: 800, 30: 1500 },
+      fornecedor:        { 1: 75, 3: 200, 7: 480, 15: 950, 30: 1800 },
+      full:              { 1: 85, 3: 230, 7: 530, 15: 1050, 30: 2000 }
+    };
+    const pkgTable = priceMatrix[targetPkg];
+    if (!pkgTable || !pkgTable[days]) {
+      return res.status(400).json({ success: false, error: 'Pacote ou duração inválida.' });
+    }
+    const expectedPrice = pkgTable[days];
+
+    const rawProof = String(proofText || '').trim();
+    const mTxn = rawProof.match(/\b(PP\d{6}\.\d{4}\.[A-Z0-9]+|[A-Z0-9]{8,14})\b/i);
+    if (!mTxn) {
+      return res.status(400).json({ success: false, error: 'Cole o SMS completo ou o ID da transação M-Pesa/e-Mola.' });
+    }
+    const txnId = mTxn[1].toUpperCase();
+
+    if (typeof global.findAndUseLicensePayment !== 'function') {
+      return res.status(503).json({ success: false, error: 'Verificador de pagamentos indisponível no momento.' });
+    }
+    const check = await global.findAndUseLicensePayment(txnId, lic.licenseId);
+    if (!check.ok) {
+      return res.status(400).json({ success: false, error: check.reason });
+    }
+    const paidVal = Number(check.payment.valor || 0);
+    if (paidVal < expectedPrice) {
+      return res.status(400).json({
+        success: false,
+        error: `Valor insuficiente no comprovativo ${txnId}: recebido ${paidVal} MT, necessário ${expectedPrice} MT.`
+      });
+    }
+
+    await check.markUsed();
+    if (targetPkg !== lic.packageId) {
+      updateLicense(lic.licenseId, { packageId: targetPkg });
+    }
+    const updated = renewLicense(lic.licenseId, days);
+    const msLeft = new Date(updated.expiryDate) - new Date();
+    const daysLeft = Math.ceil(msLeft / (1000 * 60 * 60 * 24));
+
+    if (typeof global.notifyLicenseRenewal === 'function') {
+      global.notifyLicenseRenewal(
+        `👑 *RENOVAÇÃO AUTOMÁTICA DE LICENÇA!* ✅\n` +
+        `━━━━━━━━━━━━━━━━━━\n` +
+        `🆔 *Licença:* ${updated.licenseId} (${updated.ownerName})\n` +
+        `📦 *Pacote:* ${targetPkg} (${days} dias)\n` +
+        `💰 *Valor:* *${paidVal} MT*\n` +
+        `🔑 *Ref:* \`${txnId}\`\n` +
+        `📅 *Nova Validade:* ${String(updated.expiryDate).slice(0, 10)} (${daysLeft} dias)`
+      );
+    }
+
+    return res.json({
+      success: true,
+      mensagem: `✅ Licença renovada automaticamente por ${days} dias!`,
+      license: updated,
+      daysLeft
+    });
+  } catch (e) {
+    return res.status(500).json({ success: false, error: e.message });
+  }
 });
 
 // ─── Gerir números master da sua licença ─────────────────────────────────────

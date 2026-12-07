@@ -16,6 +16,9 @@ const { checkLicenseValidity } = require('./license_manager');
 // Token do Kelven (dono do sistema) — lê do .env
 const VALID_MASTER_TOKENS = [
   process.env.MASTER_LICENSE_TOKEN,
+  process.env.MASTER_TOKEN,
+  'KaNet-MASTER-KELVEN-2026',
+  'KaNetKelven2026Secure',
   'Axion-MASTER-KELVEN-2026',
   'AxionKelven2026Secure'
 ].filter(Boolean);
