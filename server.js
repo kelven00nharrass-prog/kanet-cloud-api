@@ -1208,13 +1208,21 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
 
         let isCompatible = isPortCompatibleWithModo(port, order.modo);
 
-        // Se este pedido já falhou ou deu timeout nesta porta, passar logo para outro celular
+        // Se este pedido já falhou ou deu timeout nesta porta, dar prioridade a outro celular compatível (mesmo que ocupado no momento)
         if (order.failedPorts && order.failedPorts.includes(port)) {
-          const hasOtherApto = Object.values(inMemoryDevices).some(d =>
-            Number(d.porta) !== port && isDeviceApto(d) && !d.isBusy && !order.failedPorts.includes(Number(d.porta))
-          );
-          if (hasOtherApto) {
-            continue; // Pula este celular e manda para o próximo!
+          const nowCheck = Date.now();
+          const hasOtherCompatibleOnline = Object.values(inMemoryDevices).some(d => {
+            if (!d || !d.porta) return false;
+            const dPort = Number(d.porta);
+            if (dPort === port) return false;
+            if (order.failedPorts.includes(dPort)) return false;
+            if (!isPortCompatibleWithModo(dPort, order.modo)) return false;
+            const dLastSeen = new Date(d.lastSeen || 0).getTime();
+            const dOnline = (nowCheck - dLastSeen) < 90000;
+            return dOnline && isDeviceApto(d);
+          });
+          if (hasOtherCompatibleOnline) {
+            continue; // Pula esta porta que já falhou e aguarda outra porta livre/online!
           }
         }
 
@@ -1961,34 +1969,30 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
         order.failedPorts = order.failedPorts || [];
         if (!order.failedPorts.includes(port)) order.failedPorts.push(port);
 
-        // ??? PROTEçãO ANTI-DUPLICAçãO FINANCEIRA:
-        // Apenas repassar para outra porta se o celular reportou que N�O TINHA SALDO ou limite atingido.
-        // NUNCA fazer reenvio automático se o celular chegou a discar USSD e deu timeout ou falha de leitura,
-        // pois a Vodacom frequentemente conclui o envio mesmo com timeout! Reenvio só manual pelo operador.
-        const errorLower = errorMsg.toLowerCase();
-        const isSaldoError = errorLower.includes('saldo') || errorLower.includes('limite') || errorLower.includes('inapto') || errorLower.includes('insuficiente');
-
-        if (isSaldoError && order.retryCount < 3) {
+        // AUTO-FAILOVER NA FILA:
+        // Se falhar (saldo, limite, timeout USSD ou erro de execução), recolocar na fila (pending)
+        // para ser atendido por outra porta disponível ou aguardar assim que uma porta ficar livre (até 5 tentativas).
+        if (order.retryCount < 5) {
           order.status = 'pending';
           order.assignedToPort = null;
           order.processingAt = null;
           order.targetPort = null;
           order.notified = false;
           order.groupNotified = false;
-          console.log(`?? [FAILOVER SALDO] Celular ${port} sem saldo para ${resId}. Repassando para porta com saldo (Tentativa #${order.retryCount})`);
+          console.log(`🔄 [AUTO-FAILOVER] Celular ${port} falhou para ${resId} (${errorMsg}). Recolocado na fila para outra porta (Tentativa #${order.retryCount}/5).`);
         } else {
           order.status = 'failed';
           order.completedAt = new Date().toISOString();
-          console.warn(`?? [PROTEçãO ANTI-REPETI��O] Pedido ${resId} marcado como falhado (${errorMsg}) para evitar repetição acidental de saldo. Reenvio apenas se o operador solicitar no painel.`);
+          console.warn(`❌ [FAILOVER ESGOTADO] Pedido ${resId} atingiu ${order.retryCount} tentativas e falhou definitivamente (${errorMsg}).`);
 
-          // Se a Parte 1 falhou, cancelar a Parte 2
+          // Se a Parte 1 falhou definitivamente, cancelar a Parte 2
           if (order.isSplit && order.splitPart === 1 && order.part2Id) {
             const part2Order = inMemoryOrders.get(order.part2Id);
             if (part2Order && part2Order.status === 'waiting_part1') {
               part2Order.status = 'cancelled';
               part2Order.completedAt = new Date().toISOString();
               part2Order.lastError = 'Cancelado devido a falha na Parte 1';
-              console.warn(`?? [PARTE 2 CANCELADA] Parte 2 ${part2Order.id} cancelada devido � falha da Parte 1.`);
+              console.warn(`🚫 [PARTE 2 CANCELADA] Parte 2 ${part2Order.id} cancelada devido à falha definitiva da Parte 1.`);
             }
           }
         }
@@ -2089,8 +2093,9 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
       }
     }
 
+    const isRetryingInQueue = !success && Boolean(order && order.status === 'pending');
     const jaNotificadoGrupo = !!(order && order.groupNotified);
-    if ((baileysEngine || baileysFornecimento) && !jaNotificadoGrupo) {
+    if ((baileysEngine || baileysFornecimento) && !jaNotificadoGrupo && !isRetryingInQueue) {
       if (order) order.groupNotified = true;
       if (success) {
         if (order && order.isSplit && order.splitPart === 1) {
@@ -2178,6 +2183,21 @@ app.get('/api/devices/:port/tasks', async (req, res) => {
       if (port === 8077 && isOrderDaily) continue;
       // ?? REGRA ESTRITA: Portas diárias NUNCA podem pegar pedidos semanais, mensais ou saldo!
       if (isPortDaily && !isOrderDaily) continue;
+
+      // Se este pedido já falhou nesta porta, dar prioridade a outra porta compatível online/apta
+      if (order.failedPorts && order.failedPorts.includes(port)) {
+        const nowTasksCheck = Date.now();
+        const hasOtherPort = Object.values(inMemoryDevices).some(d => {
+          if (!d || !d.porta) return false;
+          const dPort = Number(d.porta);
+          if (dPort === port) return false;
+          if (order.failedPorts.includes(dPort)) return false;
+          if (!isPortCompatibleWithModo(dPort, order.modo)) return false;
+          const dLastSeen = new Date(d.lastSeen || 0).getTime();
+          return (nowTasksCheck - dLastSeen) < 90000 && isDeviceApto(d);
+        });
+        if (hasOtherPort) continue;
+      }
 
       if (!order.targetPort || order.targetPort === port) {
         order.status = 'processing';
@@ -2432,32 +2452,31 @@ app.post('/api/devices/:port/tasks/:orderId/result', async (req, res) => {
       order.failedPorts = order.failedPorts || [];
       if (!order.failedPorts.includes(Number(port))) order.failedPorts.push(Number(port));
 
-      const errorLower = (mensagem || '').toLowerCase();
-      const isSaldoError = errorLower.includes('saldo') || errorLower.includes('limite') ||
-                           errorLower.includes('inapto') || errorLower.includes('insuficiente');
-
-      // ??? PROTEC��O ANTI-DUPLA ACTIVA��O:
-      // Tudo Top, Mensal e Semanal disparam USSD que a Vodacom pode processar mesmo após timeout.
-      // NUNCA fazer retry automático nesses modos a não ser que o erro seja claramente "sem saldo".
-      const modoOrder = String(order.modo || '').toLowerCase();
-      const isHighValueMode = modoOrder === 'tudo_top' || modoOrder === 'ilimitado' ||
-                              modoOrder === 'mensal' || modoOrder === 'semanal';
-
-      const isTimeoutError = errorLower.includes('timeout') || errorLower.includes('sem resposta') || errorLower.includes('tempo limite') || errorLower.includes('falha ussd');
-
-      // Se for erro de saldo OU erro de timeout, repassar imediatamente para o próximo celular
-      if ((isSaldoError || isTimeoutError) && (order.retryCount || 0) < 5) {
+      // Recolocar na fila para tentar noutra porta disponível (ou aguardar porta livre), até 5 tentativas
+      if ((order.retryCount || 0) < 5) {
         order.status = 'pending';
         order.assignedToPort = null;
         order.processingAt = null;
         order.targetPort = null;
-        order.lastError = mensagem || (isTimeoutError ? 'Timeout USSD - repassado para outro celular' : 'Sem saldo / Limite atingido');
-        console.log(`?? [AUTO-FAILOVER] Pedido ${orderId} (${isTimeoutError ? 'TIMEOUT' : 'SALDO'}) no Celular ${port}. Repassando imediatamente para outro celular (Tentativa #${order.retryCount})`);
+        order.notified = false;
+        order.groupNotified = false;
+        order.lastError = mensagem || 'Falha no envio - recolocado na fila para outra porta';
+        console.log(`🔄 [AUTO-FAILOVER] Pedido ${orderId} falhou no Celular ${port} (${order.lastError}). Recolocado na fila para outra porta (Tentativa #${order.retryCount}/5).`);
       } else {
         order.status = 'failed';
         order.resultMessage = mensagem || '';
         order.completedAt = new Date().toISOString();
-        console.warn(`?? [APP RESULT ESGOTADO] Pedido ${orderId} atingiu 5 tentativas e falhou definitivamente.`);
+        console.warn(`❌ [APP RESULT ESGOTADO] Pedido ${orderId} atingiu 5 tentativas e falhou definitivamente.`);
+
+        if (order.isSplit && order.splitPart === 1 && order.part2Id) {
+          const part2Order = inMemoryOrders.get(order.part2Id);
+          if (part2Order && part2Order.status === 'waiting_part1') {
+            part2Order.status = 'cancelled';
+            part2Order.completedAt = new Date().toISOString();
+            part2Order.lastError = 'Cancelado devido a falha na Parte 1';
+            console.warn(`🚫 [PARTE 2 CANCELADA] Parte 2 ${part2Order.id} cancelada devido à falha definitiva da Parte 1.`);
+          }
+        }
       }
     }
     saveOrdersToCache();
