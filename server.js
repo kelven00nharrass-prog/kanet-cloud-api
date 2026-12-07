@@ -3086,11 +3086,13 @@ app.get('/api/admin/payments', async (req, res) => {
       } catch (err) { console.warn('?? [FIREBASE] Falha ao consultar sms_payments em /admin/payments:', err.message); }
     }
 
-    // 5. Incluir também vendas concluídas que tenham valor
+    // 5. Incluir também vendas concluídas que tenham valor (sem duplicar se txn_id já estiver no map)
     const ordersList = Array.from(inMemoryOrders.values()).filter(o => o.valor || o.valor_pago);
     ordersList.forEach(o => {
       const ref = o.orderId || o.id;
-      if (ref && !map.has(ref)) {
+      const txn = o.txn_id ? String(o.txn_id).trim().toUpperCase() : '';
+      const alreadyHasTxn = txn && map.has(txn);
+      if (ref && !map.has(ref) && !alreadyHasTxn) {
         const met = String(o.metodo || o.operadora || '').toLowerCase();
         const isEmola = met.includes('emola') || met.includes('e-mola') || /PP2\d{5}\.\d{4}/i.test(ref);
         map.set(ref, {
@@ -3108,9 +3110,37 @@ app.get('/api/admin/payments', async (req, res) => {
       }
     });
 
+    const period = req.query.period ? String(req.query.period).toLowerCase() : '';
+    let minMs = 0;
+    if (period && period !== 'all') {
+      const now = new Date();
+      if (period === 'today' || period === 'diario') {
+        const todayStr = now.toLocaleDateString('sv-SE', { timeZone: 'Africa/Maputo' });
+        minMs = new Date(todayStr + 'T00:00:00+02:00').getTime();
+      } else if (period === 'week' || period === 'semanal') {
+        minMs = now.getTime() - 7 * 86400000;
+      } else if (period === 'month' || period === 'mensal') {
+        minMs = now.getTime() - 30 * 86400000;
+      } else if (period === 'bimonth' || period === 'bimensal') {
+        minMs = now.getTime() - 60 * 86400000;
+      } else if (period === 'quarter' || period === 'trimestral') {
+        minMs = now.getTime() - 90 * 86400000;
+      } else if (period === 'semester' || period === 'semestral') {
+        minMs = now.getTime() - 180 * 86400000;
+      } else if (period === 'year' || period === 'anual') {
+        minMs = now.getTime() - 365 * 86400000;
+      }
+    }
+
+    const effectiveLimit = period ? Math.max(limit, 500) : limit;
     const sorted = Array.from(map.values())
+      .filter(p => {
+        if (!minMs) return true;
+        const ts = p.timestamp ? (typeof p.timestamp === 'number' ? p.timestamp : new Date(p.timestamp).getTime()) : 0;
+        return ts >= minMs;
+      })
       .sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0))
-      .slice(0, limit);
+      .slice(0, effectiveLimit);
 
     const totalValor = sorted.reduce((acc, curr) => acc + (Number(curr.valor) || 0), 0);
 
@@ -3170,6 +3200,8 @@ app.get('/api/admin/reports', async (req, res) => {
       startTime.setDate(now.getDate() - 7);
     } else if (period === 'month' || period === 'mensal') {
       startTime.setDate(now.getDate() - 30);
+    } else if (period === 'bimonth' || period === 'bimensal') {
+      startTime.setDate(now.getDate() - 60);
     } else if (period === 'quarter' || period === 'trimestral') {
       startTime.setDate(now.getDate() - 90);
     } else if (period === 'semester' || period === 'semestral') {
