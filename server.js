@@ -1608,9 +1608,30 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
       bodyClean.livre = true;
     }
   } else if (currentDev.sem_saldo_locked) {
-    // Manter porta bloqueada por falta de saldo até o operador zerar ou atualizar o saldo
-    bodyClean.sem_saldo = true;
-    bodyClean.is_apto = false;
+    const phoneDidReset =
+      bodyClean.manual_reset === true ||
+      (bodyClean.sem_saldo === false && (
+        (Number(bodyClean.transfers_available || 0) >= 20 && Number(currentDev.transfers_available || 0) < 20) ||
+        (Number(bodyClean.sim1_saldo_mb || 0) >= 10240 && Number(currentDev.sim1_saldo_mb || 0) < 10240) ||
+        (Number(bodyClean.sim2_saldo_mb || 0) >= 10240 && Number(currentDev.sim2_saldo_mb || 0) < 10240)
+      ));
+    const lockExpired = currentDev.sem_saldo_locked_at && (Date.now() - currentDev.sem_saldo_locked_at > 10 * 60 * 1000);
+    if (phoneDidReset || lockExpired) {
+      currentDev.sem_saldo_locked = false;
+      currentDev.sem_saldo_locked_at = null;
+      currentDev.sem_saldo = false;
+      currentDev.limite_atingido = false;
+      for (const [, ord] of inMemoryOrders.entries()) {
+        if (ord.status === 'pending' && ord.failedPorts && ord.failedPorts.includes(Number(port))) {
+          ord.failedPorts = ord.failedPorts.filter(p => p !== Number(port));
+        }
+      }
+      console.log(`🔓 [DESBLOQUEIO PORTA ${port}] Bloqueio sem_saldo_locked removido (${phoneDidReset ? 'Zerar no Gateway' : 'timeout 10min'}).`);
+    } else {
+      // Manter porta bloqueada por falta de saldo até o operador zerar ou atualizar o saldo
+      bodyClean.sem_saldo = true;
+      bodyClean.is_apto = false;
+    }
   }
 
   // Auto-expirar currentOrder preso por mais de 10 min
@@ -1990,6 +2011,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
           if (inMemoryDevices[port]) {
             inMemoryDevices[port].sem_saldo = true;
             inMemoryDevices[port].sem_saldo_locked = true;
+            inMemoryDevices[port].sem_saldo_locked_at = Date.now();
             inMemoryDevices[port].is_apto = false;
           }
           order.status = 'pending';
@@ -2491,6 +2513,7 @@ app.post('/api/devices/:port/tasks/:orderId/result', async (req, res) => {
         if (inMemoryDevices[port]) {
           inMemoryDevices[port].sem_saldo = true;
           inMemoryDevices[port].sem_saldo_locked = true;
+          inMemoryDevices[port].sem_saldo_locked_at = Date.now();
           inMemoryDevices[port].is_apto = false;
         }
         order.status = 'pending';
