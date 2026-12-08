@@ -61,7 +61,7 @@ module.exports = {
     "SMS_GATEWAY_SEND_URL": "http://192.168.43.1:8080/send",
     "CUSTO_GB_MT": 25,
     "CUSTO_SALDO_1000MT": 800,
-    "PRECO_VENDA_GB_MT": 28,
+    "PRECO_VENDA_GB_MT": 26,
     "TABELAS_FORNECIMENTO": {
         "50": {
             "quantidade": 50,
@@ -181,84 +181,70 @@ module.exports = {
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "28": {
+            "26": {
                 "quantidade": 1024,
                 "nome": "1.0 GB 24h",
                 "quantidade_mb": 1024,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "50": {
-                "quantidade": 1843,
-                "nome": "1.8 GB 24h",
-                "quantidade_mb": 1843,
-                "periodo": "24hrs",
-                "tipo": "diario"
-            },
-            "56": {
+            "52": {
                 "quantidade": 2048,
                 "nome": "2.0 GB 24h",
                 "quantidade_mb": 2048,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "84": {
+            "78": {
                 "quantidade": 3072,
                 "nome": "3.0 GB 24h",
                 "quantidade_mb": 3072,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "100": {
-                "quantidade": 3584,
-                "nome": "3.5 GB 24h",
-                "quantidade_mb": 3584,
-                "periodo": "24hrs",
-                "tipo": "diario"
-            },
-            "112": {
+            "104": {
                 "quantidade": 4096,
                 "nome": "4.0 GB 24h",
                 "quantidade_mb": 4096,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "140": {
+            "130": {
                 "quantidade": 5120,
                 "nome": "5.0 GB 24h",
                 "quantidade_mb": 5120,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "168": {
+            "156": {
                 "quantidade": 6144,
                 "nome": "6.0 GB 24h",
                 "quantidade_mb": 6144,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "196": {
+            "182": {
                 "quantidade": 7168,
                 "nome": "7.0 GB 24h",
                 "quantidade_mb": 7168,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "224": {
+            "208": {
                 "quantidade": 8192,
                 "nome": "8.0 GB 24h",
                 "quantidade_mb": 8192,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "252": {
+            "234": {
                 "quantidade": 9216,
                 "nome": "9.0 GB 24h",
                 "quantidade_mb": 9216,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "280": {
+            "260": {
                 "quantidade": 10240,
                 "nome": "10.0 GB 24h",
                 "quantidade_mb": 10240,
