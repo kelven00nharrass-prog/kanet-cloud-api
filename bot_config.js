@@ -147,37 +147,37 @@ module.exports = {
     "TABELAS": {
         "24hrs": {
             "5": {
-                "quantidade": 185,
-                "nome": "185 MB 24h",
-                "quantidade_mb": 185,
+                "quantidade": 195,
+                "nome": "195 MB 24h",
+                "quantidade_mb": 195,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
             "10": {
-                "quantidade": 370,
-                "nome": "370 MB 24h",
-                "quantidade_mb": 370,
+                "quantidade": 390,
+                "nome": "390 MB 24h",
+                "quantidade_mb": 390,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
             "15": {
-                "quantidade": 555,
-                "nome": "555 MB 24h",
-                "quantidade_mb": 555,
+                "quantidade": 590,
+                "nome": "590 MB 24h",
+                "quantidade_mb": 590,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
             "20": {
-                "quantidade": 740,
-                "nome": "740 MB 24h",
-                "quantidade_mb": 740,
+                "quantidade": 785,
+                "nome": "785 MB 24h",
+                "quantidade_mb": 785,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
             "25": {
-                "quantidade": 925,
-                "nome": "925 MB 24h",
-                "quantidade_mb": 925,
+                "quantidade": 985,
+                "nome": "985 MB 24h",
+                "quantidade_mb": 985,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
