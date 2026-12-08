@@ -4014,6 +4014,8 @@ app.post('/api/admin/config/sync-bot-settings', authenticateAdmin, async (req, r
 
     const target = (baileysEngine && baileysEngine.DYN_CFG) ? baileysEngine.DYN_CFG : fileCfg;
     if (body.TABELAS || fileCfg.TABELAS) target.TABELAS = body.TABELAS || fileCfg.TABELAS;
+    if (body.TABELAS_GRUPO || fileCfg.TABELAS_GRUPO) target.TABELAS_GRUPO = body.TABELAS_GRUPO || fileCfg.TABELAS_GRUPO;
+    if (body.PRECO_VENDA_GB_MT !== undefined || fileCfg.PRECO_VENDA_GB_MT !== undefined) target.PRECO_VENDA_GB_MT = Number(body.PRECO_VENDA_GB_MT ?? fileCfg.PRECO_VENDA_GB_MT);
     if (body.TABELAS_FORNECIMENTO || fileCfg.TABELAS_FORNECIMENTO) target.TABELAS_FORNECIMENTO = body.TABELAS_FORNECIMENTO || fileCfg.TABELAS_FORNECIMENTO;
     if (body.TABELAS_FORNECIMENTO_INTERNET || fileCfg.TABELAS_FORNECIMENTO_INTERNET) target.TABELAS_FORNECIMENTO_INTERNET = body.TABELAS_FORNECIMENTO_INTERNET || fileCfg.TABELAS_FORNECIMENTO_INTERNET;
     if (body.PLANOS_ESPECIAIS || fileCfg.PLANOS_ESPECIAIS) target.PLANOS_ESPECIAIS = body.PLANOS_ESPECIAIS || fileCfg.PLANOS_ESPECIAIS;
@@ -4023,7 +4025,7 @@ app.post('/api/admin/config/sync-bot-settings', authenticateAdmin, async (req, r
 
     fs.writeFileSync(cfgPath, '// GERADO PELO SISTEMA AXION CLOUD\nmodule.exports = ' + JSON.stringify(target, null, 4) + ';\n', 'utf8');
     if (db) {
-      await db.collection('bot_settings').doc('pricing_tables').set(target, { merge: true });
+      await db.collection('bot_settings').doc('pricing_tables').set(target);
     }
     return res.json({
       success: true,
