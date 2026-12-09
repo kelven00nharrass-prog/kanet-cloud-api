@@ -5711,7 +5711,9 @@ function findAvailablePort() {
 
 app.post('/api/sms/payment', (req, res) => {
   try {
-    let { txn_id, valor, remetente, metodo, raw_sms, timestamp } = req.body || {};
+    let { txn_id, valor, remetente, metodo, raw_sms, timestamp, port } = req.body || {};
+    const originPort = Number(port || 0) || null;
+    const sistemaByPort = originPort === 8777 ? 'fornecimento' : (originPort === 8077 ? 'revenda' : null);
 
     if (!txn_id || !valor) {
       return res.status(400).json({
@@ -5786,6 +5788,8 @@ app.post('/api/sms/payment', (req, res) => {
       remetente: String(remetente || ''),
       metodo: metodo || 'mpesa',
       raw_sms: raw_sms || '',
+      port: originPort,
+      sistema: sistemaByPort,
       processedAt: new Date().toISOString(),
       timestamp: Number(timestamp) || Date.now()
     };
@@ -5821,7 +5825,11 @@ app.post('/api/sms/payment', (req, res) => {
         if (baileysEngine && typeof baileysEngine.buscarPacotePorValor === 'function') {
           pacote = baileysEngine.buscarPacotePorValor(Number(valor));
         }
-        const mbQtd = pacote ? pacote.mb : Math.round((Number(valor) / 25) * 1024);
+        const custosAtuais = getSystemCosts();
+        const isFornPort = sistemaByPort === 'fornecimento';
+        const mbQtd = isFornPort
+          ? Math.round((Number(valor) / (custosAtuais.vendaFornGb || 22.5)) * 1024)
+          : (pacote ? pacote.mb : Math.round((Number(valor) / (custosAtuais.vendaGb || 26)) * 1024));
         const autoOrderId = `AUTO-${cleanTxnId}-${Date.now()}`;
         
         const autoOrder = {
@@ -5833,7 +5841,10 @@ app.post('/api/sms/payment', (req, res) => {
           valor_pago: Number(valor),
           modo: pacote ? pacote.tipo : 'diario',
           status: 'pending',
-          origem: 'receptor_padrao_automatico',
+          origem: isFornPort ? 'fornecimento' : 'receptor_padrao_automatico',
+          sistema: sistemaByPort || 'revenda',
+          isFornecimento: isFornPort,
+          originPort: originPort,
           sender: payerPhone,
           senderPhone: payerPhone,
           remetente: `Receptor Padrão (${payerPhone})`,
