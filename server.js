@@ -3095,9 +3095,11 @@ function getPeriodStartDate(period) {
 }
 
 function getSystemCosts() {
-  let custoGb = 22.5;
-  let custoFornGb = 22.5;
-  let custoSaldo1000 = 820;
+  let custoGb = 25;
+  let custoFornGb = 25;
+  let custoSaldo1000 = 800;
+  let vendaGb = 26;
+  let vendaFornGb = 22.5;
   try {
     const cfg = (baileysEngine && baileysEngine.DYN_CFG)
       ? baileysEngine.DYN_CFG
@@ -3105,8 +3107,10 @@ function getSystemCosts() {
     if (cfg && cfg.CUSTO_GB_MT) custoGb = Number(cfg.CUSTO_GB_MT);
     custoFornGb = (cfg && cfg.CUSTO_FORNECIMENTO_GB_MT) ? Number(cfg.CUSTO_FORNECIMENTO_GB_MT) : custoGb;
     if (cfg && cfg.CUSTO_SALDO_1000MT) custoSaldo1000 = Number(cfg.CUSTO_SALDO_1000MT);
+    if (cfg && cfg.PRECO_VENDA_GB_MT) vendaGb = Number(cfg.PRECO_VENDA_GB_MT);
+    if (cfg && cfg.PRECO_VENDA_FORNECIMENTO_GB_MT) vendaFornGb = Number(cfg.PRECO_VENDA_FORNECIMENTO_GB_MT);
   } catch (_) {}
-  return { custoGb, custoFornGb, custoSaldo1000 };
+  return { custoGb, custoFornGb, custoSaldo1000, vendaGb, vendaFornGb };
 }
 
 function toMaputoDateStr(dateVal) {
@@ -3217,7 +3221,7 @@ async function loadMergedOrders(startMs = 0, limitCount = 500) {
 }
 
 function calculateFinancialMetrics(completedList, custos) {
-  const { custoGb, custoFornGb, custoSaldo1000 } = custos || getSystemCosts();
+  const { custoGb, custoFornGb, custoSaldo1000, vendaGb, vendaFornGb } = custos || getSystemCosts();
   const sorted = [...completedList].sort((a, b) => {
     const aPart = Number(a.splitPart || 1);
     const bPart = Number(b.splitPart || 1);
@@ -3231,6 +3235,7 @@ function calculateFinancialMetrics(completedList, custos) {
   let totalFaturadoMT = 0;
   let revendaFaturadoMT = 0;
   let revendaVolumeMB = 0;
+  let revendaSaldoConsMT = 0;
   let revendaPedidos = 0;
   let fornFaturadoMT = 0;
   let fornVolumeMB = 0;
@@ -3248,12 +3253,12 @@ function calculateFinancialMetrics(completedList, custos) {
       m.includes('ilimitado') ||
       ((m === 'mensal' || m === 'semanal') && !isPortaDados)
     );
-    const isFornOrder = !!(
-      o.isFornecimento ||
-      o.origem === 'fornecimento' ||
-      portNum === 8020 ||
-      isSaldoDireto ||
-      isOfertaSaldo
+    // Separação estrita por sistema de origem (NUNCA confundir porta 8020/8077 de revenda com fornecimento)
+    const isFornOrder = Boolean(
+      o.isFornecimento === true ||
+      String(o.origem || '').toLowerCase().trim() === 'fornecimento' ||
+      String(o.sistema || '').toLowerCase().trim() === 'fornecimento' ||
+      isSaldoDireto
     );
 
     const oid = String(o.orderId || o.id || '');
@@ -3264,43 +3269,57 @@ function calculateFinancialMetrics(completedList, custos) {
     const parentKey = o.parentOrderId || oid;
     if (parentKey && o.isSplit) seenSplitParents.add(parentKey);
 
+    const qty = Number(o.quantidade) || 0;
     let orderValor = Number(o.valor || o.valor_pago) || 0;
     if (!isChildSplit && orderValor <= 0) {
-      orderValor = getValorFromMb(o.quantidade, o.modo);
-      if (orderValor <= 0 && isSaldoDireto) {
-        orderValor = Number(o.quantidade) || 0;
+      if (isFornOrder && !isSaldoDireto && vendaFornGb > 0 && qty > 0) {
+        orderValor = Math.round(((qty / 1024) * vendaFornGb) * 100) / 100;
+      } else {
+        orderValor = getValorFromMb(qty, o.modo);
+        if (orderValor <= 0 && !isFornOrder && !isSaldoDireto && vendaGb > 0 && qty > 0) {
+          orderValor = Math.round(((qty / 1024) * vendaGb) * 100) / 100;
+        }
+        if (orderValor <= 0 && isSaldoDireto) {
+          orderValor = qty;
+        }
       }
     }
     const rawVal = isChildSplit ? 0 : orderValor;
-    const qty = Number(o.quantidade) || 0;
     totalFaturadoMT += rawVal;
+
+    const getSaldoOperadora = () => {
+      if (isSaldoDireto) return qty || rawVal || 0;
+      const defaultOpMt = (m === 'tudo_top' || m.includes('ilimitado') || m.includes('top'))
+        ? 500
+        : (m.includes('mensal') && rawVal <= 120 ? 95 : 0);
+      let custoOpMt = Number(o.custo_operadora_mt || o.valor_operadora || o.preco_operadora || 0);
+      if (m.includes('mensal') && rawVal > 120 && custoOpMt === 95) custoOpMt = 0;
+      if (custoOpMt <= 0) custoOpMt = defaultOpMt;
+      return custoOpMt > 0 ? custoOpMt : rawVal;
+    };
 
     if (isFornOrder) {
       if (!isChildSplit) fornPedidos++;
       fornFaturadoMT += rawVal;
-      if (isSaldoDireto) {
-        fornSaldoConsMT += (qty || rawVal || 0);
-      } else if (isOfertaSaldo) {
-        const defaultOpMt = (m === 'tudo_top' || m.includes('ilimitado') || m.includes('top'))
-          ? 500
-          : (m.includes('mensal') && rawVal <= 120 ? 95 : 0);
-        let custoOpMt = Number(o.custo_operadora_mt || o.valor_operadora || o.preco_operadora || 0);
-        if (m.includes('mensal') && rawVal > 120 && custoOpMt === 95) {
-          custoOpMt = 0;
-        }
-        if (custoOpMt <= 0) custoOpMt = defaultOpMt;
-        fornSaldoConsMT += (custoOpMt > 0 ? custoOpMt : rawVal);
+      if (isSaldoDireto || isOfertaSaldo) {
+        fornSaldoConsMT += getSaldoOperadora();
       } else {
         fornVolumeMB += qty;
       }
     } else {
       if (!isChildSplit) revendaPedidos++;
       revendaFaturadoMT += rawVal;
-      revendaVolumeMB += qty;
+      if (isOfertaSaldo) {
+        revendaSaldoConsMT += getSaldoOperadora();
+      } else {
+        revendaVolumeMB += qty;
+      }
     }
   });
 
-  const revendaCustoMT = (revendaVolumeMB / 1024) * custoGb;
+  const revendaCustoDadosMT = (revendaVolumeMB / 1024) * custoGb;
+  const revendaCustoSaldoMT = revendaSaldoConsMT * (custoSaldo1000 / 1000);
+  const revendaCustoMT = revendaCustoDadosMT + revendaCustoSaldoMT;
   const revendaLucroMT = revendaFaturadoMT - revendaCustoMT;
   const revendaMargemPct = revendaFaturadoMT > 0 ? ((revendaLucroMT / revendaFaturadoMT) * 100) : 0;
 
@@ -3311,15 +3330,14 @@ function calculateFinancialMetrics(completedList, custos) {
   const fornMargemPct = fornFaturadoMT > 0 ? ((fornLucroMT / fornFaturadoMT) * 100) : 0;
 
   const totalVolumeMB = revendaVolumeMB + fornVolumeMB;
-  const dataFaturadoMT = revendaFaturadoMT + (fornVolumeMB > 0 ? (fornFaturadoMT - fornCustoSaldoMT) : 0);
-  const custoDadosMT = revendaCustoMT + fornCustoDadosMT;
-  const lucroDadosMT = revendaLucroMT + (fornVolumeMB > 0 ? (fornLucroMT - (fornFaturadoMT - fornCustoSaldoMT - fornLucroMT)) : 0);
+  const custoDadosMT = revendaCustoDadosMT + fornCustoDadosMT;
+  const custoSaldoTotalMT = revendaCustoSaldoMT + fornCustoSaldoMT;
   const custoTotalMT = revendaCustoMT + fornCustoMT;
   const lucroLiquidoMT = revendaLucroMT + fornLucroMT;
   const margemLucroPct = totalFaturadoMT > 0 ? ((lucroLiquidoMT / totalFaturadoMT) * 100) : 0;
   const precoVendaGb = revendaVolumeMB > 0
     ? (revendaFaturadoMT / (revendaVolumeMB / 1024))
-    : (fornVolumeMB > 0 ? (fornFaturadoMT / (fornVolumeMB / 1024)) : 0);
+    : (fornVolumeMB > 0 ? (fornFaturadoMT / (fornVolumeMB / 1024)) : vendaGb);
 
   return {
     totalFaturadoMT: Math.round(totalFaturadoMT * 100) / 100,
@@ -3327,10 +3345,10 @@ function calculateFinancialMetrics(completedList, custos) {
     saldoFaturadoMT: Math.round(fornFaturadoMT * 100) / 100,
     totalVolumeMB,
     totalVolumeGB: (totalVolumeMB / 1024).toFixed(1),
-    totalSaldoConsumidoMT: Math.round(fornSaldoConsMT * 100) / 100,
+    totalSaldoConsumidoMT: Math.round((revendaSaldoConsMT + fornSaldoConsMT) * 100) / 100,
     custoDadosMT: Math.round(custoDadosMT * 100) / 100,
     lucroDadosMT: Math.round(revendaLucroMT * 100) / 100,
-    custoSaldoTotalMT: Math.round(fornCustoMT * 100) / 100,
+    custoSaldoTotalMT: Math.round(custoSaldoTotalMT * 100) / 100,
     lucroSaldoMT: Math.round(fornLucroMT * 100) / 100,
     custoTotalMT: Math.round(custoTotalMT * 100) / 100,
     lucroLiquidoMT: Math.round(lucroLiquidoMT * 100) / 100,
@@ -3340,6 +3358,8 @@ function calculateFinancialMetrics(completedList, custos) {
     custoGb,
     custoFornGb,
     custoSaldo1000,
+    vendaGb,
+    vendaFornGb,
     revenda: {
       pedidos: revendaPedidos,
       volume_gb: (revendaVolumeMB / 1024).toFixed(1),
@@ -4254,55 +4274,75 @@ app.get('/api/reports', async (req, res) => {
 
 // -- CONFIGURA��O DE CUSTO DE COMPRA DO GB (PARA C�LCULO DE LUCRO L�QUIDO) --
 app.get('/api/admin/config/custo-gb', (req, res) => {
-  let custo = 24;
-  let custoSaldo1000 = 800;
-  try {
-    const cfg = (baileysEngine && baileysEngine.DYN_CFG) ? baileysEngine.DYN_CFG : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
-    if (cfg && cfg.CUSTO_GB_MT) custo = Number(cfg.CUSTO_GB_MT);
-    if (cfg && cfg.CUSTO_SALDO_1000MT) custoSaldo1000 = Number(cfg.CUSTO_SALDO_1000MT);
-  } catch (_) { console.warn('?? [CONFIG] Falha ao obter custos de bot_config.js:', _.message); }
-  return res.json({ success: true, custo_gb_mt: custo, custo_saldo_1000mt: custoSaldo1000 });
+  const c = getSystemCosts();
+  return res.json({
+    success: true,
+    custo_gb_mt: c.custoGb,
+    custo_forn_gb_mt: c.custoFornGb,
+    custo_saldo_1000mt: c.custoSaldo1000,
+    preco_venda_gb_mt: c.vendaGb,
+    preco_venda_forn_gb_mt: c.vendaFornGb
+  });
 });
 
 app.post('/api/admin/config/custo-gb', authenticateAdmin, async (req, res) => {
   try {
     const rawGb = req.body?.custo_gb ?? req.body?.preco_gb;
+    const rawFornGb = req.body?.custo_forn_gb ?? req.body?.custo_fornecimento_gb;
     const rawSaldo = req.body?.custo_saldo_1000 ?? req.body?.custo_saldo_1000mt;
-    const novoCusto = rawGb !== undefined ? parseFloat(rawGb) : null;
-    const novoCustoSaldo = rawSaldo !== undefined ? parseFloat(rawSaldo) : null;
+    const rawVendaGb = req.body?.venda_gb ?? req.body?.preco_venda_gb ?? req.body?.preco_venda_gb_mt;
+    const rawVendaFornGb = req.body?.venda_forn_gb ?? req.body?.preco_venda_forn_gb ?? req.body?.preco_venda_forn_gb_mt;
 
-    if ((novoCusto === null || isNaN(novoCusto) || novoCusto <= 0) &&
-        (novoCustoSaldo === null || isNaN(novoCustoSaldo) || novoCustoSaldo <= 0)) {
-      return res.status(400).json({ success: false, mensagem: 'Valor de custo inválido.' });
+    const novoCusto = rawGb !== undefined ? parseFloat(rawGb) : null;
+    const novoCustoForn = rawFornGb !== undefined ? parseFloat(rawFornGb) : null;
+    const novoCustoSaldo = rawSaldo !== undefined ? parseFloat(rawSaldo) : null;
+    const novaVendaGb = rawVendaGb !== undefined ? parseFloat(rawVendaGb) : null;
+    const novaVendaFornGb = rawVendaFornGb !== undefined ? parseFloat(rawVendaFornGb) : null;
+
+    if (
+      (novoCusto === null || isNaN(novoCusto) || novoCusto <= 0) &&
+      (novoCustoForn === null || isNaN(novoCustoForn) || novoCustoForn <= 0) &&
+      (novoCustoSaldo === null || isNaN(novoCustoSaldo) || novoCustoSaldo <= 0) &&
+      (novaVendaGb === null || isNaN(novaVendaGb) || novaVendaGb <= 0) &&
+      (novaVendaFornGb === null || isNaN(novaVendaFornGb) || novaVendaFornGb <= 0)
+    ) {
+      return res.status(400).json({ success: false, mensagem: 'Valor de custo/venda inválido.' });
     }
     const cfgPath = path.resolve(__dirname, 'bot_config.js');
     let cfg = {};
     try {
       delete require.cache[require.resolve(cfgPath)];
       cfg = require(cfgPath);
-    } catch (_) { console.warn('?? [CONFIG] Falha ao recarregar bot_config.js para atualizar custos:', _.message); }
+    } catch (_) { console.warn('⚠️ [CONFIG] Falha ao recarregar bot_config.js:', _.message); }
 
     const fbUpdate = {};
-    if (novoCusto !== null && !isNaN(novoCusto) && novoCusto > 0) {
-      cfg.CUSTO_GB_MT = novoCusto;
-      fbUpdate.CUSTO_GB_MT = novoCusto;
-      if (baileysEngine && baileysEngine.DYN_CFG) baileysEngine.DYN_CFG.CUSTO_GB_MT = novoCusto;
-    }
-    if (novoCustoSaldo !== null && !isNaN(novoCustoSaldo) && novoCustoSaldo > 0) {
-      cfg.CUSTO_SALDO_1000MT = novoCustoSaldo;
-      fbUpdate.CUSTO_SALDO_1000MT = novoCustoSaldo;
-      if (baileysEngine && baileysEngine.DYN_CFG) baileysEngine.DYN_CFG.CUSTO_SALDO_1000MT = novoCustoSaldo;
-    }
+    const applyField = (key, val) => {
+      if (val !== null && !isNaN(val) && val > 0) {
+        cfg[key] = val;
+        fbUpdate[key] = val;
+        if (baileysEngine && baileysEngine.DYN_CFG) baileysEngine.DYN_CFG[key] = val;
+      }
+    };
+    applyField('CUSTO_GB_MT', novoCusto);
+    applyField('CUSTO_FORNECIMENTO_GB_MT', novoCustoForn);
+    applyField('CUSTO_SALDO_1000MT', novoCustoSaldo);
+    applyField('PRECO_VENDA_GB_MT', novaVendaGb);
+    applyField('PRECO_VENDA_FORNECIMENTO_GB_MT', novaVendaFornGb);
+
     fs.writeFileSync(cfgPath, '// GERADO PELO SISTEMA AXION CLOUD\nmodule.exports = ' + JSON.stringify(cfg, null, 4) + ';\n', 'utf8');
 
     if (db && Object.keys(fbUpdate).length > 0) {
       db.collection('bot_settings').doc('pricing_tables').set(fbUpdate, { merge: true }).catch(() => {});
     }
+    const c = getSystemCosts();
     return res.json({
       success: true,
-      mensagem: `Custos atualizados! GB: ${cfg.CUSTO_GB_MT || 24} MT/GB | Saldo: ${cfg.CUSTO_SALDO_1000MT || 800} MT/1000 MT`,
-      custo_gb_mt: cfg.CUSTO_GB_MT || 24,
-      custo_saldo_1000mt: cfg.CUSTO_SALDO_1000MT || 800
+      mensagem: `Preços atualizados! Compra Revenda: ${c.custoGb} | Venda Revenda: ${c.vendaGb} | Compra Forn: ${c.custoFornGb} | Venda Forn: ${c.vendaFornGb}`,
+      custo_gb_mt: c.custoGb,
+      custo_forn_gb_mt: c.custoFornGb,
+      custo_saldo_1000mt: c.custoSaldo1000,
+      preco_venda_gb_mt: c.vendaGb,
+      preco_venda_forn_gb_mt: c.vendaFornGb
     });
   } catch (e) {
     return res.status(500).json({ success: false, error: e.message });
