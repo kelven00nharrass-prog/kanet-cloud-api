@@ -3096,15 +3096,17 @@ function getPeriodStartDate(period) {
 
 function getSystemCosts() {
   let custoGb = 22.5;
+  let custoFornGb = 22.5;
   let custoSaldo1000 = 820;
   try {
     const cfg = (baileysEngine && baileysEngine.DYN_CFG)
       ? baileysEngine.DYN_CFG
       : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
     if (cfg && cfg.CUSTO_GB_MT) custoGb = Number(cfg.CUSTO_GB_MT);
+    custoFornGb = (cfg && cfg.CUSTO_FORNECIMENTO_GB_MT) ? Number(cfg.CUSTO_FORNECIMENTO_GB_MT) : custoGb;
     if (cfg && cfg.CUSTO_SALDO_1000MT) custoSaldo1000 = Number(cfg.CUSTO_SALDO_1000MT);
   } catch (_) {}
-  return { custoGb, custoSaldo1000 };
+  return { custoGb, custoFornGb, custoSaldo1000 };
 }
 
 function toMaputoDateStr(dateVal) {
@@ -3215,7 +3217,7 @@ async function loadMergedOrders(startMs = 0, limitCount = 500) {
 }
 
 function calculateFinancialMetrics(completedList, custos) {
-  const { custoGb, custoSaldo1000 } = custos || getSystemCosts();
+  const { custoGb, custoFornGb, custoSaldo1000 } = custos || getSystemCosts();
   const sorted = [...completedList].sort((a, b) => {
     const aPart = Number(a.splitPart || 1);
     const bPart = Number(b.splitPart || 1);
@@ -3227,12 +3229,13 @@ function calculateFinancialMetrics(completedList, custos) {
 
   const seenSplitParents = new Set();
   let totalFaturadoMT = 0;
-  let dataFaturadoMT = 0;
-  let saldoFaturadoMT = 0;
-  let totalVolumeMB = 0;
-  let totalSaldoConsumidoMT = 0;
+  let revendaFaturadoMT = 0;
+  let revendaVolumeMB = 0;
   let revendaPedidos = 0;
-  let fornecimentoPedidos = 0;
+  let fornFaturadoMT = 0;
+  let fornVolumeMB = 0;
+  let fornSaldoConsMT = 0;
+  let fornPedidos = 0;
 
   sorted.forEach(o => {
     const m = String(o.modo || '').toLowerCase().trim();
@@ -3244,6 +3247,13 @@ function calculateFinancialMetrics(completedList, custos) {
       m === 'tudo_top' ||
       m.includes('ilimitado') ||
       ((m === 'mensal' || m === 'semanal') && !isPortaDados)
+    );
+    const isFornOrder = !!(
+      o.isFornecimento ||
+      o.origem === 'fornecimento' ||
+      portNum === 8020 ||
+      isSaldoDireto ||
+      isOfertaSaldo
     );
 
     const oid = String(o.orderId || o.id || '');
@@ -3262,71 +3272,90 @@ function calculateFinancialMetrics(completedList, custos) {
       }
     }
     const rawVal = isChildSplit ? 0 : orderValor;
+    const qty = Number(o.quantidade) || 0;
     totalFaturadoMT += rawVal;
 
-    if (isSaldoDireto) {
-      if (!isChildSplit) fornecimentoPedidos++;
-      saldoFaturadoMT += rawVal;
-      totalSaldoConsumidoMT += (Number(o.quantidade) || rawVal || 0);
-    } else if (isOfertaSaldo) {
-      if (!isChildSplit) fornecimentoPedidos++;
-      saldoFaturadoMT += rawVal;
-      const defaultOpMt = (m === 'tudo_top' || m.includes('ilimitado') || m.includes('top'))
-        ? 500
-        : (m.includes('mensal') && rawVal <= 120 ? 95 : 0);
-      let custoOpMt = Number(o.custo_operadora_mt || o.valor_operadora || o.preco_operadora || 0);
-      if (m.includes('mensal') && rawVal > 120 && custoOpMt === 95) {
-        custoOpMt = 0;
+    if (isFornOrder) {
+      if (!isChildSplit) fornPedidos++;
+      fornFaturadoMT += rawVal;
+      if (isSaldoDireto) {
+        fornSaldoConsMT += (qty || rawVal || 0);
+      } else if (isOfertaSaldo) {
+        const defaultOpMt = (m === 'tudo_top' || m.includes('ilimitado') || m.includes('top'))
+          ? 500
+          : (m.includes('mensal') && rawVal <= 120 ? 95 : 0);
+        let custoOpMt = Number(o.custo_operadora_mt || o.valor_operadora || o.preco_operadora || 0);
+        if (m.includes('mensal') && rawVal > 120 && custoOpMt === 95) {
+          custoOpMt = 0;
+        }
+        if (custoOpMt <= 0) custoOpMt = defaultOpMt;
+        fornSaldoConsMT += (custoOpMt > 0 ? custoOpMt : rawVal);
+      } else {
+        fornVolumeMB += qty;
       }
-      if (custoOpMt <= 0) custoOpMt = defaultOpMt;
-      totalSaldoConsumidoMT += (custoOpMt > 0 ? custoOpMt : rawVal);
     } else {
       if (!isChildSplit) revendaPedidos++;
-      dataFaturadoMT += rawVal;
-      totalVolumeMB += (Number(o.quantidade) || 0);
+      revendaFaturadoMT += rawVal;
+      revendaVolumeMB += qty;
     }
   });
 
-  const custoDadosMT = (totalVolumeMB / 1024) * custoGb;
-  const lucroDadosMT = dataFaturadoMT - custoDadosMT;
-  const custoSaldoTotalMT = totalSaldoConsumidoMT * (custoSaldo1000 / 1000);
-  const lucroSaldoMT = saldoFaturadoMT - custoSaldoTotalMT;
-  const custoTotalMT = custoDadosMT + custoSaldoTotalMT;
-  const lucroLiquidoMT = lucroDadosMT + lucroSaldoMT;
+  const revendaCustoMT = (revendaVolumeMB / 1024) * custoGb;
+  const revendaLucroMT = revendaFaturadoMT - revendaCustoMT;
+  const revendaMargemPct = revendaFaturadoMT > 0 ? ((revendaLucroMT / revendaFaturadoMT) * 100) : 0;
+
+  const fornCustoDadosMT = (fornVolumeMB / 1024) * custoFornGb;
+  const fornCustoSaldoMT = fornSaldoConsMT * (custoSaldo1000 / 1000);
+  const fornCustoMT = fornCustoDadosMT + fornCustoSaldoMT;
+  const fornLucroMT = fornFaturadoMT - fornCustoMT;
+  const fornMargemPct = fornFaturadoMT > 0 ? ((fornLucroMT / fornFaturadoMT) * 100) : 0;
+
+  const totalVolumeMB = revendaVolumeMB + fornVolumeMB;
+  const dataFaturadoMT = revendaFaturadoMT + (fornVolumeMB > 0 ? (fornFaturadoMT - fornCustoSaldoMT) : 0);
+  const custoDadosMT = revendaCustoMT + fornCustoDadosMT;
+  const lucroDadosMT = revendaLucroMT + (fornVolumeMB > 0 ? (fornLucroMT - (fornFaturadoMT - fornCustoSaldoMT - fornLucroMT)) : 0);
+  const custoTotalMT = revendaCustoMT + fornCustoMT;
+  const lucroLiquidoMT = revendaLucroMT + fornLucroMT;
   const margemLucroPct = totalFaturadoMT > 0 ? ((lucroLiquidoMT / totalFaturadoMT) * 100) : 0;
-  const precoVendaGb = totalVolumeMB > 0 ? (dataFaturadoMT / (totalVolumeMB / 1024)) : 0;
+  const precoVendaGb = revendaVolumeMB > 0
+    ? (revendaFaturadoMT / (revendaVolumeMB / 1024))
+    : (fornVolumeMB > 0 ? (fornFaturadoMT / (fornVolumeMB / 1024)) : 0);
 
   return {
     totalFaturadoMT: Math.round(totalFaturadoMT * 100) / 100,
-    dataFaturadoMT: Math.round(dataFaturadoMT * 100) / 100,
-    saldoFaturadoMT: Math.round(saldoFaturadoMT * 100) / 100,
+    dataFaturadoMT: Math.round(revendaFaturadoMT * 100) / 100,
+    saldoFaturadoMT: Math.round(fornFaturadoMT * 100) / 100,
     totalVolumeMB,
     totalVolumeGB: (totalVolumeMB / 1024).toFixed(1),
-    totalSaldoConsumidoMT: Math.round(totalSaldoConsumidoMT * 100) / 100,
+    totalSaldoConsumidoMT: Math.round(fornSaldoConsMT * 100) / 100,
     custoDadosMT: Math.round(custoDadosMT * 100) / 100,
-    lucroDadosMT: Math.round(lucroDadosMT * 100) / 100,
-    custoSaldoTotalMT: Math.round(custoSaldoTotalMT * 100) / 100,
-    lucroSaldoMT: Math.round(lucroSaldoMT * 100) / 100,
+    lucroDadosMT: Math.round(revendaLucroMT * 100) / 100,
+    custoSaldoTotalMT: Math.round(fornCustoMT * 100) / 100,
+    lucroSaldoMT: Math.round(fornLucroMT * 100) / 100,
     custoTotalMT: Math.round(custoTotalMT * 100) / 100,
     lucroLiquidoMT: Math.round(lucroLiquidoMT * 100) / 100,
     margemLucroPct: Math.round(margemLucroPct * 10) / 10,
     precoVendaGb: Math.round(precoVendaGb * 100) / 100,
     precoVenda10Gb: Math.round(precoVendaGb * 10 * 100) / 100,
     custoGb,
+    custoFornGb,
     custoSaldo1000,
     revenda: {
       pedidos: revendaPedidos,
-      volume_gb: (totalVolumeMB / 1024).toFixed(1),
-      faturado_mt: Math.round(dataFaturadoMT * 100) / 100,
-      custo_mt: Math.round(custoDadosMT * 100) / 100,
-      lucro_mt: Math.round(lucroDadosMT * 100) / 100
+      volume_gb: (revendaVolumeMB / 1024).toFixed(1),
+      faturado_mt: Math.round(revendaFaturadoMT * 100) / 100,
+      custo_mt: Math.round(revendaCustoMT * 100) / 100,
+      lucro_mt: Math.round(revendaLucroMT * 100) / 100,
+      margem_pct: Math.round(revendaMargemPct * 10) / 10
     },
     fornecimento: {
-      pedidos: fornecimentoPedidos,
-      saldo_consumido_mt: Math.round(totalSaldoConsumidoMT * 100) / 100,
-      faturado_mt: Math.round(saldoFaturadoMT * 100) / 100,
-      custo_mt: Math.round(custoSaldoTotalMT * 100) / 100,
-      lucro_mt: Math.round(lucroSaldoMT * 100) / 100
+      pedidos: fornPedidos,
+      volume_gb: (fornVolumeMB / 1024).toFixed(1),
+      saldo_consumido_mt: Math.round(fornSaldoConsMT * 100) / 100,
+      faturado_mt: Math.round(fornFaturadoMT * 100) / 100,
+      custo_mt: Math.round(fornCustoMT * 100) / 100,
+      lucro_mt: Math.round(fornLucroMT * 100) / 100,
+      margem_pct: Math.round(fornMargemPct * 10) / 10
     }
   };
 }
@@ -3812,6 +3841,7 @@ app.get('/api/admin/reports', async (req, res) => {
         total_volume_mb: fin.totalVolumeMB,
         total_volume_gb: fin.totalVolumeGB,
         custo_gb_mt: fin.custoGb,
+        custo_fornecimento_gb_mt: fin.custoFornGb,
         custo_10gb_mt: Math.round(fin.custoGb * 10 * 100) / 100,
         preco_venda_gb_mt: fin.precoVendaGb,
         preco_venda_10gb_mt: fin.precoVenda10Gb,
