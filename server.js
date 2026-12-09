@@ -2651,18 +2651,20 @@ async function restoreAllDataFromFirestore() {
       let countP = 0;
       snapPayments.docs.forEach(doc => {
         const pData = doc.data();
+        if (typeof isIncomingOperatorPayment === 'function' && !isIncomingOperatorPayment(pData)) return;
         const ref = pData.ref || pData.txn_id || pData.id || doc.id;
         if (ref && !adminReceiptsHistory.some(p => (p.ref || p.id || p.txn_id) === ref)) {
           adminReceiptsHistory.push({
             id: ref,
             ref,
-            operadora: pData.operadora || pData.metodo || 'M-Pesa',
+            operadora: typeof detectarOperadoraPagamento === 'function' ? detectarOperadoraPagamento(pData) : (pData.operadora || pData.metodo || 'M-Pesa'),
             metodo: pData.metodo || pData.operadora || 'M-Pesa',
             valor: Number(pData.valor || 0),
             numero: pData.numero || pData.remetente || '',
             remetente: pData.remetente || pData.numero || '',
-            timestamp: pData.timestamp || pData.createdAt || new Date().toISOString(),
-            status: pData.status || 'ativado',
+            raw_sms: pData.raw_sms || '',
+            timestamp: pData.processedAt || pData.timestamp || pData.createdAt || new Date().toISOString(),
+            status: pData.usado ? 'ativado' : (pData.status || 'recebido'),
             detalhes: pData.detalhes || ''
           });
           countP++;
@@ -2673,6 +2675,31 @@ async function restoreAllDataFromFirestore() {
     }
   } catch (err) {
     console.warn('?? [FIRESTORE RESTORE ERRO] Pagamentos:', err.message);
+  }
+
+  try {
+    const cfgDoc = await db.collection('bot_settings').doc('pricing_tables').get();
+    if (cfgDoc.exists) {
+      const cfgData = cfgDoc.data() || {};
+      const cfgPath = path.resolve(__dirname, 'bot_config.js');
+      let localCfg = {};
+      try {
+        delete require.cache[require.resolve(cfgPath)];
+        localCfg = require(cfgPath);
+      } catch (_) {}
+      if (cfgData.CUSTO_GB_MT !== undefined) localCfg.CUSTO_GB_MT = Number(cfgData.CUSTO_GB_MT);
+      if (cfgData.CUSTO_SALDO_1000MT !== undefined) localCfg.CUSTO_SALDO_1000MT = Number(cfgData.CUSTO_SALDO_1000MT);
+      if (cfgData.PRECO_VENDA_GB_MT !== undefined) localCfg.PRECO_VENDA_GB_MT = Number(cfgData.PRECO_VENDA_GB_MT);
+      if (baileysEngine && baileysEngine.DYN_CFG) {
+        if (cfgData.CUSTO_GB_MT !== undefined) baileysEngine.DYN_CFG.CUSTO_GB_MT = Number(cfgData.CUSTO_GB_MT);
+        if (cfgData.CUSTO_SALDO_1000MT !== undefined) baileysEngine.DYN_CFG.CUSTO_SALDO_1000MT = Number(cfgData.CUSTO_SALDO_1000MT);
+        if (cfgData.PRECO_VENDA_GB_MT !== undefined) baileysEngine.DYN_CFG.PRECO_VENDA_GB_MT = Number(cfgData.PRECO_VENDA_GB_MT);
+      }
+      fs.writeFileSync(cfgPath, '// GERADO PELO SISTEMA AXION CLOUD\nmodule.exports = ' + JSON.stringify(localCfg, null, 4) + ';\n', 'utf8');
+      console.log(`?? [FIRESTORE RESTORE] Custos restaurados: GB=${localCfg.CUSTO_GB_MT} MT | Saldo1000=${localCfg.CUSTO_SALDO_1000MT} MT`);
+    }
+  } catch (err) {
+    console.warn('?? [FIRESTORE RESTORE ERRO] Custos:', err.message);
   }
 
   try {
@@ -3011,43 +3038,547 @@ function _loadPaymentsFromFile() {
 
 loadPaymentsFromCache();
 
+// -- HELPERS FINANCEIROS CENTRALIZADOS (LUCROS + M-PESA / E-MOLA) --
+function isOutgoingOperatorSms(rawSms) {
+  const txt = String(rawSms || '').trim();
+  if (!txt) return false;
+  const isIncoming = /\b(?:recebeste|recebeu|creditado|depositado|recebimento)\b/i.test(txt);
+  const isOutgoing = /\b(?:transferiste|pagaste|levantaste|enviaste|compraste|carregaste|enviado\s+para|transferencia\s+para|transferência\s+para)\b/i.test(txt);
+  return isOutgoing && !isIncoming;
+}
+
+function isIncomingOperatorPayment(p) {
+  if (!p) return false;
+  const ref = String(p.txn_id || p.ref || p.id || '').trim().toUpperCase();
+  if (!ref) return false;
+  if (/^(MANUAL|AUTO|WA|PLAN|TEST)-/i.test(ref)) return false;
+  if (isOutgoingOperatorSms(p.raw_sms || p.detalhes || '')) return false;
+  const val = Number(p.valor || 0);
+  if (isNaN(val) || val <= 0) return false;
+  return true;
+}
+
+function detectarOperadoraPagamento(p) {
+  const met = String(p.metodo || p.operadora || p.metodoNome || p.tipo || '').toLowerCase();
+  const ref = String(p.txn_id || p.ref || p.id || '').trim();
+  const raw = String(p.raw_sms || '').trim();
+  if (
+    met.includes('emola') ||
+    met.includes('e-mola') ||
+    met.includes('movitel') ||
+    /^PP2\d{5}\.\d{4}/i.test(ref) ||
+    /^(ID\s*(da\s*)?transa[cç][aã]o|Transaction\s*ID|ID\s*Trans)/i.test(raw)
+  ) {
+    return 'e-Mola';
+  }
+  return 'M-Pesa';
+}
+
+function getPeriodStartDate(period) {
+  const p = String(period || 'today').toLowerCase().trim();
+  const now = new Date();
+  if (p === 'all' || p === 'todos') return new Date(0);
+  const todayStr = now.toLocaleDateString('sv-SE', { timeZone: 'Africa/Maputo' });
+  const todayStart = new Date(todayStr + 'T00:00:00+02:00');
+  if (p === 'today' || p === 'hoje' || p === 'diario') return todayStart;
+  if (p === 'week' || p === 'semana' || p === 'semanal') return new Date(now.getTime() - 7 * 86400000);
+  if (p === 'month' || p === 'mes' || p === 'mensal') return new Date(now.getTime() - 30 * 86400000);
+  if (p === 'bimonth' || p === 'bimensal') return new Date(now.getTime() - 60 * 86400000);
+  if (p === 'quarter' || p === 'trimestral') return new Date(now.getTime() - 90 * 86400000);
+  if (p === 'semester' || p === 'semestral') return new Date(now.getTime() - 180 * 86400000);
+  if (p === 'year' || p === 'anual') return new Date(now.getTime() - 365 * 86400000);
+  return todayStart;
+}
+
+function getSystemCosts() {
+  let custoGb = 22.5;
+  let custoSaldo1000 = 820;
+  try {
+    const cfg = (baileysEngine && baileysEngine.DYN_CFG)
+      ? baileysEngine.DYN_CFG
+      : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
+    if (cfg && cfg.CUSTO_GB_MT) custoGb = Number(cfg.CUSTO_GB_MT);
+    if (cfg && cfg.CUSTO_SALDO_1000MT) custoSaldo1000 = Number(cfg.CUSTO_SALDO_1000MT);
+  } catch (_) {}
+  return { custoGb, custoSaldo1000 };
+}
+
+function toMaputoDateStr(dateVal) {
+  if (!dateVal) return '';
+  try {
+    const d = new Date(dateVal);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('sv-SE', { timeZone: 'Africa/Maputo' });
+  } catch (_) {
+    return '';
+  }
+}
+
+async function loadMergedIncomingPayments(limitCount = 2000) {
+  const mapAll = new Map();
+  if (db) {
+    try {
+      const snap = await db.collection('sms_payments').orderBy('processedAt', 'desc').limit(limitCount).get();
+      snap.docs.forEach(d => {
+        const p = d.data() || {};
+        const key = String(p.txn_id || p.ref || p.id || d.id || '').trim().toUpperCase();
+        if (key) mapAll.set(key, { ...p, txn_id: p.txn_id || key, id: key });
+      });
+    } catch (e) {
+      console.warn('[payments] Erro Firebase sms_payments:', e.message);
+    }
+  }
+  inMemoryPayments.forEach((p, k) => {
+    const key = String(p.txn_id || p.ref || p.id || k || '').trim().toUpperCase();
+    if (key && !mapAll.has(key)) mapAll.set(key, { ...p, txn_id: p.txn_id || key, id: key });
+  });
+  if (baileysEngine && baileysEngine.smsPaymentsMap) {
+    for (const [k, p] of baileysEngine.smsPaymentsMap.entries()) {
+      const key = String(p.txn_id || p.ref || p.id || k || '').trim().toUpperCase();
+      if (key && !mapAll.has(key)) mapAll.set(key, { ...p, txn_id: p.txn_id || key, id: key });
+    }
+  }
+  adminReceiptsHistory.forEach(p => {
+    const key = String(p.txn_id || p.ref || p.id || '').trim().toUpperCase();
+    if (key && !mapAll.has(key)) {
+      mapAll.set(key, {
+        ...p,
+        txn_id: key,
+        id: key,
+        processedAt: p.processedAt || p.timestamp
+      });
+    }
+  });
+  return Array.from(mapAll.values()).filter(isIncomingOperatorPayment);
+}
+
+async function loadMergedOrders(startMs = 0, limitCount = 2500) {
+  const orderMap = new Map();
+  inMemoryOrders.forEach((v, k) => {
+    const id = v.orderId || v.id || k;
+    if (id) orderMap.set(id, v);
+  });
+  if (db) {
+    try {
+      let query = db.collection('orders').orderBy('createdAt', 'desc');
+      if (startMs > 0) {
+        query = query.where('createdAt', '>=', new Date(startMs).toISOString());
+      }
+      const snap = await query.limit(limitCount).get();
+      snap.docs.forEach(doc => {
+        const d = doc.data();
+        const id = d.orderId || d.id || doc.id;
+        if (id && !orderMap.has(id)) {
+          orderMap.set(id, d);
+        }
+      });
+    } catch (_) {
+      try {
+        const snap = await db.collection('orders').orderBy('createdAt', 'desc').limit(limitCount).get();
+        snap.docs.forEach(doc => {
+          const d = doc.data();
+          const id = d.orderId || d.id || doc.id;
+          if (id && !orderMap.has(id)) orderMap.set(id, d);
+        });
+      } catch (e2) {
+        console.warn('⚠️ [FIREBASE] Falha ao consultar ordens:', e2.message);
+      }
+    }
+  }
+  return Array.from(orderMap.values());
+}
+
+function calculateFinancialMetrics(completedList, custos) {
+  const { custoGb, custoSaldo1000 } = custos || getSystemCosts();
+  const sorted = [...completedList].sort((a, b) => {
+    const aPart = Number(a.splitPart || 1);
+    const bPart = Number(b.splitPart || 1);
+    if (aPart !== bPart) return aPart - bPart;
+    const aTs = new Date(a.createdAt || a.timestamp || 0).getTime();
+    const bTs = new Date(b.createdAt || b.timestamp || 0).getTime();
+    return aTs - bTs;
+  });
+
+  const seenSplitParents = new Set();
+  let totalFaturadoMT = 0;
+  let dataFaturadoMT = 0;
+  let saldoFaturadoMT = 0;
+  let totalVolumeMB = 0;
+  let totalSaldoConsumidoMT = 0;
+  let revendaPedidos = 0;
+  let fornecimentoPedidos = 0;
+
+  sorted.forEach(o => {
+    const m = String(o.modo || '').toLowerCase().trim();
+    const portNum = Number(o.assignedToPort || o.targetPort || 0);
+    const isSaldoDireto = (m === 'saldo' || m === 'credito' || m === 'saldo_ussd' || o.tipo === 'saldo' || portNum === 8777);
+    const isPortaDados = (portNum >= 8020 && portNum <= 8069);
+    const isOfertaSaldo = !isSaldoDireto && (
+      portNum === 8077 ||
+      m === 'tudo_top' ||
+      m.includes('ilimitado') ||
+      ((m === 'mensal' || m === 'semanal') && !isPortaDados)
+    );
+
+    const oid = String(o.orderId || o.id || '');
+    const isChildSplit = (o.isSplit && Number(o.splitPart || 1) > 1) ||
+      (!!o.parentOrderId && seenSplitParents.has(o.parentOrderId)) ||
+      /-(?:P\d+|RESTANTE|DIARIO)$/i.test(oid);
+
+    const parentKey = o.parentOrderId || oid;
+    if (parentKey && o.isSplit) seenSplitParents.add(parentKey);
+
+    let orderValor = Number(o.valor || o.valor_pago) || 0;
+    if (!isChildSplit && orderValor <= 0) {
+      orderValor = getValorFromMb(o.quantidade, o.modo);
+      if (orderValor <= 0 && isSaldoDireto) {
+        orderValor = Number(o.quantidade) || 0;
+      }
+    }
+    const rawVal = isChildSplit ? 0 : orderValor;
+    totalFaturadoMT += rawVal;
+
+    if (isSaldoDireto) {
+      if (!isChildSplit) fornecimentoPedidos++;
+      saldoFaturadoMT += rawVal;
+      totalSaldoConsumidoMT += (Number(o.quantidade) || rawVal || 0);
+    } else if (isOfertaSaldo) {
+      if (!isChildSplit) fornecimentoPedidos++;
+      saldoFaturadoMT += rawVal;
+      const defaultOpMt = (m === 'tudo_top' || m.includes('ilimitado') || m.includes('top'))
+        ? 500
+        : (m.includes('mensal') && rawVal <= 120 ? 95 : 0);
+      let custoOpMt = Number(o.custo_operadora_mt || o.valor_operadora || o.preco_operadora || 0);
+      if (m.includes('mensal') && rawVal > 120 && custoOpMt === 95) {
+        custoOpMt = 0;
+      }
+      if (custoOpMt <= 0) custoOpMt = defaultOpMt;
+      totalSaldoConsumidoMT += (custoOpMt > 0 ? custoOpMt : rawVal);
+    } else {
+      if (!isChildSplit) revendaPedidos++;
+      dataFaturadoMT += rawVal;
+      totalVolumeMB += (Number(o.quantidade) || 0);
+    }
+  });
+
+  const custoDadosMT = (totalVolumeMB / 1024) * custoGb;
+  const lucroDadosMT = dataFaturadoMT - custoDadosMT;
+  const custoSaldoTotalMT = totalSaldoConsumidoMT * (custoSaldo1000 / 1000);
+  const lucroSaldoMT = saldoFaturadoMT - custoSaldoTotalMT;
+  const custoTotalMT = custoDadosMT + custoSaldoTotalMT;
+  const lucroLiquidoMT = lucroDadosMT + lucroSaldoMT;
+  const margemLucroPct = totalFaturadoMT > 0 ? ((lucroLiquidoMT / totalFaturadoMT) * 100) : 0;
+  const precoVendaGb = totalVolumeMB > 0 ? (dataFaturadoMT / (totalVolumeMB / 1024)) : 0;
+
+  return {
+    totalFaturadoMT: Math.round(totalFaturadoMT * 100) / 100,
+    dataFaturadoMT: Math.round(dataFaturadoMT * 100) / 100,
+    saldoFaturadoMT: Math.round(saldoFaturadoMT * 100) / 100,
+    totalVolumeMB,
+    totalVolumeGB: (totalVolumeMB / 1024).toFixed(1),
+    totalSaldoConsumidoMT: Math.round(totalSaldoConsumidoMT * 100) / 100,
+    custoDadosMT: Math.round(custoDadosMT * 100) / 100,
+    lucroDadosMT: Math.round(lucroDadosMT * 100) / 100,
+    custoSaldoTotalMT: Math.round(custoSaldoTotalMT * 100) / 100,
+    lucroSaldoMT: Math.round(lucroSaldoMT * 100) / 100,
+    custoTotalMT: Math.round(custoTotalMT * 100) / 100,
+    lucroLiquidoMT: Math.round(lucroLiquidoMT * 100) / 100,
+    margemLucroPct: Math.round(margemLucroPct * 10) / 10,
+    precoVendaGb: Math.round(precoVendaGb * 100) / 100,
+    precoVenda10Gb: Math.round(precoVendaGb * 10 * 100) / 100,
+    custoGb,
+    custoSaldo1000,
+    revenda: {
+      pedidos: revendaPedidos,
+      volume_gb: (totalVolumeMB / 1024).toFixed(1),
+      faturado_mt: Math.round(dataFaturadoMT * 100) / 100,
+      custo_mt: Math.round(custoDadosMT * 100) / 100,
+      lucro_mt: Math.round(lucroDadosMT * 100) / 100
+    },
+    fornecimento: {
+      pedidos: fornecimentoPedidos,
+      saldo_consumido_mt: Math.round(totalSaldoConsumidoMT * 100) / 100,
+      faturado_mt: Math.round(saldoFaturadoMT * 100) / 100,
+      custo_mt: Math.round(custoSaldoTotalMT * 100) / 100,
+      lucro_mt: Math.round(lucroSaldoMT * 100) / 100
+    }
+  };
+}
+
+// -- HELPERS FINANCEIROS CENTRALIZADOS (LUCROS + M-PESA / E-MOLA) --
+function isOutgoingOperatorSms(rawSms) {
+  const txt = String(rawSms || '').trim();
+  if (!txt) return false;
+  const isIncoming = /\b(?:recebeste|recebeu|creditado|depositado|recebimento)\b/i.test(txt);
+  const isOutgoing = /\b(?:transferiste|pagaste|levantaste|enviaste|compraste|carregaste|enviado\s+para|transferencia\s+para|transferência\s+para)\b/i.test(txt);
+  return isOutgoing && !isIncoming;
+}
+
+function isIncomingOperatorPayment(p) {
+  if (!p) return false;
+  const ref = String(p.txn_id || p.ref || p.id || '').trim().toUpperCase();
+  if (!ref) return false;
+  if (/^(MANUAL|AUTO|WA|PLAN|TEST)-/i.test(ref)) return false;
+  if (isOutgoingOperatorSms(p.raw_sms || p.detalhes || '')) return false;
+  const val = Number(p.valor || 0);
+  if (isNaN(val) || val <= 0) return false;
+  return true;
+}
+
+function detectarOperadoraPagamento(p) {
+  const met = String(p.metodo || p.operadora || p.metodoNome || p.tipo || '').toLowerCase();
+  const ref = String(p.txn_id || p.ref || p.id || '').trim();
+  const raw = String(p.raw_sms || '').trim();
+  if (
+    met.includes('emola') ||
+    met.includes('e-mola') ||
+    met.includes('movitel') ||
+    /^PP2\d{5}\.\d{4}/i.test(ref) ||
+    /^(ID\s*(da\s*)?transa[cç][aã]o|Transaction\s*ID|ID\s*Trans)/i.test(raw)
+  ) {
+    return 'e-Mola';
+  }
+  return 'M-Pesa';
+}
+
+function getPeriodStartDate(period) {
+  const p = String(period || 'today').toLowerCase().trim();
+  const now = new Date();
+  if (p === 'all' || p === 'todos') return new Date(0);
+  const todayStr = now.toLocaleDateString('sv-SE', { timeZone: 'Africa/Maputo' });
+  const todayStart = new Date(todayStr + 'T00:00:00+02:00');
+  if (p === 'today' || p === 'hoje' || p === 'diario') return todayStart;
+  if (p === 'week' || p === 'semana' || p === 'semanal') return new Date(now.getTime() - 7 * 86400000);
+  if (p === 'month' || p === 'mes' || p === 'mensal') return new Date(now.getTime() - 30 * 86400000);
+  if (p === 'bimonth' || p === 'bimensal') return new Date(now.getTime() - 60 * 86400000);
+  if (p === 'quarter' || p === 'trimestral') return new Date(now.getTime() - 90 * 86400000);
+  if (p === 'semester' || p === 'semestral') return new Date(now.getTime() - 180 * 86400000);
+  if (p === 'year' || p === 'anual') return new Date(now.getTime() - 365 * 86400000);
+  return todayStart;
+}
+
+function getSystemCosts() {
+  let custoGb = 22.5;
+  let custoSaldo1000 = 820;
+  try {
+    const cfg = (baileysEngine && baileysEngine.DYN_CFG)
+      ? baileysEngine.DYN_CFG
+      : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
+    if (cfg && cfg.CUSTO_GB_MT) custoGb = Number(cfg.CUSTO_GB_MT);
+    if (cfg && cfg.CUSTO_SALDO_1000MT) custoSaldo1000 = Number(cfg.CUSTO_SALDO_1000MT);
+  } catch (_) {}
+  return { custoGb, custoSaldo1000 };
+}
+
+function toMaputoDateStr(dateVal) {
+  if (!dateVal) return '';
+  try {
+    const d = new Date(dateVal);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('sv-SE', { timeZone: 'Africa/Maputo' });
+  } catch (_) {
+    return '';
+  }
+}
+
+async function loadMergedIncomingPayments(limitCount = 2000) {
+  const mapAll = new Map();
+  if (db) {
+    try {
+      const snap = await db.collection('sms_payments').orderBy('processedAt', 'desc').limit(limitCount).get();
+      snap.docs.forEach(d => {
+        const p = d.data() || {};
+        const key = String(p.txn_id || p.ref || p.id || d.id || '').trim().toUpperCase();
+        if (key) mapAll.set(key, { ...p, txn_id: p.txn_id || key, id: key });
+      });
+    } catch (e) {
+      console.warn('[payments] Erro Firebase sms_payments:', e.message);
+    }
+  }
+  inMemoryPayments.forEach((p, k) => {
+    const key = String(p.txn_id || p.ref || p.id || k || '').trim().toUpperCase();
+    if (key && !mapAll.has(key)) mapAll.set(key, { ...p, txn_id: p.txn_id || key, id: key });
+  });
+  if (baileysEngine && baileysEngine.smsPaymentsMap) {
+    for (const [k, p] of baileysEngine.smsPaymentsMap.entries()) {
+      const key = String(p.txn_id || p.ref || p.id || k || '').trim().toUpperCase();
+      if (key && !mapAll.has(key)) mapAll.set(key, { ...p, txn_id: p.txn_id || key, id: key });
+    }
+  }
+  adminReceiptsHistory.forEach(p => {
+    const key = String(p.txn_id || p.ref || p.id || '').trim().toUpperCase();
+    if (key && !mapAll.has(key)) {
+      mapAll.set(key, {
+        ...p,
+        txn_id: key,
+        id: key,
+        processedAt: p.processedAt || p.timestamp
+      });
+    }
+  });
+  return Array.from(mapAll.values()).filter(isIncomingOperatorPayment);
+}
+
+async function loadMergedOrders(startMs = 0, limitCount = 2500) {
+  const orderMap = new Map();
+  inMemoryOrders.forEach((v, k) => {
+    const id = v.orderId || v.id || k;
+    if (id) orderMap.set(id, v);
+  });
+  if (db) {
+    try {
+      let query = db.collection('orders').orderBy('createdAt', 'desc');
+      if (startMs > 0) {
+        query = query.where('createdAt', '>=', new Date(startMs).toISOString());
+      }
+      const snap = await query.limit(limitCount).get();
+      snap.docs.forEach(doc => {
+        const d = doc.data();
+        const id = d.orderId || d.id || doc.id;
+        if (id && !orderMap.has(id)) {
+          orderMap.set(id, d);
+        }
+      });
+    } catch (_) {
+      try {
+        const snap = await db.collection('orders').orderBy('createdAt', 'desc').limit(limitCount).get();
+        snap.docs.forEach(doc => {
+          const d = doc.data();
+          const id = d.orderId || d.id || doc.id;
+          if (id && !orderMap.has(id)) orderMap.set(id, d);
+        });
+      } catch (e2) {
+        console.warn('⚠️ [FIREBASE] Falha ao consultar ordens:', e2.message);
+      }
+    }
+  }
+  return Array.from(orderMap.values());
+}
+
+function calculateFinancialMetrics(completedList, custos) {
+  const { custoGb, custoSaldo1000 } = custos || getSystemCosts();
+  const sorted = [...completedList].sort((a, b) => {
+    const aPart = Number(a.splitPart || 1);
+    const bPart = Number(b.splitPart || 1);
+    if (aPart !== bPart) return aPart - bPart;
+    const aTs = new Date(a.createdAt || a.timestamp || 0).getTime();
+    const bTs = new Date(b.createdAt || b.timestamp || 0).getTime();
+    return aTs - bTs;
+  });
+
+  const seenSplitParents = new Set();
+  let totalFaturadoMT = 0;
+  let dataFaturadoMT = 0;
+  let saldoFaturadoMT = 0;
+  let totalVolumeMB = 0;
+  let totalSaldoConsumidoMT = 0;
+  let revendaPedidos = 0;
+  let fornecimentoPedidos = 0;
+
+  sorted.forEach(o => {
+    const m = String(o.modo || '').toLowerCase().trim();
+    const portNum = Number(o.assignedToPort || o.targetPort || 0);
+    const isSaldoDireto = (m === 'saldo' || m === 'credito' || m === 'saldo_ussd' || o.tipo === 'saldo' || portNum === 8777);
+    const isPortaDados = (portNum >= 8020 && portNum <= 8069);
+    const isOfertaSaldo = !isSaldoDireto && (
+      portNum === 8077 ||
+      m === 'tudo_top' ||
+      m.includes('ilimitado') ||
+      ((m === 'mensal' || m === 'semanal') && !isPortaDados)
+    );
+
+    const oid = String(o.orderId || o.id || '');
+    const isChildSplit = (o.isSplit && Number(o.splitPart || 1) > 1) ||
+      (!!o.parentOrderId && seenSplitParents.has(o.parentOrderId)) ||
+      /-(?:P\d+|RESTANTE|DIARIO)$/i.test(oid);
+
+    const parentKey = o.parentOrderId || oid;
+    if (parentKey && o.isSplit) seenSplitParents.add(parentKey);
+
+    let orderValor = Number(o.valor || o.valor_pago) || 0;
+    if (!isChildSplit && orderValor <= 0) {
+      orderValor = getValorFromMb(o.quantidade, o.modo);
+      if (orderValor <= 0 && isSaldoDireto) {
+        orderValor = Number(o.quantidade) || 0;
+      }
+    }
+    const rawVal = isChildSplit ? 0 : orderValor;
+    totalFaturadoMT += rawVal;
+
+    if (isSaldoDireto) {
+      if (!isChildSplit) fornecimentoPedidos++;
+      saldoFaturadoMT += rawVal;
+      totalSaldoConsumidoMT += (Number(o.quantidade) || rawVal || 0);
+    } else if (isOfertaSaldo) {
+      if (!isChildSplit) fornecimentoPedidos++;
+      saldoFaturadoMT += rawVal;
+      const defaultOpMt = (m === 'tudo_top' || m.includes('ilimitado') || m.includes('top'))
+        ? 500
+        : (m.includes('mensal') && rawVal <= 120 ? 95 : 0);
+      let custoOpMt = Number(o.custo_operadora_mt || o.valor_operadora || o.preco_operadora || 0);
+      if (m.includes('mensal') && rawVal > 120 && custoOpMt === 95) {
+        custoOpMt = 0;
+      }
+      if (custoOpMt <= 0) custoOpMt = defaultOpMt;
+      totalSaldoConsumidoMT += (custoOpMt > 0 ? custoOpMt : rawVal);
+    } else {
+      if (!isChildSplit) revendaPedidos++;
+      dataFaturadoMT += rawVal;
+      totalVolumeMB += (Number(o.quantidade) || 0);
+    }
+  });
+
+  const custoDadosMT = (totalVolumeMB / 1024) * custoGb;
+  const lucroDadosMT = dataFaturadoMT - custoDadosMT;
+  const custoSaldoTotalMT = totalSaldoConsumidoMT * (custoSaldo1000 / 1000);
+  const lucroSaldoMT = saldoFaturadoMT - custoSaldoTotalMT;
+  const custoTotalMT = custoDadosMT + custoSaldoTotalMT;
+  const lucroLiquidoMT = lucroDadosMT + lucroSaldoMT;
+  const margemLucroPct = totalFaturadoMT > 0 ? ((lucroLiquidoMT / totalFaturadoMT) * 100) : 0;
+  const precoVendaGb = totalVolumeMB > 0 ? (dataFaturadoMT / (totalVolumeMB / 1024)) : 0;
+
+  return {
+    totalFaturadoMT: Math.round(totalFaturadoMT * 100) / 100,
+    dataFaturadoMT: Math.round(dataFaturadoMT * 100) / 100,
+    saldoFaturadoMT: Math.round(saldoFaturadoMT * 100) / 100,
+    totalVolumeMB,
+    totalVolumeGB: (totalVolumeMB / 1024).toFixed(1),
+    totalSaldoConsumidoMT: Math.round(totalSaldoConsumidoMT * 100) / 100,
+    custoDadosMT: Math.round(custoDadosMT * 100) / 100,
+    lucroDadosMT: Math.round(lucroDadosMT * 100) / 100,
+    custoSaldoTotalMT: Math.round(custoSaldoTotalMT * 100) / 100,
+    lucroSaldoMT: Math.round(lucroSaldoMT * 100) / 100,
+    custoTotalMT: Math.round(custoTotalMT * 100) / 100,
+    lucroLiquidoMT: Math.round(lucroLiquidoMT * 100) / 100,
+    margemLucroPct: Math.round(margemLucroPct * 10) / 10,
+    precoVendaGb: Math.round(precoVendaGb * 100) / 100,
+    precoVenda10Gb: Math.round(precoVendaGb * 10 * 100) / 100,
+    custoGb,
+    custoSaldo1000,
+    revenda: {
+      pedidos: revendaPedidos,
+      volume_gb: (totalVolumeMB / 1024).toFixed(1),
+      faturado_mt: Math.round(dataFaturadoMT * 100) / 100,
+      custo_mt: Math.round(custoDadosMT * 100) / 100,
+      lucro_mt: Math.round(lucroDadosMT * 100) / 100
+    },
+    fornecimento: {
+      pedidos: fornecimentoPedidos,
+      saldo_consumido_mt: Math.round(totalSaldoConsumidoMT * 100) / 100,
+      faturado_mt: Math.round(saldoFaturadoMT * 100) / 100,
+      custo_mt: Math.round(custoSaldoTotalMT * 100) / 100,
+      lucro_mt: Math.round(lucroSaldoMT * 100) / 100
+    }
+  };
+}
+
 // -- ENDPOINT DEDICADO: RECEBIMENTOS POR OPERADORA (M-Pesa vs e-Mola) --
 app.get('/api/admin/recebimentos', async (req, res) => {
   try {
     const periodo = (req.query.periodo || 'hoje').toLowerCase();
-    const now = new Date();
-    let startDate = new Date();
-    if (periodo === 'hoje' || periodo === 'today') {
-      startDate = new Date(now.toLocaleDateString('sv-SE', { timeZone: 'Africa/Maputo' }) + 'T00:00:00+02:00');
-    } else if (periodo === 'semana' || periodo === 'week') {
-      startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    } else if (periodo === 'mes' || periodo === 'month') {
-      startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-    } else {
-      startDate = new Date(now.toLocaleDateString('sv-SE', { timeZone: 'Africa/Maputo' }) + 'T00:00:00+02:00');
-    }
-
-    // Ler do Firebase (fonte principal persistente)
-    let docs = [];
-    if (db) {
-      try {
-        const snap = await db.collection('sms_payments').orderBy('processedAt', 'desc').limit(500).get();
-        docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      } catch(e) {
-        console.warn('[recebimentos] Erro Firebase:', e.message);
-      }
-    }
-
-    // Complementar com dados em memória
-    const mapAll = new Map();
-    docs.forEach(p => mapAll.set(p.txn_id || p.id, p));
-    inMemoryPayments.forEach((v, k) => { if (!mapAll.has(k)) mapAll.set(k, v); });
-    if (baileysEngine && baileysEngine.smsPaymentsMap) {
-      baileysEngine.smsPaymentsMap.forEach((v, k) => { if (!mapAll.has(k)) mapAll.set(k, v); });
-    }
-
-    const todos = Array.from(mapAll.values());
+    const startDate = getPeriodStartDate(periodo);
     const startMs = startDate.getTime();
+    const todos = await loadMergedIncomingPayments(2000);
 
     const filtrados = todos.filter(p => {
       const t = new Date(p.processedAt || p.timestamp || 0).getTime();
@@ -3059,20 +3590,17 @@ app.get('/api/admin/recebimentos', async (req, res) => {
 
     filtrados.forEach(p => {
       const val = Number(p.valor) || 0;
-      const met = String(p.metodo || p.operadora || '').toLowerCase();
+      const operadora = detectarOperadoraPagamento(p);
       const txn = p.txn_id || p.id || '';
-      // Detecção por campo metodo (fi�vel após fix) + fallback por prefixo txn_id
-      const isEmola = met.includes('emola') || met.includes('e-mola')
-        || /^(ID|PP26)/i.test(txn) && !met.includes('mpesa');
 
-      if (isEmola) { emolaTotal += val; emolaCount++; }
-      else          { mpesaTotal += val; mpesaCount++; }
+      if (operadora === 'e-Mola') { emolaTotal += val; emolaCount++; }
+      else                        { mpesaTotal += val; mpesaCount++; }
 
       lista.push({
         txn_id: txn,
         valor: val,
-        operadora: isEmola ? 'e-Mola' : 'M-Pesa',
-        metodo: p.metodo || (isEmola ? 'emola' : 'mpesa'),
+        operadora,
+        metodo: operadora,
         remetente: p.remetente || '',
         processedAt: p.processedAt || p.timestamp || '',
         usado: p.usado || false,
@@ -3087,158 +3615,70 @@ app.get('/api/admin/recebimentos', async (req, res) => {
       periodo,
       inicio: startDate.toISOString(),
       resumo: {
-        mpesa: { total_mt: mpesaTotal, quantidade: mpesaCount },
-        emola: { total_mt: emolaTotal, quantidade: emolaCount },
-        total_mt: mpesaTotal + emolaTotal,
+        mpesa: { total_mt: Math.round(mpesaTotal * 100) / 100, quantidade: mpesaCount },
+        emola: { total_mt: Math.round(emolaTotal * 100) / 100, quantidade: emolaCount },
+        total_mt: Math.round((mpesaTotal + emolaTotal) * 100) / 100,
         total_confirmacoes: filtrados.length
       },
       lista
     });
-  } catch(e) {
+  } catch (e) {
     return res.status(500).json({ success: false, error: e.message });
   }
 });
 
-// 1. Extrato de Pagamentos Recebidos (M-Pesa / e-Mola) para Axion Admin Master
+// 1. Extrato de Pagamentos Recebidos (M-Pesa / e-Mola) para KaNet Admin Master
 app.get('/api/admin/payments', async (req, res) => {
   try {
     const limit = Number(req.query.limit) || 100;
-    const map = new Map();
+    const period = req.query.period ? String(req.query.period).toLowerCase() : '';
+    const minMs = (period && period !== 'all') ? getPeriodStartDate(period).getTime() : 0;
 
-    // 1. Incluir pagamentos registrados manualmente / cache
-    adminReceiptsHistory.forEach(p => {
-      const ref = p.ref || p.id || p.txn_id;
-      if (ref) map.set(ref, p);
-    });
-
-    // 2. Incluir pagamentos de SMS em memória
-    inMemoryPayments.forEach((p, k) => {
-      const ref = p.txn_id || p.id || k;
-      if (ref) {
-        const isEmola = (p.metodo === 'emola' || /^(ID\s*(da\s*)?transa[c�][a�]o|Transaction\s*ID|ID\s*Trans)/i.test((p.raw_sms||'').trim()) || /PP2\d{5}\.\d{4}/i.test(ref));
-        map.set(ref, {
+    const incoming = await loadMergedIncomingPayments(2000);
+    const formatted = incoming
+      .map(p => {
+        const ref = p.txn_id || p.ref || p.id;
+        const operadora = detectarOperadoraPagamento(p);
+        return {
           id: ref,
           ref,
-          operadora: isEmola ? 'e-Mola' : 'M-Pesa',
+          operadora,
           valor: Number(p.valor || 0),
           numero: p.numero || p.remetente || '',
-          remetente: p.remetente || '',
+          remetente: p.remetente || p.numero || '',
           timestamp: p.processedAt || p.timestamp || new Date().toISOString(),
-          status: p.usado ? 'ativado' : 'recebido',
-          detalhes: p.usadoPor ? `Ativado para ${p.usadoPor}` : (isEmola ? 'e-Mola Transfer' : 'M-Pesa Transfer')
-        });
-      }
-    });
-
-    // 3. Incluir pagamentos de SMS do Baileys (WhatsApp)
-    if (baileysEngine && baileysEngine.smsPaymentsMap) {
-      for (const [k, p] of baileysEngine.smsPaymentsMap.entries()) {
-        const ref = p.txn_id || p.id || k;
-        if (ref && !map.has(ref)) {
-          const isEmola = (p.metodo === 'emola' || /^(ID\s*(da\s*)?transa[c�][a�]o|Transaction\s*ID|ID\s*Trans)/i.test((p.raw_sms||'').trim()) || /PP2\d{5}\.\d{4}/i.test(ref));
-          map.set(ref, {
-            id: ref,
-            ref,
-            operadora: isEmola ? 'e-Mola' : 'M-Pesa',
-            valor: Number(p.valor || 0),
-            numero: p.numero || p.remetente || '',
-            remetente: p.remetente || '',
-            timestamp: p.processedAt || p.timestamp || new Date().toISOString(),
-            status: p.usado ? 'ativado' : 'recebido',
-            detalhes: p.usadoPor ? `Ativado para ${p.usadoPor}` : (isEmola ? 'e-Mola WhatsApp' : 'M-Pesa WhatsApp')
-          });
-        }
-      }
-    }
-
-    // 4. Buscar do Firestore sms_payments se disponível (persistência na nuvem)
-    if (db) {
-      try {
-        const snap = await db.collection('sms_payments').orderBy('processedAt', 'desc').limit(150).get();
-        snap.docs.forEach(d => {
-          const p = d.data();
-          const ref = p.txn_id || p.id || d.id;
-          if (ref && !map.has(ref)) {
-            const isEmola = (p.metodo === 'emola' || /^(ID\s*(da\s*)?transa[c�][a�]o|Transaction\s*ID|ID\s*Trans)/i.test((p.raw_sms||'').trim()) || /PP2\d{5}\.\d{4}/i.test(ref));
-            map.set(ref, {
-              id: ref,
-              ref,
-              operadora: isEmola ? 'e-Mola' : 'M-Pesa',
-              valor: Number(p.valor || 0),
-              numero: p.numero || p.remetente || '',
-              remetente: p.remetente || '',
-              timestamp: p.processedAt || p.timestamp || new Date().toISOString(),
-              status: p.usado ? 'ativado' : 'recebido',
-              detalhes: p.usadoPor ? `Ativado para ${p.usadoPor}` : (isEmola ? 'e-Mola Cloud' : 'M-Pesa Cloud')
-            });
-          }
-        });
-      } catch (err) { console.warn('?? [FIREBASE] Falha ao consultar sms_payments em /admin/payments:', err.message); }
-    }
-
-    // 5. Incluir também vendas concluídas que tenham valor (sem duplicar se txn_id já estiver no map)
-    const ordersList = Array.from(inMemoryOrders.values()).filter(o => o.valor || o.valor_pago);
-    ordersList.forEach(o => {
-      const ref = o.orderId || o.id;
-      const txn = o.txn_id ? String(o.txn_id).trim().toUpperCase() : '';
-      const alreadyHasTxn = txn && map.has(txn);
-      if (ref && !map.has(ref) && !alreadyHasTxn) {
-        const met = String(o.metodo || o.operadora || '').toLowerCase();
-        const isEmola = met.includes('emola') || met.includes('e-mola') || /PP2\d{5}\.\d{4}/i.test(ref);
-        map.set(ref, {
-          id: ref,
-          ref,
-          operadora: isEmola ? 'e-Mola' : 'M-Pesa',
-          valor: Number(o.valor || o.valor_pago || 0),
-          numero: o.numero || '',
-          remetente: o.remetente || '',
-          timestamp: o.completedAt || o.createdAt || new Date().toISOString(),
-          orderId: ref,
-          status: o.status === 'completed' ? 'ativado' : (o.status === 'failed' ? 'falhou' : 'processando'),
-          detalhes: `${o.quantidade}MB [${o.modo || 'diario'}]`
-        });
-      }
-    });
-
-    const period = req.query.period ? String(req.query.period).toLowerCase() : '';
-    let minMs = 0;
-    if (period && period !== 'all') {
-      const now = new Date();
-      if (period === 'today' || period === 'diario') {
-        const todayStr = now.toLocaleDateString('sv-SE', { timeZone: 'Africa/Maputo' });
-        minMs = new Date(todayStr + 'T00:00:00+02:00').getTime();
-      } else if (period === 'week' || period === 'semanal') {
-        minMs = now.getTime() - 7 * 86400000;
-      } else if (period === 'month' || period === 'mensal') {
-        minMs = now.getTime() - 30 * 86400000;
-      } else if (period === 'bimonth' || period === 'bimensal') {
-        minMs = now.getTime() - 60 * 86400000;
-      } else if (period === 'quarter' || period === 'trimestral') {
-        minMs = now.getTime() - 90 * 86400000;
-      } else if (period === 'semester' || period === 'semestral') {
-        minMs = now.getTime() - 180 * 86400000;
-      } else if (period === 'year' || period === 'anual') {
-        minMs = now.getTime() - 365 * 86400000;
-      }
-    }
-
-    const effectiveLimit = period ? Math.max(limit, 500) : limit;
-    const sorted = Array.from(map.values())
+          status: p.usado ? 'ativado' : (p.status || 'recebido'),
+          detalhes: p.usadoPor ? `Ativado para ${p.usadoPor}` : (operadora === 'e-Mola' ? 'e-Mola Transfer' : 'M-Pesa Transfer')
+        };
+      })
       .filter(p => {
         if (!minMs) return true;
         const ts = p.timestamp ? (typeof p.timestamp === 'number' ? p.timestamp : new Date(p.timestamp).getTime()) : 0;
         return ts >= minMs;
       })
-      .sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0))
-      .slice(0, effectiveLimit);
+      .sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
 
-    const totalValor = sorted.reduce((acc, curr) => acc + (Number(curr.valor) || 0), 0);
+    const effectiveLimit = period ? Math.max(limit, 500) : limit;
+    const sliced = formatted.slice(0, effectiveLimit);
+
+    let mpesaTotal = 0, mpesaCount = 0, emolaTotal = 0, emolaCount = 0;
+    sliced.forEach(p => {
+      if (p.operadora === 'e-Mola') { emolaTotal += p.valor; emolaCount++; }
+      else                          { mpesaTotal += p.valor; mpesaCount++; }
+    });
 
     return res.json({
       success: true,
-      total_registos: sorted.length,
-      total_faturado_lista: totalValor,
-      payments: sorted
+      total_registos: sliced.length,
+      total_faturado_lista: Math.round((mpesaTotal + emolaTotal) * 100) / 100,
+      resumo: {
+        mpesa_mt: Math.round(mpesaTotal * 100) / 100,
+        mpesa_count: mpesaCount,
+        emola_mt: Math.round(emolaTotal * 100) / 100,
+        emola_count: emolaCount,
+        total_mt: Math.round((mpesaTotal + emolaTotal) * 100) / 100
+      },
+      payments: sliced
     });
   } catch (e) {
     return res.status(500).json({ success: false, error: e.message });
@@ -3249,7 +3689,7 @@ app.get('/api/admin/payments', async (req, res) => {
 app.post('/api/admin/payments/register', (req, res) => {
   const { ref, operadora, valor, numero, remetente, status, detalhes } = req.body || {};
   if (!ref || !valor) {
-    return res.status(400).json({ success: false, mensagem: 'Ref e Valor são obrigatérios.' });
+    return res.status(400).json({ success: false, mensagem: 'Ref e Valor são obrigatórios.' });
   }
 
   const paymentDoc = {
@@ -3275,56 +3715,15 @@ app.post('/api/admin/payments/register', (req, res) => {
   return res.json({ success: true, payment: paymentDoc });
 });
 
-// 2. Relatérios de Vendas (Diário, Semanal, Mensal, Trimestral, Semestral, Anual) para Axion Admin Master
+// 2. Relatórios de Vendas (Diário, Semanal, Mensal, Trimestral, Semestral, Anual) para KaNet Admin Master
 app.get('/api/admin/reports', async (req, res) => {
   try {
-    const period = (req.query.period || 'today').toLowerCase(); // today, week, month, quarter, semester, year
+    const period = (req.query.period || 'today').toLowerCase();
     const now = new Date();
-    
-    let startTime = new Date();
-    if (period === 'today' || period === 'diario') {
-      // Come�ar às 00:00 no fuso de Moçambique
-      const todayDateStr = now.toLocaleDateString('sv-SE', { timeZone: 'Africa/Maputo' });
-      startTime = new Date(todayDateStr + 'T00:00:00+02:00');
-    } else if (period === 'week' || period === 'semanal') {
-      startTime.setDate(now.getDate() - 7);
-    } else if (period === 'month' || period === 'mensal') {
-      startTime.setDate(now.getDate() - 30);
-    } else if (period === 'bimonth' || period === 'bimensal') {
-      startTime.setDate(now.getDate() - 60);
-    } else if (period === 'quarter' || period === 'trimestral') {
-      startTime.setDate(now.getDate() - 90);
-    } else if (period === 'semester' || period === 'semestral') {
-      startTime.setDate(now.getDate() - 180);
-    } else if (period === 'year' || period === 'anual') {
-      startTime.setDate(now.getDate() - 365);
-    } else {
-      const todayDateStr = now.toLocaleDateString('sv-SE', { timeZone: 'Africa/Maputo' });
-      startTime = new Date(todayDateStr + 'T00:00:00+02:00');
-    }
-
+    const startTime = getPeriodStartDate(period);
     const startMs = startTime.getTime();
-    const orderMap = new Map();
 
-    // Ler ordens em memória
-    inMemoryOrders.forEach((v, k) => orderMap.set(k, v));
-
-    // Se Firestore estiver ativo, enriquecer com histórico persistente
-    if (db) {
-      try {
-        const snap = await db.collection('orders').orderBy('createdAt', 'desc').limit(200).get();
-        snap.docs.forEach(doc => {
-          const d = doc.data();
-          const id = d.orderId || d.id || doc.id;
-          if (id && !orderMap.has(id)) {
-            orderMap.set(id, d);
-          }
-        });
-      } catch (_) { console.warn('?? [FIREBASE] Falha ao consultar ordens para relatério admin:', _.message); }
-    }
-
-    const allOrders = Array.from(orderMap.values());
-
+    const allOrders = await loadMergedOrders(startMs, 2500);
     const filteredOrders = allOrders.filter(o => {
       const t = o.createdAt ? new Date(o.createdAt).getTime() : (o.timestamp || 0);
       return t >= startMs;
@@ -3334,69 +3733,9 @@ app.get('/api/admin/reports', async (req, res) => {
     const failed = filteredOrders.filter(o => o.status === 'failed');
     const pending = filteredOrders.filter(o => o.status === 'pending' || o.status === 'assigned');
 
-    // Evitar duplicação de receita em pedidos divididos (-P2, -P3, -RESTANTE, -DIARIO) e separar Dados vs Saldo/Ofertas com Saldo
-    const seenSplitParents = new Set();
-    let totalFaturadoMT = 0;
-    let dataFaturadoMT = 0;
-    let saldoFaturadoMT = 0;
-    let totalVolumeMB = 0;
-    let totalSaldoConsumidoMT = 0;
+    const custos = getSystemCosts();
+    const fin = calculateFinancialMetrics(completed, custos);
 
-    completed.forEach(o => {
-      const m = String(o.modo || '').toLowerCase().trim();
-      const portNum = Number(o.assignedToPort || o.targetPort || 0);
-      const isSaldoDireto = (m === 'saldo' || m === 'credito' || m === 'saldo_ussd' || o.tipo === 'saldo' || portNum === 8777);
-      const isOfertaSaldo = (m === 'tudo_top' || m === 'ilimitado' || m === 'mensal' || m === 'semanal' || portNum === 8077);
-      const isChildSplit = (o.isSplit && Number(o.splitPart || 1) > 1) ||
-        (!!o.parentOrderId && seenSplitParents.has(o.parentOrderId)) ||
-        /-(?:P\d+|RESTANTE|DIARIO)$/i.test(String(o.orderId || o.id || ''));
-
-      const parentKey = o.parentOrderId || o.orderId || o.id;
-      if (parentKey && o.isSplit) seenSplitParents.add(parentKey);
-
-      let orderValor = Number(o.valor || o.valor_pago) || 0;
-      if (!isChildSplit && orderValor <= 0) {
-        orderValor = getValorFromMb(o.quantidade, o.modo);
-        if (orderValor <= 0 && isSaldoDireto) {
-          orderValor = Number(o.quantidade) || 0;
-        }
-      }
-      const rawVal = isChildSplit ? 0 : orderValor;
-      totalFaturadoMT += rawVal;
-
-      if (isSaldoDireto) {
-        saldoFaturadoMT += rawVal;
-        totalSaldoConsumidoMT += (Number(o.quantidade) || rawVal || 0);
-      } else if (isOfertaSaldo) {
-        saldoFaturadoMT += rawVal;
-        const defaultOpMt = m.includes('mensal') ? 95 : ((m === 'tudo_top' || m.includes('ilimitado') || m.includes('top')) ? 500 : 0);
-        const custoOpMt = Number(o.custo_operadora_mt || o.valor_operadora || o.preco_operadora || defaultOpMt || 0);
-        totalSaldoConsumidoMT += (custoOpMt > 0 ? custoOpMt : rawVal);
-      } else {
-        dataFaturadoMT += rawVal;
-        totalVolumeMB += (Number(o.quantidade) || 0);
-      }
-    });
-    const totalVolumeGB = (totalVolumeMB / 1024).toFixed(1);
-
-    let custoGb = 24;
-    let custoSaldo1000 = 800;
-    try {
-      const cfg = (baileysEngine && baileysEngine.DYN_CFG) ? baileysEngine.DYN_CFG : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
-      if (cfg && cfg.CUSTO_GB_MT) custoGb = Number(cfg.CUSTO_GB_MT);
-      if (cfg && cfg.CUSTO_SALDO_1000MT) custoSaldo1000 = Number(cfg.CUSTO_SALDO_1000MT);
-    } catch (_) { console.warn('?? [CONFIG] Falha ao ler custos em /admin/reports:', _.message); }
-
-    const custoDadosMT = (totalVolumeMB / 1024) * custoGb;
-    const lucroDadosMT = dataFaturadoMT - custoDadosMT;
-    const custoSaldoTotalMT = totalSaldoConsumidoMT * (custoSaldo1000 / 1000);
-    const lucroSaldoMT = saldoFaturadoMT - custoSaldoTotalMT;
-    const custoTotalMT = custoDadosMT + custoSaldoTotalMT;
-    const lucroLiquidoMT = lucroDadosMT + lucroSaldoMT;
-    const margemLucroPct = totalFaturadoMT > 0 ? ((lucroLiquidoMT / totalFaturadoMT) * 100).toFixed(1) : '0.0';
-    const precoVendaGb = totalVolumeMB > 0 ? (dataFaturadoMT / (totalVolumeMB / 1024)) : 0;
-
-    // Agrupamento por pacote mais vendido
     const pacotesMap = {};
     completed.forEach(o => {
       const key = `${o.quantidade}MB [${o.modo || 'diario'}]`;
@@ -3408,17 +3747,21 @@ app.get('/api/admin/reports', async (req, res) => {
       .sort((a, b) => b.total - a.total)
       .slice(0, 5);
 
-    // Formato compatével com Axion-Admin-Master (MainActivity.kt)
-    const historicoFormatado = completed.slice(-30).reverse().map(o => {
+    const completedDesc = [...completed].sort((a, b) =>
+      new Date(b.completedAt || b.createdAt || b.timestamp || 0) - new Date(a.completedAt || a.createdAt || a.timestamp || 0)
+    );
+
+    const historicoFormatado = completedDesc.slice(0, 50).map(o => {
       const qty = Number(o.quantidade) || 0;
-      const isChild = (o.isSplit && Number(o.splitPart || 1) > 1) || /-(?:P\d+|RESTANTE)$/i.test(String(o.orderId || o.id || ''));
+      const oid = String(o.orderId || o.id || '');
+      const isChild = (o.isSplit && Number(o.splitPart || 1) > 1) || /-(?:P\d+|RESTANTE|DIARIO)$/i.test(oid);
       let histVal = Number(o.valor || o.valor_pago || 0);
       if (!isChild && histVal <= 0) {
         histVal = getValorFromMb(qty, o.modo);
         if (histVal <= 0 && isSaldoOrder(o)) histVal = qty;
       }
       return {
-        id: o.orderId || o.id || '',
+        id: oid,
         numero: o.numero || '',
         volume: formatOrderVolume(o, qty),
         valor: isChild ? 0 : histVal,
@@ -3434,32 +3777,34 @@ app.get('/api/admin/reports', async (req, res) => {
       data_inicio: startTime.toISOString(),
       data_fim: now.toISOString(),
       metricas: {
-        total_faturado_mt: Math.round(totalFaturadoMT * 100) / 100,
+        total_faturado_mt: fin.totalFaturadoMT,
         total_pedidos: filteredOrders.length,
         pedidos_concluidos: completed.length,
         pedidos_falhados: failed.length,
         pedidos_pendentes: pending.length,
         taxa_sucesso_pct: filteredOrders.length > 0 ? Math.round((completed.length / filteredOrders.length) * 100) : 100,
-        total_volume_mb: totalVolumeMB,
-        total_volume_gb: totalVolumeGB,
-        custo_gb_mt: custoGb,
-        custo_10gb_mt: Math.round(custoGb * 10 * 100) / 100,
-        preco_venda_gb_mt: Math.round(precoVendaGb * 100) / 100,
-        preco_venda_10gb_mt: Math.round(precoVendaGb * 10 * 100) / 100,
-        data_faturado_mt: Math.round(dataFaturadoMT * 100) / 100,
-        custo_dados_mt: Math.round(custoDadosMT * 100) / 100,
-        lucro_dados_mt: Math.round(lucroDadosMT * 100) / 100,
-        saldo_faturado_mt: Math.round(saldoFaturadoMT * 100) / 100,
-        total_saldo_consumido_mt: Math.round(totalSaldoConsumidoMT * 100) / 100,
-        custo_saldo_1000mt: custoSaldo1000,
-        custo_saldo_total_mt: Math.round(custoSaldoTotalMT * 100) / 100,
-        lucro_saldo_mt: Math.round(lucroSaldoMT * 100) / 100,
-        custo_total_mt: Math.round(custoTotalMT * 100) / 100,
-        lucro_liquido_mt: Math.round(lucroLiquidoMT * 100) / 100,
-        margem_lucro_pct: parseFloat(margemLucroPct)
+        total_volume_mb: fin.totalVolumeMB,
+        total_volume_gb: fin.totalVolumeGB,
+        custo_gb_mt: fin.custoGb,
+        custo_10gb_mt: Math.round(fin.custoGb * 10 * 100) / 100,
+        preco_venda_gb_mt: fin.precoVendaGb,
+        preco_venda_10gb_mt: fin.precoVenda10Gb,
+        data_faturado_mt: fin.dataFaturadoMT,
+        custo_dados_mt: fin.custoDadosMT,
+        lucro_dados_mt: fin.lucroDadosMT,
+        saldo_faturado_mt: fin.saldoFaturadoMT,
+        total_saldo_consumido_mt: fin.totalSaldoConsumidoMT,
+        custo_saldo_1000mt: fin.custoSaldo1000,
+        custo_saldo_total_mt: fin.custoSaldoTotalMT,
+        lucro_saldo_mt: fin.lucroSaldoMT,
+        custo_total_mt: fin.custoTotalMT,
+        lucro_liquido_mt: fin.lucroLiquidoMT,
+        margem_lucro_pct: fin.margemLucroPct
       },
+      revenda: fin.revenda,
+      fornecimento: fin.fornecimento,
       pacotes_mais_vendidos: pacotesMaisVendidos,
-      ultimas_vendas: completed.slice(-15).reverse(),
+      ultimas_vendas: completedDesc.slice(0, 15),
       historico: historicoFormatado
     });
   } catch (err) {
@@ -3764,24 +4109,11 @@ app.get('/api/bot-status', (req, res) => {
 // -- RELATÓRIOS FINANCEIROS E VENDAS PARA O PAINEL --
 app.get('/api/reports', async (req, res) => {
   try {
-    let all = Array.from(inMemoryOrders.values());
-    if (db) {
-      try {
-        const snap = await db.collection('orders').orderBy('createdAt', 'desc').limit(200).get();
-        const fbOrders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        const map = new Map();
-        all.forEach(o => map.set(o.orderId || o.id, o));
-        fbOrders.forEach(o => {
-          const id = o.orderId || o.id;
-          if (id) map.set(id, { ...(map.get(id) || {}), ...o });
-        });
-        all = Array.from(map.values());
-      } catch(err) {
-        // Firestore fallback
-      }
-    }
+    const todayStr = toMaputoDateStr(new Date());
+    const monthStr = todayStr.slice(0, 7);
+    const monthStartMs = new Date(monthStr + '-01T00:00:00+02:00').getTime();
 
-    // Garantir que todas as ordens tenham valor em MT calculado
+    const all = await loadMergedOrders(monthStartMs, 2500);
     all.forEach(o => {
       const v = Number(o.valor || o.valor_pago);
       if (!v || isNaN(v) || v <= 0) {
@@ -3794,156 +4126,72 @@ app.get('/api/reports', async (req, res) => {
       }
     });
 
-    // Fuso horário oficial de Moçambique (CAT / Africa/Maputo)
-    function toMaputoDate(dateVal) {
-      if (!dateVal) return '';
-      try {
-        const d = new Date(dateVal);
-        if (isNaN(d.getTime())) return '';
-        return d.toLocaleDateString('sv-SE', { timeZone: 'Africa/Maputo' });
-      } catch(e) {
-        return '';
-      }
-    }
-
-    const todayStr = toMaputoDate(new Date());
-    const monthStr = todayStr.slice(0, 7);
-
-    // Vendas concluídas
     const completed = all.filter(o => o.status === 'completed' || o.success === true);
+    const custos = getSystemCosts();
 
-    const sumSalesList = (list) => {
-      const seen = new Set();
-      let totalMt = 0;
-      let dataFaturadoMt = 0;
-      let saldoFaturadoMt = 0;
-      let dataMb = 0;
-      let saldoConsumidoMt = 0;
-      list.forEach(o => {
-        const m = String(o.modo || '').toLowerCase().trim();
-        const portNum = Number(o.assignedToPort || o.targetPort || 0);
-        const isSaldoDireto = (m === 'saldo' || m === 'credito' || m === 'saldo_ussd' || o.tipo === 'saldo' || portNum === 8777);
-        const isOfertaSaldo = (m === 'tudo_top' || m === 'ilimitado' || m === 'mensal' || m === 'semanal' || portNum === 8077);
-        const isChildSplit = (o.isSplit && Number(o.splitPart || 1) > 1) ||
-          (!!o.parentOrderId && seen.has(o.parentOrderId)) ||
-          /-(?:P\d+|RESTANTE|DIARIO)$/i.test(String(o.orderId || o.id || ''));
-        const pk = o.parentOrderId || o.orderId || o.id;
-        if (pk && o.isSplit) seen.add(pk);
-        const v = isChildSplit ? 0 : (Number(o.valor_pago || o.valor) || 0);
-        totalMt += v;
-        if (isSaldoDireto) {
-          saldoFaturadoMt += v;
-          saldoConsumidoMt += (Number(o.quantidade) || v || 0);
-        } else if (isOfertaSaldo) {
-          saldoFaturadoMt += v;
-          const defaultOpMt = m.includes('mensal') ? 95 : ((m === 'tudo_top' || m.includes('ilimitado') || m.includes('top')) ? 500 : 0);
-          const custoOpMt = Number(o.custo_operadora_mt || o.valor_operadora || o.preco_operadora || defaultOpMt || 0);
-          saldoConsumidoMt += (custoOpMt > 0 ? custoOpMt : v);
-        } else {
-          dataFaturadoMt += v;
-          dataMb += (Number(o.quantidade) || 0);
-        }
-      });
-      return { totalMt, dataFaturadoMt, saldoFaturadoMt, dataMb, saldoConsumidoMt };
-    };
+    const todaySales = completed.filter(o => toMaputoDateStr(o.completedAt || o.createdAt) === todayStr);
+    const monthSales = completed.filter(o => toMaputoDateStr(o.completedAt || o.createdAt).startsWith(monthStr));
+    const finToday = calculateFinancialMetrics(todaySales, custos);
+    const finMonth = calculateFinancialMetrics(monthSales, custos);
 
-    const todaySales = completed.filter(o => toMaputoDate(o.completedAt || o.createdAt) === todayStr);
-    const { totalMt: todayTotalMt, dataFaturadoMt: todayDataMt, saldoFaturadoMt: todaySaldoMt, dataMb: todayTotalMb, saldoConsumidoMt: todaySaldoConsMt } = sumSalesList(todaySales);
-
-    // Vendas do m�s
-    const monthSales = completed.filter(o => toMaputoDate(o.completedAt || o.createdAt).startsWith(monthStr));
-    const { totalMt: monthTotalMt, dataFaturadoMt: monthDataMt, saldoFaturadoMt: monthSaldoMt, dataMb: monthTotalMb, saldoConsumidoMt: monthSaldoConsMt } = sumSalesList(monthSales);
-
-    // Valores recebidos via SMS (M-Pesa vs e-Mola)
-    const mapP = new Map();
-    inMemoryPayments.forEach(p => mapP.set(p.txn_id || p.id, p));
-
-    if (baileysEngine && baileysEngine.smsPaymentsMap) {
-      for (const [k, v] of baileysEngine.smsPaymentsMap.entries()) {
-        if (!mapP.has(k)) mapP.set(k, v);
-      }
-    }
-
-    if (db) {
-      try {
-        const snapP = await db.collection('sms_payments').orderBy('processedAt', 'desc').limit(200).get();
-        const fbP = snapP.docs.map(d => ({ id: d.id, ...d.data() }));
-        fbP.forEach(p => {
-          const tid = p.txn_id || p.id;
-          if (tid) mapP.set(tid, { ...(mapP.get(tid) || {}), ...p });
-        });
-      } catch(err) { console.warn('?? [FIREBASE] Falha ao consultar sms_payments em /api/reports:', err.message); }
-    }
-
-    const payments = Array.from(mapP.values());
+    const payments = await loadMergedIncomingPayments(2000);
     payments.sort((a, b) => new Date(b.processedAt || b.timestamp || 0) - new Date(a.processedAt || a.timestamp || 0));
 
-    let mpesaTotal = 0;
-    let emolaTotal = 0;
-    let mpesaCount = 0;
-    let emolaCount = 0;
-    payments.forEach(p => {
+    const todayPayments = payments.filter(p => toMaputoDateStr(p.processedAt || p.timestamp) === todayStr);
+    let mpesaTotal = 0, emolaTotal = 0, mpesaCount = 0, emolaCount = 0;
+    todayPayments.forEach(p => {
       const val = Number(p.valor) || 0;
-      const met = String(p.metodo || p.operadora || p.metodoNome || p.tipo || '').toLowerCase();
-      if (met.includes('emola') || met.includes('e-mola') || met.includes('movitel')) {
-        emolaTotal += val;
-        emolaCount++;
-      } else {
-        mpesaTotal += val;
-        mpesaCount++;
-      }
+      if (detectarOperadoraPagamento(p) === 'e-Mola') { emolaTotal += val; emolaCount++; }
+      else                                           { mpesaTotal += val; mpesaCount++; }
     });
 
-    let custoGb = 20;
-    let custoSaldo1000 = 800;
-    try {
-      const cfg = (baileysEngine && baileysEngine.DYN_CFG) ? baileysEngine.DYN_CFG : (() => { try { delete require.cache[require.resolve('./bot_config.js')]; } catch (_) {} return require('./bot_config.js'); })();
-      if (cfg && cfg.CUSTO_GB_MT) custoGb = Number(cfg.CUSTO_GB_MT);
-      if (cfg && cfg.CUSTO_SALDO_1000MT) custoSaldo1000 = Number(cfg.CUSTO_SALDO_1000MT);
-    } catch (_) { console.warn('?? [CONFIG] Falha ao ler custos em /api/reports:', _.message); }
-
-    const todayCustoDados = (todayTotalMb / 1024) * custoGb;
-    const todayCustoSaldo = todaySaldoConsMt * (custoSaldo1000 / 1000);
-    const todayCusto = todayCustoDados + todayCustoSaldo;
-    const todayLucro = (todayDataMt - todayCustoDados) + (todaySaldoMt - todayCustoSaldo);
-    const monthCustoDados = (monthTotalMb / 1024) * custoGb;
-    const monthCustoSaldo = monthSaldoConsMt * (custoSaldo1000 / 1000);
-    const monthCusto = monthCustoDados + monthCustoSaldo;
-    const monthLucro = (monthDataMt - monthCustoDados) + (monthSaldoMt - monthCustoSaldo);
+    let mpesaMonth = 0, emolaMonth = 0, mpesaMonthCount = 0, emolaMonthCount = 0;
+    payments.filter(p => toMaputoDateStr(p.processedAt || p.timestamp).startsWith(monthStr)).forEach(p => {
+      const val = Number(p.valor) || 0;
+      if (detectarOperadoraPagamento(p) === 'e-Mola') { emolaMonth += val; emolaMonthCount++; }
+      else                                           { mpesaMonth += val; mpesaMonthCount++; }
+    });
 
     return res.json({
       success: true,
       today: {
-        valor_mt: todayTotalMt,
-        megas: todayTotalMb,
+        valor_mt: finToday.totalFaturadoMT,
+        megas: finToday.totalVolumeMB,
         total_vendas: todaySales.length,
-        custo_gb: custoGb,
-        custo_total_mt: Math.round(todayCusto * 100) / 100,
-        lucro_liquido_mt: Math.round(todayLucro * 100) / 100,
-        margem_pct: todayTotalMt > 0 ? Math.round((todayLucro / todayTotalMt) * 1000) / 10 : 0
+        custo_gb: finToday.custoGb,
+        custo_total_mt: finToday.custoTotalMT,
+        lucro_liquido_mt: finToday.lucroLiquidoMT,
+        margem_pct: finToday.margemLucroPct
       },
       month: {
-        valor_mt: monthTotalMt,
-        megas: monthTotalMb,
+        valor_mt: finMonth.totalFaturadoMT,
+        megas: finMonth.totalVolumeMB,
         total_vendas: monthSales.length,
-        custo_gb: custoGb,
-        custo_total_mt: Math.round(monthCusto * 100) / 100,
-        lucro_liquido_mt: Math.round(monthLucro * 100) / 100,
-        margem_pct: monthTotalMt > 0 ? Math.round((monthLucro / monthTotalMt) * 1000) / 10 : 0
+        custo_gb: finMonth.custoGb,
+        custo_total_mt: finMonth.custoTotalMT,
+        lucro_liquido_mt: finMonth.lucroLiquidoMT,
+        margem_pct: finMonth.margemLucroPct
       },
       recebidos: {
-        mpesa_mt: mpesaTotal,
-        emola_mt: emolaTotal,
+        mpesa_mt: Math.round(mpesaTotal * 100) / 100,
+        emola_mt: Math.round(emolaTotal * 100) / 100,
         mpesa_count: mpesaCount,
         emola_count: emolaCount,
-        total_mt: mpesaTotal + emolaTotal,
-        total_sms: payments.length
+        total_mt: Math.round((mpesaTotal + emolaTotal) * 100) / 100,
+        total_sms: todayPayments.length
+      },
+      recebidos_month: {
+        mpesa_mt: Math.round(mpesaMonth * 100) / 100,
+        emola_mt: Math.round(emolaMonth * 100) / 100,
+        mpesa_count: mpesaMonthCount,
+        emola_count: emolaMonthCount,
+        total_mt: Math.round((mpesaMonth + emolaMonth) * 100) / 100
       },
       recentSales: completed.slice(0, 50),
       allSales: all.slice(0, 100),
-      recentPayments: payments.slice(0, 50)
+      recentPayments: todayPayments.slice(0, 50)
     });
-  } catch(e) {
+  } catch (e) {
     return res.status(500).json({ success: false, error: e.message });
   }
 });
@@ -5405,6 +5653,14 @@ app.post('/api/sms/payment', (req, res) => {
           mensagem: 'Transferências de saldo, recargas ou txuna não são aceitas como pagamento.'
         });
       }
+    }
+
+    if (raw_sms && isOutgoingOperatorSms(raw_sms)) {
+      console.warn(`⚠️ [SMS PAYMENT REJEITADO] SMS de SAÍDA (Transferiste/Pagaste/Levantaste) ignorado: "${String(raw_sms).slice(0, 80)}"`);
+      return res.status(400).json({
+        success: false,
+        mensagem: 'Transferências enviadas (saídas) não são registadas como recebimentos.'
+      });
     }
 
     // Anti-fraude: verificar duplicação
