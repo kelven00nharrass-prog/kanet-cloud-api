@@ -8397,6 +8397,13 @@ app.delete('/api/admin/plans/:planId', (req, res) => {
   plan.status = 'cancelado';
   plan.cancelado_em = new Date().toISOString();
   saveScheduledPlans();
+  if (db) {
+    db.collection('scheduled_plans').doc(planId).set({
+      status: 'cancelado',
+      cancelado_em: plan.cancelado_em,
+      updatedAt: plan.cancelado_em
+    }, { merge: true }).catch(e => console.warn('⚠️ [FIRESTORE] Erro ao cancelar plano no Firestore:', e.message));
+  }
   console.log(`?? [PLANO] Cancelado pelo admin: ${planId}`);
   return res.json({ success: true, mensagem: `Plano ${planId} cancelado.` });
 });
@@ -8430,6 +8437,9 @@ app.all(['/api/admin/plans/:planId/update', '/api/admin/plans/:planId'], authent
 
   Object.assign(plan, campos);
   saveScheduledPlans();
+  if (db) {
+    db.collection('scheduled_plans').doc(planId).set(plan, { merge: true }).catch(e => console.warn('⚠️ [FIRESTORE] Erro ao atualizar plano no Firestore:', e.message));
+  }
   console.log(`✅ [ADMIN PLAN UPDATE] Plano ${planId} atualizado: Saldo ${plan.saldo_mb}MB | Entregas ${plan.entregas_feitas}/${plan.entregas_diarias_total}`);
   return res.json({ success: true, mensagem: `Plano ${planId} atualizado com sucesso!`, plan });
 });
