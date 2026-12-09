@@ -776,7 +776,7 @@ function getPortForModo(modo, requiredMb = 0) {
 // 2. Tudo Top: Vodacom *111# -> 4 -> 3 -> 1 entrega 11GB (11264MB) + Minutos por 500 MT.
 //    Se pedido > 11264MB (ex: 15GB, 25GB): Parte 1 (11264MB) via Porta 8077 + Parte 2 (Resto) via Portas Diárias.
 const MENSAL_BASE_MB = 3072;     // 3 GB
-const TUDO_TOP_BASE_MB = 10240;  // 10.0 GB
+const TUDO_TOP_BASE_MB = 11264;  // 11.0 GB
 
 function splitSpecialOrderIfEligible(orderDoc) {
   if (!orderDoc || orderDoc.isSplit) return false;
