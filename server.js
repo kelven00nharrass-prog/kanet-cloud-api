@@ -6273,10 +6273,10 @@ const DEFAULT_SERVER_PACKAGES = {
     { preco: 105, nome: "5.0 GB (24h)", quantidade_mb: 5120, display_size: "5.0 GB", periodo: "24 Horas", modo: "diario" }
   ],
   semanal: [
-    { preco: 25, nome: "600 MB (7 Dias)", quantidade_mb: 600, display_size: "600 MB", periodo: "7 Dias (Semanal)", modo: "semanal" },
-    { preco: 60, nome: "1.5 GB (7 Dias)", quantidade_mb: 1536, display_size: "1.5 GB", periodo: "7 Dias (Semanal)", modo: "semanal" },
-    { preco: 115, nome: "3.2 GB (7 Dias)", quantidade_mb: 3277, display_size: "3.2 GB", periodo: "7 Dias (Semanal)", modo: "semanal" },
-    { preco: 225, nome: "6.5 GB (7 Dias)", quantidade_mb: 6656, display_size: "6.5 GB", periodo: "7 Dias (Semanal)", modo: "semanal" }
+    { preco: 19, nome: "600 MB (7 Dias)", quantidade_mb: 600, display_size: "600 MB", periodo: "7 Dias (Semanal)", modo: "semanal" },
+    { preco: 47, nome: "1.5 GB (7 Dias)", quantidade_mb: 1536, display_size: "1.5 GB", periodo: "7 Dias (Semanal)", modo: "semanal" },
+    { preco: 92, nome: "3.2 GB (7 Dias)", quantidade_mb: 3277, display_size: "3.2 GB", periodo: "7 Dias (Semanal)", modo: "semanal" },
+    { preco: 190, nome: "6.5 GB (7 Dias)", quantidade_mb: 6656, display_size: "6.5 GB", periodo: "7 Dias (Semanal)", modo: "semanal" }
   ],
   mensal: [
     { preco: 97, nome: "3 GB (30 Dias)", quantidade_mb: 3072, display_size: "3 GB", periodo: "30 Dias (Mensal)", modo: "mensal" },
