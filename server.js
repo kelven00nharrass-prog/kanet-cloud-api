@@ -1445,11 +1445,10 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
           const candidateIsDaily = candidatePort !== 8077 && candidatePort !== 8777;
           if (modoOrder !== 'saldo' && modoOrder !== 'credito' && candidatePort !== 8777) {
             // Pedido diário ? candidato deve ser porta diária (não 8077)
-            if (isOrderDaily && !candidateIsDaily) continue; // ? BLOQUEAR 8077 para pedidos diários
-            // Pedido semanal/mensal ? candidato deve ser porta não-diária (8077 ou similar)
-            if (!isOrderDaily && candidateIsDaily && candidatePort !== port) {
-              // aceitar só se não houver opção 8077 apta (já verificado acima)
-            }
+            if (isOrderDaily && !candidateIsDaily) continue; // BLOQUEAR 8077 para pedidos diários
+            // Pedido semanal/mensal/ilimitado ? NUNCA enviar para portas diárias!
+            if (!isOrderDaily && candidateIsDaily) continue;
+            if (!isPortCompatibleWithModo(candidatePort, modoOrder)) continue;
             // FIX: So aceitar fallback com saldo suficiente
             if (!fallbackDev && cHasSaldo) {
               fallbackDev = candidateDev;
