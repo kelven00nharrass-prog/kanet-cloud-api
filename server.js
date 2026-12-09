@@ -714,7 +714,7 @@ function isPortCompatibleWithModo(port, modo) {
   const p = Number(port);
   if (p === 8090) return false; // ?? Porta 8090 � exclusiva para SMS e Leitura M-Pesa/e-Mola
   const m = String(modo || '').toLowerCase().trim();
-  if (m === 'saldo' || m === 'credito') {
+  if (m === 'saldo' || m === 'credito' || m === 'saldo_ussd') {
     if (p === 8777) return true;
     if (p === 8077 && inMemoryDevices[8077] && inMemoryDevices[8077].allowSaldo8077) return true;
     return false;
@@ -728,7 +728,7 @@ function isPortCompatibleWithModo(port, modo) {
 
 function getPortForModo(modo, requiredMb = 0) {
   const m = String(modo || '').toLowerCase().trim();
-  if (m === 'saldo' || m === 'credito') {
+  if (m === 'saldo' || m === 'credito' || m === 'saldo_ussd') {
     const dev8777 = inMemoryDevices[8777];
     const d8777Online = dev8777 && (Date.now() - new Date(dev8777.lastSeen || 0).getTime() < 90000) && isDeviceApto(dev8777);
     if (d8777Online) return 8777;
@@ -1266,7 +1266,7 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
         if (port === 8077) {
           const m = String(order.modo || '').toLowerCase().trim();
           const isEspecial = m === 'semanal' || m === 'mensal' || m === 'ilimitado' || m === 'ilimitados' || m.startsWith('esp') || m.includes('seman') || m.includes('mens') || m.includes('top');
-          const isSaldoMode = m === 'saldo' || m === 'credito';
+          const isSaldoMode = m === 'saldo' || m === 'credito' || m === 'saldo_ussd' || order.tipo === 'saldo';
           if (!isEspecial && !(isSaldoMode && Boolean(dev.allowSaldo8077))) {
             isCompatible = false;
           }
