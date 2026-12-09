@@ -2791,14 +2791,10 @@ async function forceDispatch(porta) {
 
 // ─── SEND PANEL: PACKAGE SELECTION LOGIC ────────────────────────────────────
 const PACOTES_SEMANAL = [
-  { label: '1.7 GB (7 dias) – Opção 2', mb: 1700, input_val: 2 },
-  { label: '3.5 GB (7 dias) – Opção 3', mb: 3500, input_val: 3 },
-  { label: '5.3 GB (7 dias) – Opção 4', mb: 5300, input_val: 4 },
-  { label: '7.0 GB (7 dias) – Opção 5', mb: 7000, input_val: 5 },
-  { label: '8.8 GB (7 dias) – Opção 6', mb: 8800, input_val: 6 },
-  { label: '10.5 GB (7 dias) – Opção 7', mb: 10500, input_val: 7 },
-  { label: '12.3 GB (7 dias) – Opção 8', mb: 12300, input_val: 8 },
-  { label: '17.6 GB (7 dias) – Opção 9', mb: 17600, input_val: 9 },
+  { label: '600 MB (7 dias) – 19 MT (Opção 1)', mb: 600,  input_val: 1, valor: 19 },
+  { label: '1.5 GB (7 dias) – 47 MT (Opção 2)', mb: 1536, input_val: 2, valor: 47 },
+  { label: '3.2 GB (7 dias) – 92 MT (Opção 3)', mb: 3277, input_val: 3, valor: 92 },
+  { label: '6.5 GB (7 dias) – 190 MT (Opção 4)', mb: 6656, input_val: 4, valor: 190 },
 ];
 const PACOTES_MENSAL = [
   { label: '2.8 GB (30 dias) – 2867 MB',         mb: 2867,  input_val: 1 },
@@ -2868,6 +2864,7 @@ async function enviarManual() {
     if (!pkg) { toast('Escolha um pacote!', 'err'); return; }
     payload.quantidade = pkg.mb;
     payload.input_val  = pkg.input_val;
+    if (pkg.valor) payload.valor = pkg.valor;
   }
 
   res.innerHTML = '<span style="color:var(--muted)"><i class="fa-solid fa-spinner fa-spin"></i> A enviar pedido...</span>';
