@@ -715,7 +715,9 @@ function isPortCompatibleWithModo(port, modo) {
   if (p === 8090) return false; // ?? Porta 8090 � exclusiva para SMS e Leitura M-Pesa/e-Mola
   const m = String(modo || '').toLowerCase().trim();
   if (m === 'saldo' || m === 'credito') {
-    return p === 8777;
+    if (p === 8777) return true;
+    if (p === 8077 && inMemoryDevices[8077] && inMemoryDevices[8077].allowSaldo8077) return true;
+    return false;
   }
   if (m === 'semanal' || m === 'mensal' || m === 'ilimitado' || m === 'ilimitados' || m.startsWith('esp') || m.includes('seman') || m.includes('mens') || m.includes('top')) {
     return p === 8077;
@@ -726,7 +728,15 @@ function isPortCompatibleWithModo(port, modo) {
 
 function getPortForModo(modo, requiredMb = 0) {
   const m = String(modo || '').toLowerCase().trim();
-  if (m === 'saldo' || m === 'credito') return 8777;
+  if (m === 'saldo' || m === 'credito') {
+    const dev8777 = inMemoryDevices[8777];
+    const d8777Online = dev8777 && (Date.now() - new Date(dev8777.lastSeen || 0).getTime() < 90000) && isDeviceApto(dev8777);
+    if (d8777Online) return 8777;
+    const dev8077 = inMemoryDevices[8077];
+    const d8077Hybrid = dev8077 && dev8077.allowSaldo8077 && (Date.now() - new Date(dev8077.lastSeen || 0).getTime() < 90000) && isDeviceApto(dev8077);
+    if (d8077Hybrid) return 8077;
+    return 8777;
+  }
   if (m === 'semanal' || m === 'mensal' || m === 'ilimitado' || m === 'ilimitados' || m.startsWith('esp') || m.includes('seman') || m.includes('mens') || m.includes('top')) return 8077;
 
   const reqMb = Number(requiredMb) || 0;
@@ -1181,13 +1191,20 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
         // Regra estrita:
         // - Pedidos de REVENDA (!isFornecOrder) so vao para dispositivos em modo 'revenda' (8077 para especiais, 8021..8028 para diarios)
         // - Pedidos de FORNECIMENTO (isFornecOrder) so vao para dispositivos em modo 'fornecimento' (8777 para saldo, 8020 ou portas de fornecimento para diarios)
-        if (isFornecOrder && devMode !== 'fornecimento') {
-          continue;
+        const isHybridSaldo8077 = (port === 8077 && isSaldo && Boolean(dev.allowSaldo8077));
+        if (isHybridSaldo8077) {
+          const d8777 = inMemoryDevices[8777];
+          const has8777Online = d8777 && ((Date.now() - new Date(d8777.lastSeen || 0).getTime()) < 90000) && isDeviceApto(d8777);
+          if (has8777Online) continue; // Priorizar sempre celular 8777 dedicado se estiver online
+        } else {
+          if (isFornecOrder && devMode !== 'fornecimento') {
+            continue;
+          }
+          if (!isFornecOrder && devMode !== 'revenda') {
+            continue;
+          }
         }
-        if (!isFornecOrder && devMode !== 'revenda') {
-          continue;
-        }
-        if (port === 8077 && !isEspecial) {
+        if (port === 8077 && !isEspecial && !isHybridSaldo8077) {
           continue;
         }
         if (port === 8777 && !isSaldo) {
@@ -1245,11 +1262,12 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
             order.targetPort = null;
           }
         }
-        // GARANTIA ABSOLUTA: Porta 8077 aceita APENAS semanal, mensal ou ilimitado (NUNCA diários)
+        // GARANTIA ABSOLUTA: Porta 8077 aceita APENAS semanal, mensal ou ilimitado (ou saldo se Modo Híbrido estiver ativo; NUNCA diários)
         if (port === 8077) {
           const m = String(order.modo || '').toLowerCase().trim();
           const isEspecial = m === 'semanal' || m === 'mensal' || m === 'ilimitado' || m === 'ilimitados' || m.startsWith('esp') || m.includes('seman') || m.includes('mens') || m.includes('top');
-          if (!isEspecial) {
+          const isSaldoMode = m === 'saldo' || m === 'credito';
+          if (!isEspecial && !(isSaldoMode && Boolean(dev.allowSaldo8077))) {
             isCompatible = false;
           }
         }
@@ -1574,6 +1592,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
   const reqStatusMode = ((port === 8077 || (port >= 8021 && port <= 8028)) ? 'revenda' : ((port === 8777 || port === 8020) ? 'fornecimento' : (req.body?.operation_mode || req.headers['x-operation-mode'] || req.query.operation_mode || ''))).trim().toLowerCase();
   if (reqStatusLic) bodyClean.licenseId = reqStatusLic;
   if (reqStatusMode) bodyClean.operationMode = reqStatusMode;
+  if ('allow_saldo_8077' in (req.body || {})) bodyClean.allowSaldo8077 = Boolean(req.body.allow_saldo_8077);
 
   // -- REGRA OBRIGAT�RIA PORTA 8077: Apenas 1 Cart�o SIM (SIM 1) --
   if (port === 8077) {
