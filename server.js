@@ -1069,7 +1069,6 @@ function isDeviceApto(dev) {
   // -- PORTAS ESPECIAIS (8077 - Semanais/Mensais/Ilimitados e 8777 - Saldo/Cr�dito) --
   if (port === 8077 || port === 8777) {
     if (dev.sem_saldo === true) return false;
-    if (dev.saldo_mt !== undefined && dev.saldo_mt <= 0) return false;
     return true;
   }
 
