@@ -5055,7 +5055,7 @@ try {
     const modoLower = (orderDoc.modo || 'diario').toLowerCase().trim();
     const isSaldoOrder = modoLower === 'saldo' || modoLower === 'credito' || orderDoc.tipo === 'saldo';
     const isDiario = modoLower === 'diario' || modoLower === '24hrs';
-    let targetPort = order.porta_obrigatoria ? Number(order.porta_obrigatoria) : (isSaldoOrder ? 8777 : null);
+    let targetPort = order.porta_obrigatoria ? Number(order.porta_obrigatoria) : (isSaldoOrder ? getPortForModo('saldo') : null);
     if (!targetPort && isDiario) {
       const fornDev = Object.values(inMemoryDevices).find(d =>
         d && Number(d.porta) !== 8077 && Number(d.porta) !== 8777 && Number(d.porta) !== 8090 &&
@@ -5065,7 +5065,8 @@ try {
       targetPort = fornDev ? Number(fornDev.porta) : 8020;
     }
     const dev = targetPort ? inMemoryDevices[targetPort] : null;
-    const devIsForn = dev && Number(dev.porta) !== 8077 && (Number(dev.porta) === 8777 || Number(dev.porta) === 8020 || String(dev.operationMode || '').toLowerCase().trim() === 'fornecimento');
+    const isHybrid8077Saldo = isSaldoOrder && dev && Number(dev.porta) === 8077 && Boolean(dev.allowSaldo8077);
+    const devIsForn = dev && (isHybrid8077Saldo || (Number(dev.porta) !== 8077 && (Number(dev.porta) === 8777 || Number(dev.porta) === 8020 || String(dev.operationMode || '').toLowerCase().trim() === 'fornecimento')));
     const devAvailable = dev ? getDeviceAvailableMb(dev) : 0;
     const canDeviceHandle = devIsForn && isDeviceApto(dev) && (isDiario ? devAvailable >= orderDoc.quantidade : true);
 
