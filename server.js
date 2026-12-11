@@ -2161,6 +2161,9 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
 
     const isRetryingInQueue = !success && Boolean(order && order.status === 'pending');
     const jaNotificadoGrupo = !!(order && order.groupNotified);
+    const ussdProva = String((req.body.last_result && (req.body.last_result.ussd_response || req.body.last_result.error)) || '').trim();
+    const ussdProvaBloco = ussdProva ? `\n📟 *Popup Operadora:*\n> ${ussdProva}` : '';
+    if (order && ussdProva) order.ussdResponse = ussdProva;
     if ((baileysEngine || baileysFornecimento) && !jaNotificadoGrupo && !isRetryingInQueue) {
       if (order) order.groupNotified = true;
       if (success) {
@@ -2174,7 +2177,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
             `📱 *Porta:* Celular ${port}\n` +
             `🕒 *Hora:* ${horaAgora}\n` +
             `━━━━━━━━━━━━━━━━━━\n` +
-            `⏳ *Status:* 1ª parte entregue! 2ª parte (${order.splitOtherPartMb} MB) liberada para envio imediato.`
+            `⏳ *Status:* 1ª parte entregue! 2ª parte (${order.splitOtherPartMb} MB) liberada para envio imediato.${ussdProvaBloco}`
           );
         } else if (order && order.isSplit && order.splitPart === 2) {
           notificarGrupoOrdem(order, 'notif',
@@ -2186,7 +2189,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
             `📱 *Porta:* Celular ${port}\n` +
             `🕒 *Hora:* ${horaAgora}\n` +
             `━━━━━━━━━━━━━━━━━━\n` +
-            `✅ *Status:* Pedido dividido totalmente finalizado com sucesso!`
+            `✅ *Status:* Pedido dividido totalmente finalizado com sucesso!${ussdProvaBloco}`
           );
         } else {
           notificarGrupoOrdem(order, 'notif',
@@ -2198,7 +2201,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
             `📱 *Porta:* Celular ${port}\n` +
             `🕒 *Hora:* ${horaAgora}\n` +
             `━━━━━━━━━━━━━━━━━━\n` +
-            `🚀 *Status:* Concluído e confirmado pela operadora`
+            `🚀 *Status:* Concluído e confirmado pela operadora${ussdProvaBloco}`
           );
         }
       } else {
@@ -2214,7 +2217,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
           `🕒 *Data/Hora:* ${horaAgora}\n` +
           `⚠️ *Erro:* ${errMsg}\n` +
           `━━━━━━━━━━━━━━━━━━\n` +
-          `⏳ *Status:* Aguardando verificação / intervenção manual`
+          `⏳ *Status:* Aguardando verificação / intervenção manual${ussdProvaBloco}`
         );
       }
     }
@@ -6041,6 +6044,7 @@ app.post('/api/sms/payment', (req, res) => {
     console.log(`?? [SMS PAYMENT RECEBIDO] ${metodo || 'M-Pesa'} ${txn_id}: ${valor} MT (${volStr}) de ${remetente}. Aguardando cliente enviar número de destino.`);
 
     if (baileysEngine && typeof baileysEngine.enviarNotificacaoGrupo === 'function') {
+      const smsRealBloco = raw_sms ? `\n📩 *SMS Real (${(metodo || 'M-Pesa').toUpperCase()}):*\n> ${String(raw_sms).trim()}` : '';
       baileysEngine.enviarNotificacaoGrupo(
         `💰 *PAGAMENTO RECEBIDO (${(metodo || 'M-Pesa').toUpperCase()})* ✅\n` +
         `━━━━━━━━━━━━━━━━━━\n` +
@@ -6050,7 +6054,7 @@ app.post('/api/sms/payment', (req, res) => {
         `👤 *Remetente:* *${remetente}*\n` +
         `🕒 *Hora:* ${horaAgora}\n` +
         `━━━━━━━━━━━━━━━━━━\n` +
-        `⏳ *Status:* Registado. A aguardar que o cliente envie o comprovativo com o número de destino no WhatsApp.`
+        `⏳ *Status:* Registado. A aguardar que o cliente envie o comprovativo com o número de destino no WhatsApp.${smsRealBloco}`
       );
     }
 
