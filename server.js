@@ -6283,6 +6283,73 @@ app.post('/api/client/auth/biometric-toggle', (req, res) => {
   return res.json({ success: true, biometricEnabled: user.biometricEnabled });
 });
 
+// -- 20.1.5 Proteção do Painel Web por PIN / Palavra-passe --
+const SITE_LOCK_FILE = path.join(__dirname, 'site_security_config.json');
+let siteLockConfig = { enabled: false, mode: 'pin', passHash: null, updatedAt: null };
+try {
+  if (fs.existsSync(SITE_LOCK_FILE)) {
+    const rawLock = JSON.parse(fs.readFileSync(SITE_LOCK_FILE, 'utf8'));
+    if (rawLock && typeof rawLock === 'object') siteLockConfig = { ...siteLockConfig, ...rawLock };
+  }
+} catch (_) {}
+if (db) {
+  db.collection('system_config').doc('site_security').get().then(doc => {
+    if (doc.exists && doc.data()) {
+      siteLockConfig = { ...siteLockConfig, ...doc.data() };
+      try { fs.writeFileSync(SITE_LOCK_FILE, JSON.stringify(siteLockConfig, null, 2)); } catch (_) {}
+    }
+  }).catch(() => {});
+}
+function hashSitePass(raw) {
+  return crypto.createHash('sha256').update('kanet_site_salt_2026:' + String(raw || '').trim()).digest('hex');
+}
+function saveSiteLockConfig() {
+  try { fs.writeFileSync(SITE_LOCK_FILE, JSON.stringify(siteLockConfig, null, 2)); } catch (_) {}
+  if (db) {
+    db.collection('system_config').doc('site_security').set(siteLockConfig).catch(() => {});
+  }
+}
+
+app.get('/api/site-lock/status', (req, res) => {
+  res.json({ success: true, enabled: Boolean(siteLockConfig.enabled && siteLockConfig.passHash), mode: siteLockConfig.mode || 'pin' });
+});
+
+app.post('/api/site-lock/verify', (req, res) => {
+  const code = String((req.body && req.body.code) || '').trim();
+  if (!siteLockConfig.enabled || !siteLockConfig.passHash) {
+    return res.json({ success: true, unlocked: true });
+  }
+  if (hashSitePass(code) === siteLockConfig.passHash) {
+    return res.json({ success: true, unlocked: true });
+  }
+  return res.status(401).json({ success: false, error: 'PIN ou Palavra-passe incorreta.' });
+});
+
+app.post('/api/site-lock/config', (req, res) => {
+  const { enabled, mode, newCode, currentCode } = req.body || {};
+  if (siteLockConfig.enabled && siteLockConfig.passHash) {
+    if (hashSitePass(currentCode) !== siteLockConfig.passHash) {
+      return res.status(401).json({ success: false, error: 'A senha/PIN atual está incorreta.' });
+    }
+  }
+  if (enabled === false) {
+    siteLockConfig = { enabled: false, mode: siteLockConfig.mode || 'pin', passHash: null, updatedAt: new Date().toISOString() };
+    saveSiteLockConfig();
+    return res.json({ success: true, enabled: false });
+  }
+  const cleanNew = String(newCode || '').trim();
+  if (cleanNew.length < 4) {
+    return res.status(400).json({ success: false, error: 'O PIN ou palavra-passe deve ter pelo menos 4 caracteres.' });
+  }
+  const cleanMode = mode === 'password' ? 'password' : 'pin';
+  if (cleanMode === 'pin' && !/^\d{4,12}$/.test(cleanNew)) {
+    return res.status(400).json({ success: false, error: 'No modo PIN, use apenas dígitos (4 a 12 números).' });
+  }
+  siteLockConfig = { enabled: true, mode: cleanMode, passHash: hashSitePass(cleanNew), updatedAt: new Date().toISOString() };
+  saveSiteLockConfig();
+  return res.json({ success: true, enabled: true, mode: cleanMode });
+});
+
 // -- 20.2 Status do Sistema & Radar de Portas em Tempo Real --
 app.get('/api/client/system-status', (req, res) => {
   const now = Date.now();

@@ -1101,6 +1101,9 @@ body::after {
       </div>
 
       <div class="header-right">
+        <button id="btnSiteLock" class="sys-pill-btn" onclick="openSiteLockModal()" title="Configurar PIN ou Palavra-passe do Painel">
+          <span id="siteLockBtnLabel">🔓 Sem Senha</span>
+        </button>
         <button id="btnManutencao" class="sys-pill-btn" onclick="toggleMaintenance()" title="Fecha vendas em grupos E no privado para todos os clientes">
           <span class="dot"></span>
           <span id="manutencaoLabel">🟢 Sistema Online</span>
@@ -3500,6 +3503,154 @@ function cancelPlan(planId) {
     </div>
   </div>
 </div>
+
+<!-- Overlay de Bloqueio do Site (PIN / Palavra-passe) -->
+<div id="siteLockOverlay" style="display:none;position:fixed;inset:0;z-index:99999;background:radial-gradient(circle at top,#0f172a,#050a14);backdrop-filter:blur(16px);align-items:center;justify-content:center;padding:20px;">
+  <div style="width:100%;max-width:380px;background:rgba(15,23,42,0.92);border:1px solid rgba(0,245,212,0.35);border-radius:18px;padding:28px 24px;box-shadow:0 20px 60px rgba(0,0,0,0.65);text-align:center;">
+    <div style="width:58px;height:58px;border-radius:50%;margin:0 auto 14px;background:rgba(0,245,212,0.12);border:1.5px solid #00f5d4;display:flex;align-items:center;justify-content:center;font-size:24px;">🔒</div>
+    <h2 style="margin:0 0 6px;color:#fff;font-size:20px;">Painel Protegido</h2>
+    <p id="siteLockSubtitle" style="margin:0 0 18px;color:#94a3b8;font-size:13px;">Introduza o seu PIN ou Palavra-passe para aceder.</p>
+    <input id="siteLockUnlockInput" type="password" autocomplete="off" placeholder="••••" onkeydown="if(event.key==='Enter') verifySiteLock()" style="width:100%;box-sizing:border-box;padding:13px 14px;border-radius:12px;border:1px solid rgba(148,163,184,0.3);background:#0b1220;color:#fff;font-size:18px;text-align:center;letter-spacing:4px;outline:none;margin-bottom:10px;" />
+    <div id="siteLockUnlockErr" style="min-height:18px;color:#ff4d6d;font-size:12.5px;margin-bottom:10px;"></div>
+    <button onclick="verifySiteLock()" style="width:100%;padding:12px;border-radius:12px;border:none;background:linear-gradient(135deg,#00f5d4,#05d554);color:#04101c;font-weight:700;font-size:15px;cursor:pointer;">🔓 Desbloquear</button>
+  </div>
+</div>
+
+<!-- Modal Configurar Senha / PIN do Site -->
+<div class="modal-backdrop" id="siteLockModal" style="display:none;z-index:10000;" onclick="if(event.target===this) closeSiteLockModal()">
+  <div class="modal-card" style="max-width:420px;width:92%;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+      <h3 style="margin:0;font-size:17px;"><i class="fa-solid fa-shield-halved" style="color:var(--cyan)"></i> Proteção do Site (Senha / PIN)</h3>
+      <button onclick="closeSiteLockModal()" style="background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;">&times;</button>
+    </div>
+    <div id="siteLockCurrentGroup" class="form-group" style="display:none;">
+      <label class="form-label">PIN / Senha Atual</label>
+      <input class="form-input" type="password" id="siteLockCurrentInput" placeholder="Digite o PIN ou senha atual">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Tipo de Proteção</label>
+      <select class="form-input" id="siteLockModeSelect" onchange="updateSiteLockPlaceholder()">
+        <option value="pin">🔢 PIN Numérico (ex: 1234)</option>
+        <option value="password">🔑 Palavra-passe (Letras e números)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Novo PIN ou Palavra-passe</label>
+      <input class="form-input" type="password" id="siteLockNewInput" placeholder="Mínimo 4 dígitos">
+    </div>
+    <div id="siteLockModalMsg" style="min-height:18px;font-size:12.5px;margin-bottom:12px;"></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
+      <button id="btnDisableSiteLock" class="btn" onclick="saveSiteLockConfig(false)" style="display:none;background:rgba(255,0,85,0.18);color:#ff4d6d;border:1px solid rgba(255,0,85,0.4);">🔓 Desativar</button>
+      <button class="btn btn-primary" onclick="closeSiteLockModal()" style="background:rgba(255,255,255,0.08);color:var(--text)">Cancelar</button>
+      <button class="btn btn-success" onclick="saveSiteLockConfig(true)"><i class="fa-solid fa-lock"></i> Guardar Proteção</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let siteLockState = { enabled: false, mode: 'pin' };
+async function initSiteLock() {
+  try {
+    const r = await fetch('/api/site-lock/status');
+    const d = await r.json();
+    siteLockState = { enabled: !!d.enabled, mode: d.mode || 'pin' };
+    refreshSiteLockBtn();
+    if (siteLockState.enabled && sessionStorage.getItem('kanet_site_unlocked') !== '1') {
+      const ov = document.getElementById('siteLockOverlay');
+      const inp = document.getElementById('siteLockUnlockInput');
+      const sub = document.getElementById('siteLockSubtitle');
+      if (siteLockState.mode === 'pin') {
+        inp.setAttribute('inputmode', 'numeric');
+        inp.placeholder = '••••';
+        sub.textContent = 'Introduza o PIN numérico para aceder ao painel.';
+      } else {
+        inp.removeAttribute('inputmode');
+        inp.placeholder = 'Palavra-passe';
+        sub.textContent = 'Introduza a palavra-passe para aceder ao painel.';
+      }
+      ov.style.display = 'flex';
+      setTimeout(() => inp.focus(), 100);
+    }
+  } catch (_) {}
+}
+function refreshSiteLockBtn() {
+  const lbl = document.getElementById('siteLockBtnLabel');
+  if (!lbl) return;
+  lbl.textContent = siteLockState.enabled
+    ? (siteLockState.mode === 'pin' ? '🔒 PIN Ativo' : '🔒 Senha Ativa')
+    : '🔓 Sem Senha';
+}
+async function verifySiteLock() {
+  const inp = document.getElementById('siteLockUnlockInput');
+  const err = document.getElementById('siteLockUnlockErr');
+  err.textContent = '';
+  try {
+    const r = await fetch('/api/site-lock/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: inp.value })
+    });
+    const d = await r.json();
+    if (d.success) {
+      sessionStorage.setItem('kanet_site_unlocked', '1');
+      document.getElementById('siteLockOverlay').style.display = 'none';
+      inp.value = '';
+    } else {
+      err.textContent = d.error || 'Código incorreto.';
+      inp.select();
+    }
+  } catch (e) {
+    err.textContent = 'Erro de ligação ao servidor.';
+  }
+}
+function openSiteLockModal() {
+  document.getElementById('siteLockCurrentGroup').style.display = siteLockState.enabled ? 'block' : 'none';
+  document.getElementById('btnDisableSiteLock').style.display = siteLockState.enabled ? 'inline-flex' : 'none';
+  document.getElementById('siteLockModeSelect').value = siteLockState.mode || 'pin';
+  document.getElementById('siteLockCurrentInput').value = '';
+  document.getElementById('siteLockNewInput').value = '';
+  document.getElementById('siteLockModalMsg').textContent = '';
+  updateSiteLockPlaceholder();
+  document.getElementById('siteLockModal').style.display = 'flex';
+}
+function closeSiteLockModal() {
+  document.getElementById('siteLockModal').style.display = 'none';
+}
+function updateSiteLockPlaceholder() {
+  const m = document.getElementById('siteLockModeSelect').value;
+  document.getElementById('siteLockNewInput').placeholder = m === 'pin' ? 'Ex: 1234 (4 a 12 dígitos)' : 'Mínimo 4 caracteres';
+}
+async function saveSiteLockConfig(enable) {
+  const msg = document.getElementById('siteLockModalMsg');
+  const mode = document.getElementById('siteLockModeSelect').value;
+  const newCode = document.getElementById('siteLockNewInput').value;
+  const currentCode = document.getElementById('siteLockCurrentInput').value;
+  msg.textContent = '';
+  try {
+    const r = await fetch('/api/site-lock/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: enable, mode, newCode, currentCode })
+    });
+    const d = await r.json();
+    if (d.success) {
+      siteLockState = { enabled: !!d.enabled, mode: d.mode || mode };
+      refreshSiteLockBtn();
+      if (enable) sessionStorage.setItem('kanet_site_unlocked', '1');
+      else sessionStorage.removeItem('kanet_site_unlocked');
+      closeSiteLockModal();
+      alert(enable ? 'Proteção ativada com sucesso!' : 'Proteção removida.');
+    } else {
+      msg.style.color = '#ff4d6d';
+      msg.textContent = d.error || 'Não foi possível guardar.';
+    }
+  } catch (e) {
+    msg.style.color = '#ff4d6d';
+    msg.textContent = 'Erro ao comunicar com o servidor.';
+  }
+}
+document.addEventListener('DOMContentLoaded', initSiteLock);
+</script>
 
 </body>
 </html>
