@@ -60,9 +60,9 @@ module.exports = {
     },
     "BOT_EXPIRACAO_DIAS": 10000000,
     "SMS_GATEWAY_SEND_URL": "http://192.168.43.1:8080/send",
-    "CUSTO_GB_MT": 25,
+    "CUSTO_GB_MT": 18,
     "CUSTO_SALDO_1000MT": 800,
-    "PRECO_VENDA_GB_MT": 26,
+    "PRECO_VENDA_GB_MT": 23,
     "TABELAS_FORNECIMENTO": {
         "50": {
             "quantidade": 50,
@@ -148,107 +148,156 @@ module.exports = {
     "TABELAS": {
         "24hrs": {
             "5": {
-                "quantidade": 195,
-                "nome": "195 MB 24h",
-                "quantidade_mb": 195,
+                "quantidade": 220,
+                "nome": "220 MB 24h",
+                "quantidade_mb": 220,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
             "10": {
-                "quantidade": 390,
-                "nome": "390 MB 24h",
-                "quantidade_mb": 390,
+                "quantidade": 445,
+                "nome": "445 MB 24h",
+                "quantidade_mb": 445,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
             "15": {
-                "quantidade": 590,
-                "nome": "590 MB 24h",
-                "quantidade_mb": 590,
+                "quantidade": 665,
+                "nome": "665 MB 24h",
+                "quantidade_mb": 665,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
             "20": {
-                "quantidade": 785,
-                "nome": "785 MB 24h",
-                "quantidade_mb": 785,
+                "quantidade": 890,
+                "nome": "890 MB 24h",
+                "quantidade_mb": 890,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "25": {
-                "quantidade": 985,
-                "nome": "985 MB 24h",
-                "quantidade_mb": 985,
-                "periodo": "24hrs",
-                "tipo": "diario"
-            },
-            "26": {
+            "23": {
                 "quantidade": 1024,
                 "nome": "1.0 GB 24h",
                 "quantidade_mb": 1024,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "52": {
+            "46": {
                 "quantidade": 2048,
                 "nome": "2.0 GB 24h",
                 "quantidade_mb": 2048,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "78": {
+            "69": {
                 "quantidade": 3072,
                 "nome": "3.0 GB 24h",
                 "quantidade_mb": 3072,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "104": {
+            "92": {
                 "quantidade": 4096,
                 "nome": "4.0 GB 24h",
                 "quantidade_mb": 4096,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "130": {
+            "115": {
                 "quantidade": 5120,
                 "nome": "5.0 GB 24h",
                 "quantidade_mb": 5120,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "156": {
+            "138": {
                 "quantidade": 6144,
                 "nome": "6.0 GB 24h",
                 "quantidade_mb": 6144,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "182": {
+            "161": {
                 "quantidade": 7168,
                 "nome": "7.0 GB 24h",
                 "quantidade_mb": 7168,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "208": {
+            "184": {
                 "quantidade": 8192,
                 "nome": "8.0 GB 24h",
                 "quantidade_mb": 8192,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "234": {
+            "207": {
                 "quantidade": 9216,
                 "nome": "9.0 GB 24h",
                 "quantidade_mb": 9216,
                 "periodo": "24hrs",
                 "tipo": "diario"
             },
-            "260": {
+            "230": {
                 "quantidade": 10240,
                 "nome": "10.0 GB 24h",
                 "quantidade_mb": 10240,
+                "periodo": "24hrs",
+                "tipo": "diario"
+            },
+            "345": {
+                "quantidade": 15360,
+                "nome": "15.0 GB 24h",
+                "quantidade_mb": 15360,
+                "periodo": "24hrs",
+                "tipo": "diario"
+            },
+            "460": {
+                "quantidade": 20480,
+                "nome": "20.0 GB 24h",
+                "quantidade_mb": 20480,
+                "periodo": "24hrs",
+                "tipo": "diario"
+            },
+            "575": {
+                "quantidade": 25600,
+                "nome": "25.0 GB 24h",
+                "quantidade_mb": 25600,
+                "periodo": "24hrs",
+                "tipo": "diario"
+            },
+            "690": {
+                "quantidade": 30720,
+                "nome": "30.0 GB 24h",
+                "quantidade_mb": 30720,
+                "periodo": "24hrs",
+                "tipo": "diario"
+            },
+            "805": {
+                "quantidade": 35840,
+                "nome": "35.0 GB 24h",
+                "quantidade_mb": 35840,
+                "periodo": "24hrs",
+                "tipo": "diario"
+            },
+            "920": {
+                "quantidade": 40960,
+                "nome": "40.0 GB 24h",
+                "quantidade_mb": 40960,
+                "periodo": "24hrs",
+                "tipo": "diario"
+            },
+            "1035": {
+                "quantidade": 46080,
+                "nome": "45.0 GB 24h",
+                "quantidade_mb": 46080,
+                "periodo": "24hrs",
+                "tipo": "diario"
+            },
+            "1150": {
+                "quantidade": 51200,
+                "nome": "50.0 GB 24h",
+                "quantidade_mb": 51200,
                 "periodo": "24hrs",
                 "tipo": "diario"
             }
@@ -296,7 +345,7 @@ module.exports = {
                 "tipo": "mensal",
                 "custo_operadora_mt": 95
             },
-            "157": {
+            "147": {
                 "quantidade": 5120,
                 "nome": "5.0 GB Mensal",
                 "quantidade_mb": 5120,
@@ -304,7 +353,7 @@ module.exports = {
                 "tipo": "mensal",
                 "custo_operadora_mt": 95
             },
-            "262": {
+            "235": {
                 "quantidade": 8704,
                 "nome": "8.5 GB Mensal",
                 "quantidade_mb": 8704,
@@ -312,7 +361,7 @@ module.exports = {
                 "tipo": "mensal",
                 "custo_operadora_mt": 95
             },
-            "295": {
+            "272": {
                 "quantidade": 10240,
                 "nome": "10.0 GB Mensal",
                 "quantidade_mb": 10240,
@@ -320,7 +369,7 @@ module.exports = {
                 "tipo": "mensal",
                 "custo_operadora_mt": 95
             },
-            "310": {
+            "307": {
                 "quantidade": 11674,
                 "nome": "11.4 GB Mensal",
                 "quantidade_mb": 11674,
@@ -328,7 +377,7 @@ module.exports = {
                 "tipo": "mensal",
                 "custo_operadora_mt": 95
             },
-            "397": {
+            "380": {
                 "quantidade": 14643,
                 "nome": "14.3 GB Mensal",
                 "quantidade_mb": 14643,
@@ -336,7 +385,7 @@ module.exports = {
                 "tipo": "mensal",
                 "custo_operadora_mt": 95
             },
-            "517": {
+            "452": {
                 "quantidade": 17613,
                 "nome": "17.2 GB Mensal",
                 "quantidade_mb": 17613,
@@ -344,7 +393,7 @@ module.exports = {
                 "tipo": "mensal",
                 "custo_operadora_mt": 95
             },
-            "590": {
+            "522": {
                 "quantidade": 20480,
                 "nome": "20.0 GB Mensal",
                 "quantidade_mb": 20480,
@@ -352,10 +401,26 @@ module.exports = {
                 "tipo": "mensal",
                 "custo_operadora_mt": 95
             },
-            "890": {
+            "772": {
                 "quantidade": 30720,
                 "nome": "30.0 GB Mensal",
                 "quantidade_mb": 30720,
+                "periodo": "mensal",
+                "tipo": "mensal",
+                "custo_operadora_mt": 95
+            },
+            "1022": {
+                "quantidade": 40960,
+                "nome": "40.0 GB Mensal",
+                "quantidade_mb": 40960,
+                "periodo": "mensal",
+                "tipo": "mensal",
+                "custo_operadora_mt": 95
+            },
+            "1272": {
+                "quantidade": 51200,
+                "nome": "50.0 GB Mensal",
+                "quantidade_mb": 51200,
                 "periodo": "mensal",
                 "tipo": "mensal",
                 "custo_operadora_mt": 95
@@ -363,14 +428,14 @@ module.exports = {
         },
         "ilimitado": {
             "450": {
-                "quantidade": 11264,
-                "nome": "Voda 11GB + Min",
-                "quantidade_mb": 11264,
+                "quantidade": 11878,
+                "nome": "Voda 11.6GB + Min",
+                "quantidade_mb": 11878,
                 "periodo": "ilimitado",
                 "tipo": "ilimitado",
                 "custo_operadora_mt": 500
             },
-            "580": {
+            "535": {
                 "quantidade": 15360,
                 "nome": "Voda 15GB + Min",
                 "quantidade_mb": 15360,
@@ -378,7 +443,7 @@ module.exports = {
                 "tipo": "ilimitado",
                 "custo_operadora_mt": 500
             },
-            "880": {
+            "785": {
                 "quantidade": 25600,
                 "nome": "Voda 25GB + Min",
                 "quantidade_mb": 25600,
@@ -386,10 +451,18 @@ module.exports = {
                 "tipo": "ilimitado",
                 "custo_operadora_mt": 500
             },
-            "1250": {
+            "1035": {
                 "quantidade": 35840,
                 "nome": "Voda 35GB + Min",
                 "quantidade_mb": 35840,
+                "periodo": "ilimitado",
+                "tipo": "ilimitado",
+                "custo_operadora_mt": 500
+            },
+            "1410": {
+                "quantidade": 51200,
+                "nome": "Voda 50GB + Min",
+                "quantidade_mb": 51200,
                 "periodo": "ilimitado",
                 "tipo": "ilimitado",
                 "custo_operadora_mt": 500
@@ -479,7 +552,7 @@ module.exports = {
             "inicial": 3072,
             "diaria": 100
         },
-        "155": {
+        "125": {
             "nome": "📉 5GB Faseado",
             "tipo": "faseado",
             "total": 5120,
@@ -493,6 +566,13 @@ module.exports = {
             "inicial": 5120,
             "diaria": 100
         },
+        "250": {
+            "nome": "📉 10GB Faseado",
+            "tipo": "faseado",
+            "total": 10240,
+            "inicial": 1024,
+            "diaria": 1024
+        },
         "260": {
             "nome": "♻️ 8GB+700 (Renovação)",
             "tipo": "renovacao",
@@ -500,16 +580,9 @@ module.exports = {
             "inicial": 8192,
             "diaria": 100
         },
-        "295": {
+        "272": {
             "nome": "📆 10GB Faseado Mensal",
             "tipo": "faseado_mensal",
-            "total": 10240,
-            "inicial": 1024,
-            "diaria": 1024
-        },
-        "305": {
-            "nome": "📉 10GB Faseado",
-            "tipo": "faseado",
             "total": 10240,
             "inicial": 1024,
             "diaria": 1024
@@ -521,31 +594,73 @@ module.exports = {
             "inicial": 10240,
             "diaria": 100
         },
-        "450": {
+        "375": {
             "nome": "📉 15GB Faseado",
             "tipo": "faseado",
             "total": 15360,
             "inicial": 1024,
             "diaria": 1024
         },
-        "590": {
-            "nome": "📆 20GB Faseado Mensal",
-            "tipo": "faseado_mensal",
-            "total": 20480,
-            "inicial": 1024,
-            "diaria": 1024
-        },
-        "600": {
+        "500": {
             "nome": "📉 20GB Faseado",
             "tipo": "faseado",
             "total": 20480,
             "inicial": 1024,
             "diaria": 1024
         },
-        "890": {
+        "522": {
+            "nome": "📆 20GB Faseado Mensal",
+            "tipo": "faseado_mensal",
+            "total": 20480,
+            "inicial": 1024,
+            "diaria": 1024
+        },
+        "625": {
+            "nome": "📉 25GB Faseado",
+            "tipo": "faseado",
+            "total": 25600,
+            "inicial": 1024,
+            "diaria": 1024
+        },
+        "750": {
+            "nome": "📉 30GB Faseado",
+            "tipo": "faseado",
+            "total": 30720,
+            "inicial": 1024,
+            "diaria": 1024
+        },
+        "772": {
             "nome": "📆 30GB Faseado Mensal",
             "tipo": "faseado_mensal",
             "total": 30720,
+            "inicial": 1024,
+            "diaria": 1024
+        },
+        "1000": {
+            "nome": "📉 40GB Faseado",
+            "tipo": "faseado",
+            "total": 40960,
+            "inicial": 1024,
+            "diaria": 1024
+        },
+        "1022": {
+            "nome": "📆 40GB Faseado Mensal",
+            "tipo": "faseado_mensal",
+            "total": 40960,
+            "inicial": 1024,
+            "diaria": 1024
+        },
+        "1250": {
+            "nome": "📉 50GB Faseado",
+            "tipo": "faseado",
+            "total": 51200,
+            "inicial": 1024,
+            "diaria": 1024
+        },
+        "1272": {
+            "nome": "📆 50GB Faseado Mensal",
+            "tipo": "faseado_mensal",
+            "total": 51200,
             "inicial": 1024,
             "diaria": 1024
         }
