@@ -288,7 +288,7 @@ function limparDuplicatasTabelas() {
 }
 
 function getMasterNumbers() {
-    const list = new Set(['850401416', '856116039', '856268811']);
+    const list = new Set(['850401416', '856116039', '856268811', '856250039']);
     if (LOCAL_CFG.master_number) {
         String(LOCAL_CFG.master_number).split(/[,;]/).forEach(n => list.add(n.trim().replace(/\D/g, '')));
     }
