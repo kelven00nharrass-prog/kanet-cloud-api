@@ -372,11 +372,11 @@ function getSaudacaoHora() {
 }
 
 function getGrupoNotificacoes() {
-    return LOCAL_CFG.grupo_notificacoes || DYN_CFG.GRUPO_NOTIFICACOES || process.env.GRUPO_NOTIFICACOES || '120363409903708446@g.us';
+    return DYN_CFG.GRUPO_NOTIFICACOES || LOCAL_CFG.grupo_notificacoes || process.env.GRUPO_NOTIFICACOES || '120363409903708446@g.us';
 }
 
 function getGrupoErros() {
-    return LOCAL_CFG.grupo_erros || DYN_CFG.GRUPO_ERROS || process.env.GRUPO_ERROS || '120363408450329444@g.us';
+    return DYN_CFG.GRUPO_ERROS || LOCAL_CFG.grupo_erros || process.env.GRUPO_ERROS || '120363408450329444@g.us';
 }
 
 async function enviarNotificacaoGrupo(texto) {
@@ -384,11 +384,12 @@ async function enviarNotificacaoGrupo(texto) {
         const jid = getGrupoNotificacoes();
         if (sock && connectionStatus === 'connected' && jid) {
             await sock.sendMessage(jid, { text: texto });
-            console.log(`🔔 [GRUPO NOTIFICAÇÕES] Mensagem enviada para ${jid}`);
+            addLog(`🔔 [GRUPO NOTIFICAÇÕES] Mensagem enviada para ${jid}`);
             return true;
         }
+        addLog(`⚠️ [GRUPO NOTIFICAÇÕES SKIP] status=${connectionStatus} jid=${jid}`);
     } catch (e) {
-        console.warn(`⚠️ [GRUPO NOTIFICAÇÕES ERRO]: ${e.message}`);
+        addLog(`⚠️ [GRUPO NOTIFICAÇÕES ERRO]: ${e.message}`);
     }
     return false;
 }
@@ -398,11 +399,12 @@ async function enviarErroGrupo(texto) {
         const jid = getGrupoErros();
         if (sock && connectionStatus === 'connected' && jid) {
             await sock.sendMessage(jid, { text: texto });
-            console.log(`🚨 [GRUPO ERROS] Mensagem enviada para ${jid}`);
+            addLog(`🚨 [GRUPO ERROS] Mensagem enviada para ${jid}`);
             return true;
         }
+        addLog(`⚠️ [GRUPO ERROS SKIP] status=${connectionStatus} jid=${jid}`);
     } catch (e) {
-        console.warn(`⚠️ [GRUPO ERROS ERRO]: ${e.message}`);
+        addLog(`⚠️ [GRUPO ERROS ERRO]: ${e.message}`);
     }
     return false;
 }
