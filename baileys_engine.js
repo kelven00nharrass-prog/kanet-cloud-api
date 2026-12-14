@@ -7288,6 +7288,7 @@ module.exports = {
     get LOCAL_CFG() { return LOCAL_CFG; },
     getMasterNumbers,
     isMaster,
+    addLog,
     getRecentLogs: () => recentLogs
 };
 

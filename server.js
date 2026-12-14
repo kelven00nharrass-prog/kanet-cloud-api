@@ -1894,7 +1894,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
         decrementDeviceSaldo(port, order);
 
         if (smsSalesEngine) {
-          smsSalesEngine.notifyOrderCompleted(order);
+          try { smsSalesEngine.notifyOrderCompleted(order); } catch (e) { console.warn('[SMS NOTIFY ERRO]', e.message); }
         }
 
         // Se este pedido foi parte de uma divisão inteligente, liberar a próxima parte na fila
@@ -1915,7 +1915,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
         order.lastError = `Parcial entregue: ${qtdEntregue}MB de ${qtdPedida}MB`;
 
         if (smsSalesEngine) {
-          smsSalesEngine.notifyOrderCompleted(order);
+          try { smsSalesEngine.notifyOrderCompleted(order); } catch (e) { console.warn('[SMS NOTIFY ERRO]', e.message); }
         }
 
         // ??? REGRA VODACOM: O envio mínimo por USSD � 100MB!
@@ -2124,12 +2124,17 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
 
       const idParaRegistro = clientTel || (order && (order.cliente_solicitante || order.senderPhone || order.sender || order.numero));
       if (idParaRegistro && customerServices && typeof customerServices.registrarCompra === 'function') {
-        const vipAlert = customerServices.registrarCompra(idParaRegistro, (order && order.orderId) || resId, (order && (order.valor || order.valor_pago)) || 0, (order && order.quantidade) || 0);
-        if (vipAlert && vipAlert.mensagemVip && clientJid && baileysEngine && typeof baileysEngine.sendTextMessage === 'function') {
-          setTimeout(() => {
-            sendOrderClientMessage(order, clientJid, vipAlert.mensagemVip)
-              .catch(e => console.warn('?? [VIP ALERT] Falha ao enviar para cliente:', e.message));
-          }, 2500);
+        try {
+          const vipAlert = customerServices.registrarCompra(idParaRegistro, (order && order.orderId) || resId, (order && (order.valor || order.valor_pago)) || 0, (order && order.quantidade) || 0);
+          if (vipAlert && vipAlert.mensagemVip && clientJid && baileysEngine && typeof baileysEngine.sendTextMessage === 'function') {
+            setTimeout(() => {
+              sendOrderClientMessage(order, clientJid, vipAlert.mensagemVip)
+                .catch(e => console.warn('?? [VIP ALERT] Falha ao enviar para cliente:', e.message));
+            }, 2500);
+          }
+        } catch (errRegCompra) {
+          console.warn('⚠️ [REGISTRAR COMPRA ERRO]:', errRegCompra.message);
+          if (baileysEngine && baileysEngine.addLog) baileysEngine.addLog(`⚠️ [REGISTRAR COMPRA ERRO] ${resId}: ${errRegCompra.message}`);
         }
       }
 
@@ -2339,7 +2344,7 @@ app.post('/api/devices/:port/tasks/:orderId/result', async (req, res) => {
       decrementDeviceSaldo(port, order);
 
       if (smsSalesEngine) {
-        smsSalesEngine.notifyOrderCompleted(order);
+        try { smsSalesEngine.notifyOrderCompleted(order); } catch (e) { console.warn('[SMS NOTIFY ERRO]', e.message); }
       }
 
       if (db) {
@@ -2352,15 +2357,20 @@ app.post('/api/devices/:port/tasks/:orderId/result', async (req, res) => {
         }, { merge: true }).catch(() => {});
       }
       if (customerServices && typeof customerServices.registrarCompra === 'function') {
-        const clientPhone = (customerServices.resolverTelefoneDeIdentificador && (customerServices.resolverTelefoneDeIdentificador(order.senderPhone) || customerServices.resolverTelefoneDeIdentificador(order.cliente_solicitante)))
-          || order.cliente_solicitante || order.senderPhone || order.pagador || order.sender || order.numero;
-        const oLid = (order.senderJid && String(order.senderJid).endsWith('@lid'))
-          ? String(order.senderJid).replace(/\D/g, '')
-          : (order.jid && String(order.jid).endsWith('@lid') ? String(order.jid).replace(/\D/g, '') : null);
-        if (oLid && clientPhone && typeof customerServices.vincularLidTelefone === 'function') {
-          try { customerServices.vincularLidTelefone(oLid, clientPhone); } catch (_) { }
+        try {
+          const clientPhone = (customerServices.resolverTelefoneDeIdentificador && (customerServices.resolverTelefoneDeIdentificador(order.senderPhone) || customerServices.resolverTelefoneDeIdentificador(order.cliente_solicitante)))
+            || order.cliente_solicitante || order.senderPhone || order.pagador || order.sender || order.numero;
+          const oLid = (order.senderJid && String(order.senderJid).endsWith('@lid'))
+            ? String(order.senderJid).replace(/\D/g, '')
+            : (order.jid && String(order.jid).endsWith('@lid') ? String(order.jid).replace(/\D/g, '') : null);
+          if (oLid && clientPhone && typeof customerServices.vincularLidTelefone === 'function') {
+            try { customerServices.vincularLidTelefone(oLid, clientPhone); } catch (_) { }
+          }
+          customerServices.registrarCompra(clientPhone, orderId, order.valor || order.valor_pago || 0, order.quantidade || 0);
+        } catch (errRegCompra2) {
+          console.warn('⚠️ [REGISTRAR COMPRA RESULT ERRO]:', errRegCompra2.message);
+          if (baileysEngine && baileysEngine.addLog) baileysEngine.addLog(`⚠️ [REGISTRAR COMPRA ERRO] ${orderId}: ${errRegCompra2.message}`);
         }
-        customerServices.registrarCompra(clientPhone, orderId, order.valor || order.valor_pago || 0, order.quantidade || 0);
       }
 
       // Se este pedido foi parte de uma divisão inteligente, liberar a próxima parte na fila
@@ -4942,18 +4952,25 @@ function sendOrderClientMessage(order, clientJid, text, options = {}) {
 function notificarGrupoOrdem(order, tipo, texto) {
   const isForn = !!(order && (order.isFornecimento || order.origem === 'fornecimento' || order.modo === 'saldo' || order.tipo === 'saldo'));
   if (isForn && baileysFornecimento) {
+    const fornStatus = typeof baileysFornecimento.getStatus === 'function' ? baileysFornecimento.getStatus() : null;
     const fn = tipo === 'erro' ? baileysFornecimento.enviarErroGrupo : baileysFornecimento.enviarNotificacaoGrupo;
     const jid = tipo === 'erro'
       ? (baileysFornecimento.getGrupoErros && baileysFornecimento.getGrupoErros())
       : (baileysFornecimento.getGrupoNotificacoes && baileysFornecimento.getGrupoNotificacoes());
-    if (typeof fn === 'function' && jid) {
+    if (fornStatus && fornStatus.status === 'connected' && typeof fn === 'function' && jid) {
       fn(texto).catch(() => {});
       return;
     }
   }
   if (baileysEngine) {
     const fn = tipo === 'erro' ? baileysEngine.enviarErroGrupo : baileysEngine.enviarNotificacaoGrupo;
-    if (typeof fn === 'function') fn(texto);
+    if (typeof fn === 'function') {
+      fn(texto).catch(e => {
+        if (baileysEngine.addLog) baileysEngine.addLog(`⚠️ [NOTIF ORDEM ERRO]: ${e.message}`);
+      });
+    } else if (baileysEngine.addLog) {
+      baileysEngine.addLog(`⚠️ [NOTIF ORDEM] função ${tipo} indisponível`);
+    }
   }
 }
 try {
