@@ -349,7 +349,7 @@ function getPaymentDetails() {
 }
 
 function getSuporteDetails() {
-    let supportNum = '846250039';
+    let supportNum = '856250039';
     if (LOCAL_CFG.support_number) {
         supportNum = String(LOCAL_CFG.support_number).split(',')[0].trim();
     } else if (DYN_CFG.support_number || DYN_CFG.SUPPORT_NUMBER) {
@@ -3873,7 +3873,7 @@ async function startWhatsApp(orderCallback, db = null) {
 
                         // 2. Se o remetente for Master Kelven e não passou outro número
                         if (!targetPhone && senderIsMaster) {
-                            targetPhone = '846250039';
+                            targetPhone = '856250039';
                         }
 
                         // 3. Se tiver LID mapeado previamente para número de telefone

@@ -666,7 +666,7 @@ module.exports = {
         }
     },
     "NOME_SISTEMA": "KA-NET",
-    "SUPPORT_NUMBER": "846250039",
+    "SUPPORT_NUMBER": "856250039",
     "MASTER_NUMBERS": [
         "850401416",
         "856116039",

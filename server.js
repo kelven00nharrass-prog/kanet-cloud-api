@@ -2169,6 +2169,9 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
     const ussdProva = String((req.body.last_result && (req.body.last_result.ussd_response || req.body.last_result.error)) || '').trim();
     const ussdProvaBloco = ussdProva ? `\n📟 *Popup Operadora:*\n> ${ussdProva}` : '';
     if (order && ussdProva) order.ussdResponse = ussdProva;
+    if (baileysEngine && baileysEngine.addLog) {
+      baileysEngine.addLog(`🔍 [NOTIF DEBUG] resId=${resId} success=${success} jaNotif=${jaNotificadoGrupo} retry=${isRetryingInQueue} isForn=${!!(order && order.isFornecimento)} hasBE=${!!baileysEngine}`);
+    }
     if ((baileysEngine || baileysFornecimento) && !jaNotificadoGrupo && !isRetryingInQueue) {
       if (order) order.groupNotified = true;
       if (success) {
@@ -2383,6 +2386,9 @@ app.post('/api/devices/:port/tasks/:orderId/result', async (req, res) => {
         }
       }
 
+      if (baileysEngine && baileysEngine.addLog) {
+        baileysEngine.addLog(`🔍 [RESULT DEBUG] orderId=${orderId} success=${success} jaNotif=${!!order.groupNotified} isForn=${!!order.isFornecimento}`);
+      }
       // Notificar Grupo de Notificações sobre conclusão (evitando duplicação com heartbeat)
       if ((baileysEngine || baileysFornecimento) && !order.groupNotified) {
         order.groupNotified = true;
