@@ -1889,7 +1889,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
         order.status = 'completed';
         order.completedAt = new Date().toISOString();
         order.lastError = null;
-        dev.lastOrderCompletedAt = Date.now();
+        if (inMemoryDevices[port]) inMemoryDevices[port].lastOrderCompletedAt = Date.now();
         console.log(`?? [PEDIDO SUCESSO] Pedido ${resId} concluído com sucesso pelo Celular Porta ${port}!`);
         if (baileysEngine && baileysEngine.addLog) {
           baileysEngine.addLog(`🔍 [STATUS COMPLETE] resId=${resId} porta=${port} jaNotif=${!!order.groupNotified}`);
