@@ -2090,6 +2090,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
     // Evitar registrar 2x se for a Parte 2 de um pedido dividido (split)
     const isSplitPart2 = !!(order && order.isSplit && order.splitPart === 2);
     if (success && !isSplitPart2) {
+      try {
       let candidates = [
         order && order.senderPhone,
         order && order.cliente_solicitante,
@@ -2164,6 +2165,10 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
         } catch (errSub) {
           console.warn('[ILIMITADOS] Erro ao auto-cadastrar assinatura ilimitada:', errSub.message);
         }
+      }
+      } catch (errFidelidade) {
+        console.warn('⚠️ [FIDELIDADE BLOCO ERRO]:', errFidelidade.message);
+        if (baileysEngine && baileysEngine.addLog) baileysEngine.addLog(`⚠️ [FIDELIDADE ERRO] ${resId}: ${errFidelidade.message}`);
       }
     }
 
