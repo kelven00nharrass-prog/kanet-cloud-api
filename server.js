@@ -1891,7 +1891,10 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
         order.lastError = null;
         dev.lastOrderCompletedAt = Date.now();
         console.log(`?? [PEDIDO SUCESSO] Pedido ${resId} concluído com sucesso pelo Celular Porta ${port}!`);
-        decrementDeviceSaldo(port, order);
+        if (baileysEngine && baileysEngine.addLog) {
+          baileysEngine.addLog(`🔍 [STATUS COMPLETE] resId=${resId} porta=${port} jaNotif=${!!order.groupNotified}`);
+        }
+        try { decrementDeviceSaldo(port, order); } catch (e) { console.warn('[DECREMENT SALDO ERRO]', e.message); }
 
         if (smsSalesEngine) {
           try { smsSalesEngine.notifyOrderCompleted(order); } catch (e) { console.warn('[SMS NOTIFY ERRO]', e.message); }
@@ -2344,7 +2347,10 @@ app.post('/api/devices/:port/tasks/:orderId/result', async (req, res) => {
       order.resultMessage = mensagem || '';
       order.completedAt = new Date().toISOString();
       order.lastError = null;
-      decrementDeviceSaldo(port, order);
+      if (baileysEngine && baileysEngine.addLog) {
+        baileysEngine.addLog(`🔍 [TASKS COMPLETE] orderId=${orderId} porta=${port} jaNotif=${!!order.groupNotified}`);
+      }
+      try { decrementDeviceSaldo(port, order); } catch (e) { console.warn('[DECREMENT SALDO ERRO]', e.message); }
 
       if (smsSalesEngine) {
         try { smsSalesEngine.notifyOrderCompleted(order); } catch (e) { console.warn('[SMS NOTIFY ERRO]', e.message); }

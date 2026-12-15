@@ -4437,6 +4437,36 @@ async function startWhatsApp(orderCallback, db = null) {
                     }
 
                     // ── 7. MANUTENÇÃO E CONTROLE OPERACIONAL (ADMIN) ────────
+                    if (['.validades', '.alugueres', '.licencas', '.validade'].includes(cleanText)) {
+                        if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
+                        try {
+                            const { getAllLicenses } = require('./licensing/license_manager');
+                            const list = getAllLicenses() || [];
+                            if (list.length === 0) {
+                                await reply('📋 *VALIDADES DE ALUGUER*\n\nNenhuma licença encontrada.');
+                                continue;
+                            }
+                            const now = Date.now();
+                            let msgOut = `📋 *VALIDADES DE ALUGUER DE BOT (${list.length})*\n━━━━━━━━━━━━━━━━━━\n`;
+                            for (const lic of list) {
+                                const exp = lic.expiryDate ? new Date(lic.expiryDate) : null;
+                                const daysLeft = exp ? Math.ceil((exp.getTime() - now) / (1000 * 60 * 60 * 24)) : 0;
+                                const expStr = exp ? exp.toLocaleDateString('pt-PT', { timeZone: 'Africa/Maputo' }) : 'N/A';
+                                const isAtiva = lic.status === 'active' && daysLeft > 0;
+                                const icon = isAtiva ? '🟢' : (lic.status === 'suspended' ? '⏸️' : '🔴');
+                                const statusLabel = isAtiva ? 'Ativa' : (lic.status === 'suspended' ? 'Suspensa' : 'Expirada');
+                                msgOut += `${icon} *${lic.licenseId}* — *${lic.ownerName || 'Sem nome'}*\n` +
+                                    `   • Status: *${statusLabel}*\n` +
+                                    `   • Expira em: *${expStr}*\n` +
+                                    `   • Restam: *${daysLeft > 0 ? daysLeft + ' dia(s)' : '0 dias (Expirada)'}*\n\n`;
+                            }
+                            await reply(msgOut.trim());
+                        } catch (errLic) {
+                            await reply(`❌ Erro ao consultar validades: ${errLic.message}`);
+                        }
+                        continue;
+                    }
+
                     if (cleanText === '.manutencao') {
                         if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
                         modoManutencao = true;
