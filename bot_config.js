@@ -244,62 +244,6 @@ module.exports = {
                 "quantidade_mb": 10240,
                 "periodo": "24hrs",
                 "tipo": "diario"
-            },
-            "375": {
-                "quantidade": 15360,
-                "nome": "15.0 GB 24h",
-                "quantidade_mb": 15360,
-                "periodo": "24hrs",
-                "tipo": "diario"
-            },
-            "500": {
-                "quantidade": 20480,
-                "nome": "20.0 GB 24h",
-                "quantidade_mb": 20480,
-                "periodo": "24hrs",
-                "tipo": "diario"
-            },
-            "625": {
-                "quantidade": 25600,
-                "nome": "25.0 GB 24h",
-                "quantidade_mb": 25600,
-                "periodo": "24hrs",
-                "tipo": "diario"
-            },
-            "750": {
-                "quantidade": 30720,
-                "nome": "30.0 GB 24h",
-                "quantidade_mb": 30720,
-                "periodo": "24hrs",
-                "tipo": "diario"
-            },
-            "875": {
-                "quantidade": 35840,
-                "nome": "35.0 GB 24h",
-                "quantidade_mb": 35840,
-                "periodo": "24hrs",
-                "tipo": "diario"
-            },
-            "1000": {
-                "quantidade": 40960,
-                "nome": "40.0 GB 24h",
-                "quantidade_mb": 40960,
-                "periodo": "24hrs",
-                "tipo": "diario"
-            },
-            "1125": {
-                "quantidade": 46080,
-                "nome": "45.0 GB 24h",
-                "quantidade_mb": 46080,
-                "periodo": "24hrs",
-                "tipo": "diario"
-            },
-            "1250": {
-                "quantidade": 51200,
-                "nome": "50.0 GB 24h",
-                "quantidade_mb": 51200,
-                "periodo": "24hrs",
-                "tipo": "diario"
             }
         },
         "semanal": {
