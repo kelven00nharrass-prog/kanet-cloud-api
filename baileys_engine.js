@@ -30,6 +30,8 @@ let connectedUser = null;
 let orderDispatchCallback = null;
 let modoManutencao = false;
 let botSilenciado = false;
+const maintenanceQueue = []; // Mensagens recebidas durante manutenção para processar ao voltar .online
+const maintenanceReplyCooldown = new Map(); // jid -> timestamp (evita spam em grupos)
 
 const AUTH_DIR = path.join(__dirname, '..', 'auth_info_baileys');
 if (!fs.existsSync(AUTH_DIR)) {
@@ -2834,9 +2836,23 @@ async function startWhatsApp(orderCallback, db = null) {
                         continue;
                     }
 
-                    // Se estiver em manutenção e não for Master, avisar
+                    // Se estiver em manutenção e não for Master, guardar mensagem na fila e avisar imediatamente
                     if (modoManutencao && !senderIsMaster) {
-                        await sock.sendMessage(jid, { text: '🛑 *SISTEMA EM MANUTENÇÃO*\n\nEstamos em manutenção no momento e não estamos recebendo mensagens. Por favor, aguarde e tente novamente em breve!' });
+                        const msgId = msg.key?.id;
+                        const alreadyQueued = msgId && maintenanceQueue.some(m => m?.key?.id === msgId);
+                        if (!alreadyQueued) {
+                            maintenanceQueue.push(msg);
+                            if (maintenanceQueue.length > 200) maintenanceQueue.shift();
+                        }
+                        const nowMs = Date.now();
+                        const lastWarn = maintenanceReplyCooldown.get(jid) || 0;
+                        const cooldownMs = isGrupo ? 60000 : 15000;
+                        if (nowMs - lastWarn >= cooldownMs) {
+                            maintenanceReplyCooldown.set(jid, nowMs);
+                            await sock.sendMessage(jid, {
+                                text: '🛑 *SISTEMA EM MANUTENÇÃO*\n\nEstamos em manutenção no momento. A sua mensagem foi guardada e será processada automaticamente assim que voltarmos online!'
+                            }).catch(() => {});
+                        }
                         continue;
                     }
 
@@ -4491,21 +4507,68 @@ async function startWhatsApp(orderCallback, db = null) {
                         continue;
                     }
 
-                    if (cleanText === '.manutencao') {
+                    if (['.manutencao', '.manutenção', '!manutencao'].includes(cleanText)) {
                         if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
                         modoManutencao = true;
                         DYN_CFG.MODO_MANUTENCAO = true;
+                        maintenanceReplyCooldown.clear();
                         salvarBotConfig();
-                        await reply('🛑 *Modo de Manutenção ATIVADO.* Clientes normais receberão aviso de manutenção.');
+                        await reply('🛑 *Modo de Manutenção ATIVADO.*\nNovas mensagens serão guardadas na fila com aviso automático de manutenção até enviar *.online*.');
                         continue;
                     }
 
-                    if (cleanText === '.online') {
+                    if (['.online', '!online'].includes(cleanText)) {
                         if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
                         modoManutencao = false;
                         DYN_CFG.MODO_MANUTENCAO = false;
+                        maintenanceReplyCooldown.clear();
                         salvarBotConfig();
-                        await reply('🟢 *Modo de Manutenção DESATIVADO.* Sistema online para todos os clientes.');
+
+                        const pendentesManut = maintenanceQueue.splice(0, maintenanceQueue.length);
+                        await reply(`🟢 *Modo de Manutenção DESATIVADO!*\n📢 A notificar todos os grupos com @all e a processar *${pendentesManut.length}* mensagem(ns) guardada(s)...`);
+
+                        // 1. Informar em todos os grupos de clientes com @all
+                        broadcastToGroupsWithAll(
+                            `🟢⚡ *SISTEMA DE VOLTA ONLINE!* 📶\n` +
+                            `━━━━━━━━━━━━━━━━━━\n` +
+                            `✅ Manutenção concluída! Já estamos 100% operacionais e a atender pedidos normalmente.\n\n` +
+                            `📲 Podem enviar os vossos pedidos e comprovativos!\n` +
+                            `@all`
+                        ).catch(e => addLog(`⚠️ [ONLINE @all ERRO]: ${e.message}`));
+
+                        // 2. Processar mensagens que chegaram durante a manutenção
+                        if (pendentesManut.length > 0 && sock) {
+                            setTimeout(() => {
+                                try {
+                                    addLog(`🔄 [MANUTENÇÃO -> ONLINE] Reprocessando ${pendentesManut.length} mensagem(ns) da fila...`);
+                                    sock.ev.emit('messages.upsert', { messages: pendentesManut, type: 'notify' });
+                                } catch (eEmit) {
+                                    addLog(`⚠️ [MANUTENÇÃO REPROCESSAR ERRO]: ${eEmit.message}`);
+                                }
+                            }, 2000);
+                        }
+                        continue;
+                    }
+
+                    if (['.aviso', '.anuncio', '.anúncio', '.comunicado', '.informar', '.todos', '!aviso', '!anuncio'].some(p => cleanText === p || cleanText.startsWith(p + ' '))) {
+                        if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
+                        const corpoAviso = text.replace(/^[.!]?(aviso|anuncio|anúncio|comunicado|informar|todos)\s*/i, '').trim();
+                        if (!corpoAviso) {
+                            await reply('⚠️ Escreva a mensagem que deseja enviar.\n*Exemplo:* `.aviso Voltamos com promoção de 1GB a 23MT!`');
+                            continue;
+                        }
+                        await reply('📢 A enviar comunicado para todos os grupos com menção *@all*...');
+                        try {
+                            const resB = await broadcastToGroupsWithAll(
+                                `📢 *COMUNICADO IMPORTANTE* 📢\n` +
+                                `━━━━━━━━━━━━━━━━━━\n` +
+                                `${corpoAviso}\n\n` +
+                                `@all`
+                            );
+                            await reply(`✅ *Comunicado enviado!* Alcançou *${resB.count}/${resB.total}* grupos com menção *@all*.`);
+                        } catch (errB) {
+                            await reply(`❌ Erro ao enviar comunicado: ${errB.message}`);
+                        }
                         continue;
                     }
 
@@ -7107,6 +7170,36 @@ async function sendAnnouncementToGroups(mensagem, targetJids = null) {
         }
     }
     return { count: results.filter(r => r.ok).length, total: jidsToAnnounce.length, results };
+}
+
+async function broadcastToGroupsWithAll(texto) {
+    if (!sock || connectionStatus !== 'connected') {
+        throw new Error('WhatsApp não está conectado');
+    }
+    const allGroups = await getGroups();
+    const jidNotif = getGrupoNotificacoes();
+    const jidErros = getGrupoErros();
+    const salesGroups = allGroups.filter(g => g.jid && g.jid !== jidNotif && g.jid !== jidErros);
+
+    const results = [];
+    for (const g of salesGroups) {
+        try {
+            let mentions = [];
+            try {
+                const meta = await sock.groupMetadata(g.jid);
+                if (meta && Array.isArray(meta.participants)) {
+                    mentions = meta.participants.map(p => p.id).filter(Boolean);
+                }
+            } catch (_) {}
+            await sock.sendMessage(g.jid, { text: texto, mentions });
+            results.push({ jid: g.jid, ok: true, mentioned: mentions.length });
+        } catch (e) {
+            addLog(`⚠️ [BROADCAST @all ERRO] ${g.jid}: ${e.message}`);
+            results.push({ jid: g.jid, ok: false, error: e.message });
+        }
+    }
+    addLog(`📢 [BROADCAST @all] Enviado para ${results.filter(r => r.ok).length}/${salesGroups.length} grupos.`);
+    return { count: results.filter(r => r.ok).length, total: salesGroups.length, results };
 }
 
 
