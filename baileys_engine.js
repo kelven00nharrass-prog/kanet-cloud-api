@@ -4544,6 +4544,57 @@ async function startWhatsApp(orderCallback, db = null) {
                         continue;
                     }
 
+                    if (['.celulares', '.portas', '.diagnostico', '.saude', '!celulares', '!diagnostico'].includes(cleanText) && senderIsMaster) {
+                        try {
+                            const localPort = process.env.PORT || 3000;
+                            const [devRes, ordRes] = await Promise.all([
+                                fetch(`http://127.0.0.1:${localPort}/api/devices`),
+                                fetch(`http://127.0.0.1:${localPort}/api/orders`)
+                            ]);
+                            const devData = await devRes.json().catch(() => ({}));
+                            const ordData = await ordRes.json().catch(() => ({}));
+                            const devs = Array.isArray(devData.devices) ? devData.devices : [];
+                            const summary = ordData.summary || {};
+                            const allOrders = ordData.all_orders || ordData.orders || [];
+
+                            let msg = `📱 *CELULARES & DIAGNÓSTICO DO SISTEMA*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
+                            if (devs.length === 0) {
+                                msg += `⚠️ *Nenhum celular conectado no momento.*\n\n`;
+                            } else {
+                                for (const d of devs) {
+                                    const onlineIcon = d.online ? '🟢' : '🔴';
+                                    const aptoTxt = d.is_apto ? 'Apto' : (d.sem_saldo ? 'Sem Saldo / Limite' : 'Pausado');
+                                    const isMt = Number(d.porta) === 8077 || Number(d.porta) === 8777;
+                                    const saldoTxt = isMt
+                                        ? `${d.saldo_mt !== undefined ? d.saldo_mt : (d.saldo_mb || 0)} MT`
+                                        : `${d.saldo_mb || 0} MB (${((d.saldo_mb || 0) / 1024).toFixed(1)} GB)`;
+                                    msg += `${onlineIcon} *Porta ${d.porta}* (${d.device_model || 'Android'})\n` +
+                                        `   • Operadora: ${d.carrier || 'N/A'}\n` +
+                                        `   • Saldo: *${saldoTxt}*\n` +
+                                        `   • Estado: *${aptoTxt}*\n`;
+                                }
+                                msg += `\n`;
+                            }
+
+                            const recentErrors = allOrders
+                                .filter(o => o.status === 'failed' || o.erro || o.lastError)
+                                .slice(0, 3);
+                            msg += `📦 *FILA DE PEDIDOS:*\n` +
+                                `   • Ativos: *${summary.activos || 0}* | Pendentes: *${summary.pendentes || 0}*\n` +
+                                `   • Concluídos: *${summary.concluidos || 0}* | Falhados: *${summary.falhados || 0}*\n`;
+                            if (recentErrors.length > 0) {
+                                msg += `\n⚠️ *ÚLTIMAS FALHAS:*\n`;
+                                for (const e of recentErrors) {
+                                    msg += `   • \`${e.id}\`: ${e.erro || e.lastError || e.status}\n`;
+                                }
+                            }
+                            await reply(msg.trim());
+                        } catch (errDiag) {
+                            await reply(`❌ Erro ao gerar diagnóstico: ${errDiag.message}`);
+                        }
+                        continue;
+                    }
+
                     if (cleanText === '/limpar' && senderIsMaster) {
                         pendingPayments.clear();
                         transacoesProcessadas.clear();
