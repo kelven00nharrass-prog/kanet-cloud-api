@@ -1675,7 +1675,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
   // -- FIX PEDIDOS FANTASMA: TTL de 10 min para pedidos presos em 'assigned'/'processing' --
   // Se o celular pegou o pedido mas nunca reportou resultado (crash, offline, etc.),
   // o pedido fica travado. Após 10 min sem resultado, volta automaticamente para 'pending'.
-  const PROCESSING_TTL_MS = 10 * 60 * 1000; // 10 minutos
+  const PROCESSING_TTL_MS = 3 * 60 * 1000; // 3 minutos
   for (const [orderId, order] of inMemoryOrders.entries()) {
     if ((order.status === 'assigned' || order.status === 'processing') &&
         order.assignedToPort === port && order.processingAt) {
