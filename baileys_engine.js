@@ -2372,6 +2372,18 @@ async function startWhatsApp(orderCallback, db = null) {
         // Cache para evitar boas-vindas duplicadas em curto intervalo
         const recentGroupWelcomes = new Map();
 
+        function extractParticipantJid(p) {
+            if (!p) return '';
+            if (typeof p === 'string') {
+                if (p.trim().startsWith('{')) {
+                    try { p = JSON.parse(p); } catch (_) { return p; }
+                } else {
+                    return p;
+                }
+            }
+            return String(p.phoneNumber || p.id || p.jid || p.lid || '');
+        }
+
         async function processarBoasVindasGrupo(groupJid, rawParticipants) {
             if (!groupJid || !groupJid.endsWith('@g.us')) return;
             if (!Array.isArray(rawParticipants) || rawParticipants.length === 0) return;
@@ -2383,7 +2395,7 @@ async function startWhatsApp(orderCallback, db = null) {
             let botWasAdded = false;
 
             for (const p of rawParticipants) {
-                const rawStr = String(p || '');
+                const rawStr = extractParticipantJid(p);
                 const numOnly = rawStr.split('@')[0].split(':')[0].replace(/\D/g, '');
                 if (!numOnly && !rawStr.endsWith('@lid')) continue;
 
@@ -2478,11 +2490,12 @@ async function startWhatsApp(orderCallback, db = null) {
                     const aRemover = [];
 
                     for (const p of participants) {
-                        const num = String(p).split('@')[0].replace(/\D/g, '');
-                        if (blacklist.has(num)) {
-                            aRemover.push(p);
-                        } else {
-                            permitidos.push(p);
+                        const pJid = extractParticipantJid(p);
+                        const num = pJid.split('@')[0].split(':')[0].replace(/\D/g, '');
+                        if (num && blacklist.has(num)) {
+                            aRemover.push(pJid.includes('@') ? pJid : `${num}@s.whatsapp.net`);
+                        } else if (pJid) {
+                            permitidos.push(pJid);
                         }
                     }
 
@@ -2536,11 +2549,12 @@ async function startWhatsApp(orderCallback, db = null) {
                             const aRemover = [];
 
                             for (const p of stParticipants) {
-                                const num = String(p).split('@')[0].replace(/\D/g, '');
-                                if (blacklist.has(num)) {
-                                    aRemover.push(p.includes('@') ? p : `${num}@s.whatsapp.net`);
-                                } else {
-                                    permitidos.push(p);
+                                const pJid = extractParticipantJid(p);
+                                const num = pJid.split('@')[0].split(':')[0].replace(/\D/g, '');
+                                if (num && blacklist.has(num)) {
+                                    aRemover.push(pJid.includes('@') ? pJid : `${num}@s.whatsapp.net`);
+                                } else if (pJid) {
+                                    permitidos.push(pJid);
                                 }
                             }
 
