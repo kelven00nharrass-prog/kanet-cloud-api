@@ -3793,19 +3793,43 @@ async function startWhatsApp(orderCallback, db = null) {
                             }
                             if (pagadores.length === 0) pagadores = [receptor];
 
-                            // Se o número de WhatsApp do cliente for válido de 9 dígitos e não estiver na lista, incluir
-                            const cleanSender = customerServices.normalizarTelefone(senderNumber);
-                            if (cleanSender && cleanSender.length === 9 && !pagadores.includes(cleanSender)) {
-                                pagadores.push(cleanSender);
-                            }
-                            if (rawLidClean) {
-                                lidToPhoneMap.set(rawLidClean, '258' + receptor);
-                                try { customerServices.vincularLidTelefone(rawLidClean, '258' + receptor); } catch (_) { }
+                            // Se for um cliente normal (não Admin), incluir o próprio número de WhatsApp nos pagadores e vincular LID
+                            if (!senderIsMaster) {
+                                const cleanSender = customerServices.normalizarTelefone(senderNumber);
+                                if (cleanSender && cleanSender.length === 9 && !pagadores.includes(cleanSender)) {
+                                    pagadores.push(cleanSender);
+                                }
+                                if (rawLidClean) {
+                                    lidToPhoneMap.set(rawLidClean, '258' + receptor);
+                                    try { customerServices.vincularLidTelefone(rawLidClean, '258' + receptor); } catch (_) { }
+                                }
                             }
                         }
 
-                        const resDef = customerServices.definirReceptorPadrao(pagadores, receptor, jid);
+                        const resDef = customerServices.definirReceptorPadrao(pagadores, receptor, senderIsMaster ? null : jid);
                         await reply(resDef.mensagem);
+                        continue;
+                    }
+
+                    if (['.receptores', '.configurados', '.configuracoes', '.listaconfig', '!receptores', '!configurados'].includes(cleanText)) {
+                        if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
+                        try {
+                            const lista = customerServices && typeof customerServices.listarTodosReceptores === 'function'
+                                ? customerServices.listarTodosReceptores()
+                                : [];
+                            if (!lista || lista.length === 0) {
+                                await reply('📋 *NÚMEROS CONFIGURADOS (0)*\n\nNenhum receptor automático configurado no momento.');
+                                continue;
+                            }
+                            let msgOut = `📋 *NÚMEROS CONFIGURADOS (${lista.length})*\n━━━━━━━━━━━━━━━━━━\n`;
+                            for (const item of lista) {
+                                msgOut += `• \`${item.payerPhone}\` ➔ *${item.targetPhone}*\n`;
+                            }
+                            msgOut += `\n💡 _Para adicionar:_ *.configurar <pagador> <receptor>*\n💡 _Para remover:_ *.removerreceptor <pagador>*`;
+                            await reply(msgOut.trim());
+                        } catch (errRec) {
+                            await reply(`❌ Erro ao listar configurações: ${errRec.message}`);
+                        }
                         continue;
                     }
 
