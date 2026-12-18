@@ -893,7 +893,9 @@ function gerarMenuOriginal(jid = null) {
         }
         const sorted = Array.from(bestByVol.entries()).sort((a, b) => a[0] - b[0]);
         for (const [mb, item] of sorted) {
-            out += `│ 🔹 *${_fmtSize(mb).padEnd(6)}* ➔ *${item.preco} MT*\n`;
+            const sz = _fmtSize(mb);
+            const pad = ' '.repeat(Math.max(1, 6 - sz.length));
+            out += `│ 🔹 *${sz}*${pad}➔ *${item.preco} MT*\n`;
         }
         out += `╰─────────────────────────────╯\n\n`;
     }
@@ -913,7 +915,9 @@ function gerarMenuOriginal(jid = null) {
         }
         const sorted = Array.from(bestByVol.entries()).sort((a, b) => a[0] - b[0]);
         for (const [mb, item] of sorted) {
-            out += `│ 🔹 *${_fmtSize(mb).padEnd(6)}* ➔ *${item.preco} MT*\n`;
+            const sz = _fmtSize(mb);
+            const pad = ' '.repeat(Math.max(1, 6 - sz.length));
+            out += `│ 🔹 *${sz}*${pad}➔ *${item.preco} MT*\n`;
         }
         out += `╰─────────────────────────────╯\n\n`;
     }
@@ -933,7 +937,9 @@ function gerarMenuOriginal(jid = null) {
         }
         const sorted = Array.from(bestByVol.entries()).sort((a, b) => a[0] - b[0]);
         for (const [mb, item] of sorted) {
-            out += `│ 🔹 *${_fmtSize(mb).padEnd(6)}* ➔ *${item.preco} MT*\n`;
+            const sz = _fmtSize(mb);
+            const pad = ' '.repeat(Math.max(1, 6 - sz.length));
+            out += `│ 🔹 *${sz}*${pad}➔ *${item.preco} MT*\n`;
         }
         out += `╰─────────────────────────────╯\n\n`;
     }
