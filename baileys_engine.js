@@ -32,6 +32,96 @@ let modoManutencao = false;
 let botSilenciado = false;
 const maintenanceQueue = []; // Mensagens recebidas durante manutenção para processar ao voltar .online
 const maintenanceReplyCooldown = new Map(); // jid -> timestamp (evita spam em grupos)
+const waitingBuyers = new Set(); // JIDs à espera de reposição de stock/reset de portas
+
+function addWaitingBuyer(jid) {
+    if (jid) waitingBuyers.add(jid);
+}
+
+async function getSystemHealthSummary() {
+    if (modoManutencao) {
+        return {
+            canBuyDaily: false,
+            reason: 'manutencao',
+            queueCount: 0,
+            summaryText: 'Sistema em manutenção temporária.'
+        };
+    }
+    try {
+        const localPort = process.env.PORT || 3000;
+        const [devRes, ordRes] = await Promise.all([
+            fetch(`http://127.0.0.1:${localPort}/api/devices`, { signal: AbortSignal.timeout(2500) }),
+            fetch(`http://127.0.0.1:${localPort}/api/orders`, { signal: AbortSignal.timeout(2500) })
+        ]);
+        const devData = await devRes.json().catch(() => ({}));
+        const ordData = await ordRes.json().catch(() => ({}));
+        const devs = Array.isArray(devData.devices) ? devData.devices : [];
+        const dailyDevs = devs.filter(d => d && Number(d.porta) !== 8077 && Number(d.porta) !== 8777 && Number(d.porta) !== 8090);
+        const onlineDaily = dailyDevs.filter(d => d.online);
+        const aptDaily = onlineDaily.filter(d => d.is_apto && !d.sem_saldo && !d.limite_atingido && (Number(d.saldo_mb) || 0) >= 100);
+        const pendingOrders = (ordData.summary && (Number(ordData.summary.pendentes) || 0) + (Number(ordData.summary.activos) || 0)) || 0;
+
+        if (onlineDaily.length === 0) {
+            return {
+                canBuyDaily: false,
+                reason: 'offline',
+                queueCount: pendingOrders,
+                summaryText: `Nenhum celular diário online neste momento. Pedidos na fila: ${pendingOrders}.`
+            };
+        }
+        if (aptDaily.length === 0) {
+            return {
+                canBuyDaily: false,
+                reason: 'limite_ou_sem_saldo',
+                queueCount: pendingOrders,
+                summaryText: `Os ${onlineDaily.length} celulares diários atingiram o limite de transferência ou estão sem saldo/stock no momento (0 portas livres). Pedidos na fila: ${pendingOrders}.`
+            };
+        }
+        const totalGb = (aptDaily.reduce((acc, d) => acc + (Number(d.saldo_mb) || 0), 0) / 1024).toFixed(1);
+        return {
+            canBuyDaily: true,
+            reason: 'ok',
+            queueCount: pendingOrders,
+            summaryText: `${aptDaily.length} celular(es) diário(s) online e livres com ~${totalGb} GB disponíveis. Pedidos na fila: ${pendingOrders}.`
+        };
+    } catch (_) {
+        return {
+            canBuyDaily: true,
+            reason: 'ok',
+            queueCount: 0,
+            summaryText: 'Sistema online e operacional.'
+        };
+    }
+}
+
+async function notificarSistemaLiberado(motivo = 'reset') {
+    if (!sock || connectionStatus !== 'connected') return;
+    if (waitingBuyers.size === 0 && motivo !== 'force') return;
+    const targets = Array.from(waitingBuyers);
+    waitingBuyers.clear();
+
+    const msgCliente =
+        `🟢✨ *BOAS NOTÍCIAS!* ✨🟢\n\n` +
+        `Os cartões já foram trocados e as portas estão livres novamente! 🚀\n` +
+        `Já podes se sentir à vontade para fazer a tua compra — estamos a despachar na hora! 📲`;
+
+    for (const targetJid of targets) {
+        try {
+            await sock.sendMessage(targetJid, { text: msgCliente });
+        } catch (_) {}
+    }
+
+    try {
+        await broadcastToGroupsWithAll(
+            `🟢⚡ *PORTAS LIBERADAS — PODE COMPRAR À VONTADE!* 📶\n` +
+            `━━━━━━━━━━━━━━━━━━\n` +
+            `Os cartões já foram trocados e o sistema está 100% livre para novas recargas!\n\n` +
+            `Podem enviar os vossos pedidos normalmente. 🚀\n` +
+            `@all`
+        );
+    } catch (_) {}
+    addLog(`🟢 [SISTEMA LIBERADO] ${targets.length} cliente(s) em espera + grupos notificados.`);
+}
 
 const AUTH_DIR = path.join(__dirname, '..', 'auth_info_baileys');
 if (!fs.existsSync(AUTH_DIR)) {
@@ -1862,42 +1952,52 @@ function isPerguntaComprarBot(texto) {
         /\b(?:estao\s+a\s+vender|ainda\s+tem\s+(?:megas?|net)|quero\s+comprar)\b/i.test(s);
 }
 
-function gerarRespostaStatusOnline() {
+async function gerarRespostaStatusOnline(jid = null) {
     if (modoManutencao) {
         return (
-            `⚠️ *AXION EM MANUTENÇÃO MOMENTÂNEA* ⏳\n` +
-            `━━━━━━━━━━━━━━━━━━\n` +
-            `De momento o sistema está em pausa para manutenção rápida e melhorias técnicas.\n\n` +
-            `Voltamos a operar normalmente dentro de instantes! Agradecemos a compreensão. 🌐`
+            `⚠️ *EM MANUTENÇÃO NO MOMENTO* ⏳\n\n` +
+            `Estou a fazer um ajuste rápido no sistema agora. Assim que voltar online aviso logo por aqui! 🌐`
+        );
+    }
+    const health = await getSystemHealthSummary();
+    if (!health.canBuyDaily) {
+        if (jid) addWaitingBuyer(jid);
+        return (
+            `⏳ *ESTOU ON, MAS AS PORTAS ATINGIRAM O LIMITE* 📱\n\n` +
+            `Os celulares atingiram o limite de transferência / estão sem stock neste momento` +
+            `${health.queueCount > 0 ? ` (temos ${health.queueCount} pedido(s) na fila)` : ''}.\n` +
+            `Assim que o ADM trocar os cartões e zerar as portas, mando mensagem aqui para poderes comprar à vontade! 🤝`
         );
     }
     return (
-        `🟢⚡ *SIM, ESTAMOS 100% ONLINE!* 📶\n` +
-        `━━━━━━━━━━━━━━━━━━\n` +
-        `O sistema automático Axion está totalmente ativo e a despachar recargas 24/7 sem paragens.\n\n` +
-        `📲 *Como comprar agora:*\n` +
-        `1. Transfira o valor para o *M-Pesa* ou *e-Mola*.\n` +
-        `2. Envie aqui o comprovativo com o seu número Vodacom.\n\n` +
-        `⚡ _A sua recarga entra imediatamente no mesmo segundo!_`
+        `🟢⚡ *SIM, ESTOU ONLINE!* 📶\n\n` +
+        `Tudo livre por aqui e a despachar na hora! Pode mandar o comprovativo do M-Pesa ou e-Mola com o teu número Vodacom que cai em segundos. 🚀`
     );
 }
 
-function gerarRespostaPossoComprar() {
+async function gerarRespostaPossoComprar(jid = null) {
     if (modoManutencao) {
         return (
-            `⚠️ *SISTEMA EM MANUTENÇÃO* ⏳\n` +
-            `De momento não estamos a aceitar novos pedidos. Voltamos dentro de instantes!`
+            `⚠️ *EM MANUTENÇÃO NO MOMENTO* ⏳\n` +
+            `Não estou a receber pedidos agora, mas assim que terminar aviso logo!`
+        );
+    }
+    const health = await getSystemHealthSummary();
+    if (!health.canBuyDaily) {
+        if (jid) addWaitingBuyer(jid);
+        return (
+            `⚠️ *AINDA NÃO, PEÇO UM POUCO DE PACIÊNCIA!* 🙏\n\n` +
+            `Neste momento os celulares atingiram o limite de transferência ou ficaram sem stock temporariamente.\n` +
+            `Assim que o ADM trocar os cartões e as portas estiverem livres, eu aviso logo por aqui para poderes comprar à vontade! 📲`
         );
     }
     const { mpesa_num, mpesa_name, emola_num, emola_name } = getPaymentDetails();
     return (
-        `🚀✨ *SIM, PODE COMPRAR À VONTADE!* 🛒\n` +
-        `━━━━━━━━━━━━━━━━━━\n` +
-        `Temos todos os pacotes disponíveis para ativação imediata!\n\n` +
-        `💳 *Contas Oficiais Axion:*\n` +
-        `🇲🇿 *M-Pesa:* \`${mpesa_num}\` _(${mpesa_name || 'Kelven Junior'})_\n` +
-        `🇲🇿 *e-Mola:* \`${emola_num}\` _(${emola_name || 'Kelven Junior Anabela Nharrava'})_\n\n` +
-        `📝 _Basta transferir e enviar o comprovativo aqui com o seu número Vodacom._`
+        `🚀 *SIM, PODE COMPRAR À VONTADE!* 🛒\n\n` +
+        `As portas estão livres e a ativação está rápida!\n` +
+        `🔴 *M-Pesa:* \`${mpesa_num}\` _(${mpesa_name || 'Kelven Junior'})_\n` +
+        `🟡 *e-Mola:* \`${emola_num}\` _(${emola_name || 'Kelven Junior Anabela Nharrava'})_\n\n` +
+        `📝 _Transfere e manda o SMS, foto ou PDF do comprovativo com o teu número Vodacom._`
     );
 }
 
@@ -2574,21 +2674,30 @@ async function startWhatsApp(orderCallback, db = null) {
                         }
                     }
 
-                    const isImage = !!msg.message?.imageMessage;
-                    const isAudio = !!(msg.message?.audioMessage || msg.message?.pttMessage);
-                    const isDocument = !!(msg.message?.documentMessage);
-                    const docMime = msg.message?.documentMessage?.mimetype || '';
-                    const isPdf = isDocument && docMime.toLowerCase().includes('pdf');
-                    let text = msg.message?.conversation ||
-                        msg.message?.extendedTextMessage?.text ||
-                        msg.message?.imageMessage?.caption ||
-                        msg.message?.documentMessage?.caption || '';
+                    const innerMsg =
+                        msg.message?.ephemeralMessage?.message ||
+                        msg.message?.viewOnceMessage?.message ||
+                        msg.message?.viewOnceMessageV2?.message ||
+                        msg.message?.documentWithCaptionMessage?.message ||
+                        msg.message || {};
+                    const mediaMsgObj = innerMsg === msg.message ? msg : { ...msg, message: innerMsg };
+
+                    const isImage = !!innerMsg.imageMessage;
+                    const isAudio = !!(innerMsg.audioMessage || innerMsg.pttMessage);
+                    const isDocument = !!innerMsg.documentMessage;
+                    const docMime = innerMsg.documentMessage?.mimetype || '';
+                    const docFileName = innerMsg.documentMessage?.fileName || '';
+                    const isPdf = isDocument && (docMime.toLowerCase().includes('pdf') || docFileName.toLowerCase().endsWith('.pdf'));
+                    let text = innerMsg.conversation ||
+                        innerMsg.extendedTextMessage?.text ||
+                        innerMsg.imageMessage?.caption ||
+                        innerMsg.documentMessage?.caption || '';
 
                     // ── 📸 GEMINI VISION: Analisa print de M-Pesa/e-Mola ──────────────────────
                     if (isImage && !isComprovativo(text) && geminiAI.isConfigured()) {
                         try {
-                            const imgBuffer = await downloadMediaMessage(msg, 'buffer', {});
-                            const mimeType = msg.message?.imageMessage?.mimetype || 'image/jpeg';
+                            const imgBuffer = await downloadMediaMessage(mediaMsgObj, 'buffer', {});
+                            const mimeType = innerMsg.imageMessage?.mimetype || 'image/jpeg';
                             addLog(`🖼️ [GEMINI VISION] Analisando imagem de ${jid}`);
                             const analise = await geminiAI.analisarPrintPagamento(imgBuffer, mimeType);
 
@@ -2629,7 +2738,7 @@ async function startWhatsApp(orderCallback, db = null) {
                     // ── 📄 GEMINI PDF: Analisa documento PDF de pagamento ─────────────────────
                     if (isPdf && geminiAI.isConfigured()) {
                         try {
-                            const pdfBuffer = await downloadMediaMessage(msg, 'buffer', {});
+                            const pdfBuffer = await downloadMediaMessage(mediaMsgObj, 'buffer', {});
                             addLog(`📄 [GEMINI PDF] Analisando documento PDF de ${jid}`);
                             const analise = await geminiAI.analisarDocumentoPDF(pdfBuffer);
 
@@ -2679,8 +2788,8 @@ async function startWhatsApp(orderCallback, db = null) {
                     // ── 🎙️ GEMINI AUDIO: Transcreve mensagem de voz ───────────────────────────
                     if (isAudio && geminiAI.isConfigured()) {
                         try {
-                            const audioBuffer = await downloadMediaMessage(msg, 'buffer', {});
-                            const audioMsg = msg.message?.audioMessage || msg.message?.pttMessage;
+                            const audioBuffer = await downloadMediaMessage(mediaMsgObj, 'buffer', {});
+                            const audioMsg = innerMsg.audioMessage || innerMsg.pttMessage;
                             const mimeType = audioMsg?.mimetype || 'audio/ogg; codecs=opus';
                             addLog(`🎙️ [GEMINI AUDIO] Transcrevendo áudio de ${jid}`);
                             const transcricao = await geminiAI.transcreverAudio(audioBuffer, mimeType);
@@ -6408,46 +6517,51 @@ async function startWhatsApp(orderCallback, db = null) {
 
                         const isCallToBot = mentionedJids.some(m => m.includes(myJidNumber)) ||
                             text.includes(myJidNumber) ||
-                            /^(?:@?bot|axion|axion)[,:\s]/i.test(cleanCmd) ||
-                            /^(?:@?bot|axion|axion)$/i.test(cleanCmd) ||
+                            /^(?:@?bot|axion|kelven|ka-?net)[,:\s]/i.test(cleanCmd) ||
+                            /^(?:@?bot|axion|kelven|ka-?net)$/i.test(cleanCmd) ||
+                            /\b(?:kelven|axion|ka-?net)\b/i.test(cleanCmd) ||
                             cleanText.startsWith('@bot') ||
                             cleanText.startsWith('bot ') ||
                             cleanText === 'bot';
 
-                        const queryGroup = cleanCmd.replace(/^(?:@?bot|axion|axion)[,:\s]*/i, '').trim();
+                        const queryGroup = cleanCmd.replace(/^(?:@?bot|axion|kelven|ka-?net)[,:\s]*/i, '').trim();
 
                         // Resposta instantânea de Status Online no grupo
                         if (isPerguntaOnlineBot(queryGroup || cleanCmd) && (isCallToBot || isPerguntaOnlineBot(cleanCmd))) {
                             addLog(`🟢 [STATUS ON GRUPO] Respondendo para ${senderNumber} em ${jid}`);
-                            await reply(gerarRespostaStatusOnline());
+                            await reply(await gerarRespostaStatusOnline(jid));
                             continue;
                         }
 
                         // Resposta instantânea se Pode Comprar no grupo
                         if (isPerguntaComprarBot(queryGroup || cleanCmd) && (isCallToBot || isPerguntaComprarBot(cleanCmd))) {
                             addLog(`🛒 [POSSO COMPRAR GRUPO] Respondendo para ${senderNumber} em ${jid}`);
-                            await reply(gerarRespostaPossoComprar());
+                            await reply(await gerarRespostaPossoComprar(jid));
                             continue;
                         }
 
                         if (isCallToBot) {
-                            if (!queryGroup || queryGroup === 'menu' || queryGroup === 'ajuda') {
+                            if (queryGroup === 'menu' || queryGroup === 'ajuda') {
                                 addLog(`📢 [BOT MENCIONADO EM GRUPO] Enviando menu para ${jid}`);
                                 await reply(gerarMenuOriginal(jid));
                                 continue;
                             }
                             if (geminiAI.isConfigured()) {
-                                addLog(`🧠 [GEMINI BRAIN GRUPO] Respondendo: "${queryGroup}" para ${senderNumber}`);
-                                const respostaIa = await geminiAI.cerebroGemini(senderNumber, queryGroup, {
+                                const promptGrupo = queryGroup || (senderIsMaster ? 'Oi Kelven' : text);
+                                const health = await getSystemHealthSummary();
+                                addLog(`🧠 [GEMINI BRAIN GRUPO] Respondendo: "${promptGrupo}" para ${senderNumber} (master=${senderIsMaster})`);
+                                const respostaIa = await geminiAI.cerebroGemini(senderNumber, promptGrupo, {
                                     nomeCliente,
-                                    modoManutencao
+                                    modoManutencao,
+                                    isMaster: senderIsMaster,
+                                    systemHealth: health.summaryText
                                 });
                                 if (respostaIa) {
                                     await reply(respostaIa);
                                     continue;
                                 }
                             }
-                            await reply(gerarMenuOriginal(jid));
+                            await reply(senderIsMaster ? 'Sim Boss, estou aqui! Como posso ajudar?' : gerarMenuOriginal(jid));
                             continue;
                         }
 
@@ -6471,22 +6585,26 @@ async function startWhatsApp(orderCallback, db = null) {
                     // Respostas instantâneas no privado: "estão on?", "posso comprar?", etc.
                     if (isPerguntaOnlineBot(cleanCmd)) {
                         addLog(`🟢 [STATUS ON PRIVADO] Respondendo para ${senderNumber}`);
-                        await reply(gerarRespostaStatusOnline());
+                        await reply(await gerarRespostaStatusOnline(jid));
                         continue;
                     }
 
                     if (isPerguntaComprarBot(cleanCmd)) {
                         addLog(`🛒 [POSSO COMPRAR PRIVADO] Respondendo para ${senderNumber}`);
-                        await reply(gerarRespostaPossoComprar());
+                        await reply(await gerarRespostaPossoComprar(jid));
                         continue;
                     }
 
-                    // Se for mensagem privada e for conversacional, acionar Cérebro Gemini!
-                    if (geminiAI.isConfigured() && geminiAI.isMensagemConversacional(cleanCmd)) {
-                        addLog(`🧠 [GEMINI BRAIN PRIVADO] Conversando com ${senderNumber} (${nomeCliente}): "${cleanCmd}"`);
+                    // Se for mensagem privada e for conversacional (ou chamar pelo nome/master), acionar Cérebro Gemini!
+                    const isChamadoPorNome = /\b(?:kelven|axion|ka-?net|bot)\b/i.test(cleanCmd);
+                    if (geminiAI.isConfigured() && (geminiAI.isMensagemConversacional(cleanCmd) || isChamadoPorNome || senderIsMaster)) {
+                        const health = await getSystemHealthSummary();
+                        addLog(`🧠 [GEMINI BRAIN PRIVADO] Conversando com ${senderNumber} (${nomeCliente}, master=${senderIsMaster}): "${cleanCmd}"`);
                         const respostaIa = await geminiAI.cerebroGemini(senderNumber, cleanCmd, {
                             nomeCliente,
-                            modoManutencao
+                            modoManutencao,
+                            isMaster: senderIsMaster,
+                            systemHealth: health.summaryText
                         });
                         if (respostaIa) {
                             await reply(respostaIa);
@@ -7501,6 +7619,8 @@ module.exports = {
     getMasterNumbers,
     isMaster,
     addLog,
+    addWaitingBuyer,
+    notificarSistemaLiberado,
     getRecentLogs: () => recentLogs
 };
 

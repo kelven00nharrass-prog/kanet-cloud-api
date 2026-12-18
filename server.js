@@ -393,6 +393,9 @@ app.post('/api/devices/:port/reset', (req, res) => {
   }
 
   console.log(`?? [MANUSEIO PAINEL] Porta ${port} libertada manualmente pelo operador.`);
+  if (baileysEngine && typeof baileysEngine.notificarSistemaLiberado === 'function') {
+    baileysEngine.notificarSistemaLiberado('panel_reset').catch(() => {});
+  }
   return res.json({ success: true, mensagem: `Porta ${port} libertada e desbloqueada com sucesso!`, device: dev });
 });
 
@@ -689,6 +692,9 @@ app.post('/api/devices/reset-all', (req, res) => {
     count++;
   }
   console.log(`?? [MANUSEIO PAINEL] Todos os ${count} celulares foram libertados e desbloqueados.`);
+  if (baileysEngine && typeof baileysEngine.notificarSistemaLiberado === 'function') {
+    baileysEngine.notificarSistemaLiberado('reset_all').catch(() => {});
+  }
   return res.json({ success: true, mensagem: `Todos os ${count} celulares foram libertados e estáo prontos!`, count });
 });
 
@@ -1544,6 +1550,18 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
             );
             console.log(`?? [SEM FALLBACK] Pedido ${orderId} (${volStr}) em espera � nenhum celular disponível para Porta ${port}.`);
           }
+          if (!order._clientWaitNotified && order.jid && baileysEngine) {
+            order._clientWaitNotified = true;
+            if (typeof baileysEngine.addWaitingBuyer === 'function') {
+              baileysEngine.addWaitingBuyer(order.jid);
+            }
+            const volCli = formatOrderVolume(order);
+            sendOrderClientMessage(order, order.jid,
+              `⏳ *UM MOMENTO, POR FAVOR!* 🙏\n\n` +
+              `O teu pedido (*${volCli}* para *${order.numero}*) já está guardado na fila, mas neste momento os celulares atingiram o limite de transferência / ficaram sem stock temporariamente.\n\n` +
+              `Pedimos que aguardes um pouco mais — assim que o ADM trocar os cartões e zerar as portas, o envio entra automaticamente! 🚀`
+            ).catch(() => {});
+          }
           break;
         }
       }
@@ -1644,6 +1662,9 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
         }
       }
       console.log(`🔓 [DESBLOQUEIO PORTA ${port}] Bloqueio sem_saldo_locked removido (${phoneDidReset ? 'Zerar no Gateway' : 'timeout 10min'}).`);
+      if (phoneDidReset && baileysEngine && typeof baileysEngine.notificarSistemaLiberado === 'function') {
+        baileysEngine.notificarSistemaLiberado('phone_reset').catch(() => {});
+      }
     } else {
       // Manter porta bloqueada por falta de saldo até o operador zerar ou atualizar o saldo
       bodyClean.sem_saldo = true;
