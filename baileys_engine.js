@@ -6482,7 +6482,7 @@ async function startWhatsApp(orderCallback, db = null) {
 
                     const ehPositivoWa = /^(?:ok|okay|certo|entendido|perfeito|combinado|pode|sim|claro|com certeza|confirmo|confirmado|beleza|show|otimo|optimo|excelente|fixe|muito bom|boa|bom)(?:[\s!.]*$)/i.test(textNorm) && textNorm.length <= 20;
 
-                    const regexSaudacao = /^(?:ola|oi+|bom dia|boa tarde|boa noite|bom dm|boa td|boa nt|tudo bem|td bem|tudo bom|opa|salve|alo|hello|hi|eae|eai|e ai|start|iniciar|comecar|bot|axion|axion|ajuda|info|ajude|menu)(?:\s|$)/i;
+                    const regexSaudacao = /^(?:ola|oi+|bom dia|boa tarde|boa noite|bom dm|boa td|boa nt|tudo bem|td bem|tudo bom|opa|salve|alo|hello|hi|eae|eai|e ai|start|iniciar|comecar|ajuda|info|ajude|menu)(?:\s|$)/i;
                     const ehSaudacaoExplicita = regexSaudacao.test(textNorm) ||
                         /^(?:ola|oi+|opa|salve)\s+(?:tudo bem|como esta|amigo|mano|irmao|boa|bom)/i.test(textNorm) ||
                         /^(?:como esta|tudo bem|td bem)\??$/i.test(textNorm) ||
@@ -6504,6 +6504,20 @@ async function startWhatsApp(orderCallback, db = null) {
                         continue;
                     }
                     if (ehSaudacaoExplicita) {
+                        if (geminiAI.isConfigured()) {
+                            const health = await getSystemHealthSummary();
+                            const respIA = await geminiAI.cerebroGemini(senderNumber, cleanText, {
+                                nomeCliente,
+                                modoManutencao,
+                                isMaster: senderIsMaster,
+                                systemHealth: health.summaryText
+                            });
+                            if (respIA) {
+                                addLog(`🧠 [SAUDAÇÃO IA] Resposta humana Gemini para ${jid}`);
+                                await reply(respIA);
+                                continue;
+                            }
+                        }
                         addLog(`👋 [SAUDAÇÃO] Mensagem padrão de boas-vindas enviada para ${jid}`);
                         await reply(gerarMensagemBoasVindas(nomeCliente, senderNumber, jid, rawLidClean));
                         continue;
