@@ -23,6 +23,23 @@ const fs = require('fs');
 const geminiAI = require('./gemini_ai');
 const customerServices = require('./customer_services');
 
+let _waJarvisInstance = null;
+function getWhatsAppJarvis() {
+    if (_waJarvisInstance) return _waJarvisInstance;
+    try {
+        const { createJarvisService } = require('./src/services/jarvisService');
+        _waJarvisInstance = createJarvisService({
+            rootDir: __dirname,
+            getDb: () => (typeof dbRef !== 'undefined' ? dbRef : null),
+            getBaileys: () => ({ sendWhatsAppMessage: (p, m) => enviarMensagemDireta(p, m) })
+        });
+    } catch (e) {
+        console.warn('⚠️ [WA JARVIS] Indisponível:', e.message);
+        _waJarvisInstance = null;
+    }
+    return _waJarvisInstance;
+}
+
 let sock = null;
 let currentQrBase64 = null;
 let connectionStatus = 'connecting';
@@ -6537,9 +6554,9 @@ async function startWhatsApp(orderCallback, db = null) {
 
                         const isCallToBot = mentionedJids.some(m => m.includes(myJidNumber)) ||
                             text.includes(myJidNumber) ||
-                            /^(?:@?bot|axion|kelven|ka-?net)[,:\s]/i.test(cleanCmd) ||
-                            /^(?:@?bot|axion|kelven|ka-?net)$/i.test(cleanCmd) ||
-                            /\b(?:kelven|axion|ka-?net)\b/i.test(cleanCmd) ||
+                            /^(?:@?bot|axion|kelven|ka-?net|jarvis)[,:\s]/i.test(cleanCmd) ||
+                            /^(?:@?bot|axion|kelven|ka-?net|jarvis)$/i.test(cleanCmd) ||
+                            /\b(?:kelven|axion|ka-?net|jarvis)\b/i.test(cleanCmd) ||
                             cleanText.startsWith('@bot') ||
                             cleanText.startsWith('bot ') ||
                             cleanText === 'bot';
@@ -6615,8 +6632,26 @@ async function startWhatsApp(orderCallback, db = null) {
                         continue;
                     }
 
-                    // Se for mensagem privada e for conversacional (ou chamar pelo nome/master), acionar Cérebro Gemini!
-                    const isChamadoPorNome = /\b(?:kelven|axion|ka-?net|bot)\b/i.test(cleanCmd);
+                    // Se for mensagem privada e for conversacional (ou chamar pelo nome/master), acionar J.A.R.V.I.S. / Cérebro Gemini!
+                    const isChamadoPorNome = /\b(?:kelven|axion|ka-?net|bot|jarvis)\b/i.test(cleanCmd);
+                    if (senderIsMaster && cleanCmd && !/^[.!/#]/.test(cleanCmd)) {
+                        const waJarvis = getWhatsAppJarvis();
+                        if (waJarvis && waJarvis.isConfigured()) {
+                            try {
+                                addLog(`🤖 [JARVIS WA MASTER] ${senderNumber}: "${cleanCmd}"`);
+                                const jRes = await waJarvis.ask({
+                                    sessionId: `wa-${senderNumber}`,
+                                    message: cleanCmd
+                                });
+                                if (jRes && jRes.reply) {
+                                    await reply(jRes.reply);
+                                    continue;
+                                }
+                            } catch (jErr) {
+                                addLog(`⚠️ [JARVIS WA MASTER ERRO]: ${jErr.message}`);
+                            }
+                        }
+                    }
                     if (geminiAI.isConfigured() && (geminiAI.isMensagemConversacional(cleanCmd) || isChamadoPorNome || senderIsMaster)) {
                         const health = await getSystemHealthSummary();
                         addLog(`🧠 [GEMINI BRAIN PRIVADO] Conversando com ${senderNumber} (${nomeCliente}, master=${senderIsMaster}): "${cleanCmd}"`);

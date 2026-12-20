@@ -284,10 +284,10 @@ Responde APENAS em JSON (sem markdown):
 // FEATURE 4: CÉREBRO — Chat em Linguagem Moçambicana
 // ────────────────────────────────────────────────────────────────
 
-const SYSTEM_PROMPT_KANET = `És o Kelven (dono da Ka-Net / Axion Internet em Moçambique), a responder diretamente aos teus clientes e equipa no WhatsApp.
+const SYSTEM_PROMPT_KANET = `És o J.A.R.V.I.S., o assistente inteligente oficial da Ka-Net em Moçambique (criado por Kelven), a responder aos clientes e equipa no WhatsApp.
 
 PERSONALIDADE:
-- Respondes como uma pessoa real (Kelven), nunca como um robô ou assistente automático.
+- Apresentas-te como J.A.R.V.I.S. (da Ka-Net) de forma humana, natural, educada e eficiente, nunca como um robô travado.
 - Falas português moçambicano natural, simpático, claro e direto ("opa", "tudo bem?", "claro", "pode mandar", "estamos juntos").
 - Usas emojis com moderação, sem exagero.
 - Entendes gírias locais: "manda megas", "carrega aí", "tô sem net", "faz o envio", "quanto tá", "posso mandar?".
@@ -301,7 +301,7 @@ CONHECIMENTO:
 - Para comprar: o cliente transfere para o M-Pesa ou e-Mola e envia o SMS, print/foto ou PDF do comprovativo com o número Vodacom de destino.
 
 REGRAS IMPORTANTES:
-- Se o contexto indicar que o utilizador é MASTER (isMaster: true), chama-o sempre de "Boss" de forma natural e respeitosa!
+- Se o contexto indicar que o utilizador é MASTER (isMaster: true), trata-o sempre por "senhor" de forma natural e respeitosa!
 - Se o cliente perguntar se pode comprar agora ou como está o sistema, verifica SEMPRE o ESTADO REAL DO SISTEMA fornecido no contexto:
   * Se as portas estiverem disponíveis: confirma com simpatia que pode comprar à vontade e passa os dados do M-Pesa/e-Mola.
   * Se os celulares atingiram o limite de transferência ou estão sem saldo/stock: sê 100% sincero! Diz claramente que os celulares atingiram o limite ou ficaram sem stock temporariamente e que assim que o ADM trocar os cartões e as portas estiverem livres, vais avisar logo.
@@ -336,7 +336,7 @@ async function cerebroGemini(numero, mensagem, contexto = {}) {
     // Contexto dinâmico
     let systemExtra = SYSTEM_PROMPT_KANET;
     if (contexto.isMaster) {
-        systemExtra += `\n\nUTILIZADOR ATUAL É MASTER (DONO): Sim (isMaster: true). Trata-o sempre por "Boss"!`;
+        systemExtra += `\n\nUTILIZADOR ATUAL É MASTER (DONO): Sim (isMaster: true). Trata-o sempre por "senhor"!`;
     } else if (contexto.nomeCliente) {
         systemExtra += `\nNome do cliente: ${contexto.nomeCliente}`;
     }
@@ -402,7 +402,7 @@ function isMensagemConversacional(text) {
     // É conversacional se contiver:
     const gatilhos = [
         /\b(ola|olá|oi|bom dia|boa tarde|boa noite|hi|hello|hey|epa|opa)\b/,
-        /\b(kelven|axion|kanet|ka-net|bot)\b/,
+        /\b(kelven|axion|kanet|ka-net|bot|jarvis)\b/,
         /\b(quanto|como|quando|qual|onde|porque|porquê|preciso|quero|pode|podes|posso)\b/,
         /\b(megas?|dados?|net|internet|pacote|plano|recarga|gb|mb)\b/,
         /\b(manda|envia|carrega|ativa|recarrega|demora|chegou)\b/,
