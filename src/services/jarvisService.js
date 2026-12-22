@@ -625,6 +625,68 @@ const TOOL_DECLARATIONS = [
       },
       required: ['numero', 'quantidadeMb', 'modo']
     }
+  },
+  {
+    name: 'pc_list_installed_apps',
+    description: 'Lista os aplicativos instalados no Windows (Menu Iniciar), com filtro opcional por nome.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        query: { type: 'STRING', description: 'Filtro opcional pelo nome do programa.' }
+      }
+    }
+  },
+  {
+    name: 'pc_open_app',
+    description: 'Procura automaticamente entre os programas instalados no Windows e abre o aplicativo pelo nome.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        appName: { type: 'STRING', description: 'Nome do programa (ex: Visual Studio Code, VLC, Calculator, OBS).' }
+      },
+      required: ['appName']
+    }
+  },
+  {
+    name: 'gui_click_text',
+    description: 'Procura um botão, aba ou item de menu pelo texto visível na janela ativa do Windows e clica nele automaticamente.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        text: { type: 'STRING', description: 'Texto exato ou parcial do botão/elemento (ex: Enviar, Guardar, Exportar).' },
+        doubleClick: { type: 'BOOLEAN', description: 'true para clique duplo.' }
+      },
+      required: ['text']
+    }
+  },
+  {
+    name: 'add_reminder',
+    description: 'Cria um lembrete persistente no computador (salvo em disco).',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        title: { type: 'STRING', description: 'Texto do lembrete.' },
+        minutesFromNow: { type: 'NUMBER', description: 'Daqui a quantos minutos lembrar.' },
+        whenIso: { type: 'STRING', description: 'Data/hora ISO opcional.' }
+      },
+      required: ['title']
+    }
+  },
+  {
+    name: 'list_reminders',
+    description: 'Lista os lembretes pendentes salvos no computador.',
+    parameters: { type: 'OBJECT', properties: {} }
+  },
+  {
+    name: 'run_routine',
+    description: 'Executa uma rotina rápida no computador (trabalho, estudo ou musica).',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        name: { type: 'STRING', description: 'Nome da rotina: trabalho, estudo ou musica.' }
+      },
+      required: ['name']
+    }
   }
 ];
 
@@ -1298,7 +1360,13 @@ function createJarvisService(context = {}) {
       name === 'media_control' ||
       name === 'gui_click' ||
       name === 'gui_hotkey' ||
-      name === 'code_changelog'
+      name === 'code_changelog' ||
+      name === 'pc_list_installed_apps' ||
+      name === 'pc_open_app' ||
+      name === 'gui_click_text' ||
+      name === 'add_reminder' ||
+      name === 'list_reminders' ||
+      name === 'run_routine'
     ) {
       const bridgeUrl = (process.env.JARVIS_LOCAL_BRIDGE_URL || 'http://127.0.0.1:3098').replace(/\/$/, '');
       const bridgeToken = process.env.JARVIS_BRIDGE_TOKEN || process.env.MASTER_TOKEN || 'AxionKelven2026Secure';
@@ -1427,6 +1495,50 @@ function createJarvisService(context = {}) {
             headers,
             timeout: 8000
           });
+          return resp.data;
+        }
+        if (name === 'pc_list_installed_apps') {
+          const resp = await axios.get(`${bridgeUrl}/pc/installed-apps`, {
+            params: { query: args.query || '' },
+            headers,
+            timeout: 8000
+          });
+          return resp.data;
+        }
+        if (name === 'pc_open_app') {
+          const resp = await axios.post(
+            `${bridgeUrl}/pc/open-app`,
+            { appName: args.appName || '' },
+            { headers, timeout: 8000 }
+          );
+          return resp.data;
+        }
+        if (name === 'gui_click_text') {
+          const resp = await axios.post(
+            `${bridgeUrl}/pc/gui-click-text`,
+            { text: args.text || '', doubleClick: Boolean(args.doubleClick) },
+            { headers, timeout: 12000 }
+          );
+          return resp.data;
+        }
+        if (name === 'add_reminder') {
+          const resp = await axios.post(
+            `${bridgeUrl}/pc/reminders`,
+            { title: args.title || '', minutesFromNow: args.minutesFromNow, whenIso: args.whenIso },
+            { headers, timeout: 8000 }
+          );
+          return resp.data;
+        }
+        if (name === 'list_reminders') {
+          const resp = await axios.get(`${bridgeUrl}/pc/reminders`, { headers, timeout: 8000 });
+          return resp.data;
+        }
+        if (name === 'run_routine') {
+          const resp = await axios.post(
+            `${bridgeUrl}/pc/routine`,
+            { name: args.name || '' },
+            { headers, timeout: 10000 }
+          );
           return resp.data;
         }
       } catch (err) {
