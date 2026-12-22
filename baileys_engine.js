@@ -1941,7 +1941,7 @@ function isNumeroDeposito(num) {
     return getNumerosDeposito().has(clean);
 }
 
-function extrairNumeroDestino(texto) {
+function extrairNumeroDestino(texto, allowDepositNumbers = false) {
     if (!texto) return null;
     const clean = String(texto).trim();
     const digitsOnly = clean.replace(/[^\d]/g, '');
@@ -1949,7 +1949,7 @@ function extrairNumeroDestino(texto) {
     // Se o texto for exatamente um número de telefone com ou sem 258
     if (/^(?:258)?(8[4-5]\d{7})$/.test(digitsOnly)) {
         const num = digitsOnly.slice(-9);
-        if (!isNumeroDeposito(num)) return num;
+        if (allowDepositNumbers || !isNumeroDeposito(num)) return num;
         return null;
     }
 
@@ -1959,7 +1959,7 @@ function extrairNumeroDestino(texto) {
     let candidates = [];
     while ((match = regex.exec(clean)) !== null) {
         const rawNum = match[1].replace(/\s+/g, '');
-        if (/^8[4-5]\d{7}$/.test(rawNum) && !isNumeroDeposito(rawNum)) {
+        if (/^8[4-5]\d{7}$/.test(rawNum) && (allowDepositNumbers || !isNumeroDeposito(rawNum))) {
             candidates.push(rawNum);
         }
     }
@@ -1979,8 +1979,9 @@ function extrairNumeroDestinoAbaixoDoComprovativo(texto) {
         if (/(?:confirmado|transferiste|recebeste|recebeu|transferiu|saldo|taxa foi|liga 100|m-pesa|e-mola|vodacom|movitel|em caso de duvida)/i.test(l)) {
             continue;
         }
-        const num = extrairNumeroDestino(l);
-        if (num && !isNumeroDeposito(num)) {
+        // Linha explícita abaixo do comprovativo aceita inclusive números de depósito se escritos separadamente
+        const num = extrairNumeroDestino(l, true);
+        if (num) {
             return num;
         }
     }
@@ -3480,7 +3481,7 @@ async function startWhatsApp(orderCallback, db = null) {
                                 continue;
                             }
 
-                            const numDestino = extrairNumeroDestino(text);
+                            const numDestino = extrairNumeroDestino(text, true);
                             if (numDestino) {
                                 pendingPayments.delete(targetKey);
                                 if (rawLidClean) {
