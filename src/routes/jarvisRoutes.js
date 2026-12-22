@@ -18,6 +18,7 @@ function createJarvisRouter(options = {}) {
   ]);
 
   const jarvis = createJarvisService(options);
+  global.jarvisAskMaster = (opts) => jarvis.ask(opts);
   const monitor = createJarvisMonitor({
     jarvisService: jarvis,
     getBaileys: options.getBaileys

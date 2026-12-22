@@ -326,6 +326,21 @@ REGRAS IMPORTANTES:
 async function cerebroGemini(numero, mensagem, contexto = {}) {
     if (!isConfigured()) return null;
 
+    // Se for o Master (Kelven) no WhatsApp e o núcleo J.A.R.V.I.S. estiver montado, usar ferramentas reais do Jarvis!
+    if (contexto.isMaster && typeof global.jarvisAskMaster === 'function') {
+        try {
+            const jRes = await global.jarvisAskMaster({
+                sessionId: wa-\,
+                message: mensagem
+            });
+            if (jRes && jRes.reply) {
+                return String(jRes.reply).trim();
+            }
+        } catch (jErr) {
+            console.warn('⚠️ [GEMINI BRAIN -> JARVIS] Fallback para chat padrão:', jErr.message);
+        }
+    }
+
     // Gerir histórico
     if (!conversationHistory.has(numero)) {
         conversationHistory.set(numero, []);
