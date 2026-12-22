@@ -8950,6 +8950,21 @@ app.post('/api/admin/redis-sync', async (req, res) => {
   }
 });
 
+// -- J.A.R.V.I.S. KaNet (Painel de Voz & API) --
+try {
+  const { createJarvisRouter } = require('./src/routes/jarvisRoutes');
+  app.use('/jarvis', express.static(path.join(__dirname, 'public', 'jarvis')));
+  app.use('/api/jarvis', createJarvisRouter({
+    rootDir: __dirname,
+    masterTokens: MASTER_TOKENS,
+    getDb: () => db,
+    getBaileys: () => baileysEngine
+  }));
+  console.log('🤖 [J.A.R.V.I.S.] Rotas /jarvis e /api/jarvis montadas com sucesso.');
+} catch (jarvisErr) {
+  console.error('⚠️ [J.A.R.V.I.S.] Falha ao montar rotas:', jarvisErr.message);
+}
+
 app.listen(PORT, '0.0.0.0', () => {
 
   console.log('==================================================================');
