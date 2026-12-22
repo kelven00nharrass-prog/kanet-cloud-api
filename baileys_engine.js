@@ -191,6 +191,34 @@ function addLog(msg) {
     if (recentLogs.length > 50) recentLogs.pop();
 }
 
+const recentInboxMessages = [];
+function recordInboxMessage({ jid, senderNumber, senderName, isGroup, text }) {
+    if (!text) return;
+    recentInboxMessages.push({
+        jid: String(jid || ''),
+        sender: String(senderNumber || ''),
+        senderName: String(senderName || 'Cliente'),
+        isGroup: Boolean(isGroup),
+        text: String(text).slice(0, 1000),
+        timestamp: new Date().toISOString()
+    });
+    if (recentInboxMessages.length > 150) recentInboxMessages.shift();
+}
+
+function getRecentInbox(fromFilter = '', limit = 15) {
+    const f = String(fromFilter || '').toLowerCase().trim();
+    const lim = Math.min(Math.max(Number(limit) || 15, 1), 50);
+    const list = f
+        ? recentInboxMessages.filter(
+              m =>
+                  m.sender.toLowerCase().includes(f) ||
+                  m.senderName.toLowerCase().includes(f) ||
+                  m.jid.toLowerCase().includes(f)
+          )
+        : recentInboxMessages;
+    return list.slice(-lim);
+}
+
 function carregarTransacoes() {
     try {
         if (fs.existsSync(TRANSACOES_DB_PATH)) {
@@ -2944,6 +2972,7 @@ async function startWhatsApp(orderCallback, db = null) {
                     console.log(`🔎 [DEBUG] sender=${senderNumber} | isMaster=${senderIsMaster} | isGrupo=${jid.endsWith('@g.us')} | banido=${banidosSet.has(senderNumber)} | modoManut=${modoManutencao}`);
 
                     const isGrupo = jid.endsWith('@g.us');
+                    recordInboxMessage({ jid, senderNumber, senderName: nomeCliente, isGroup: isGrupo, text });
 
                     // 🛡️ ANTICONCORRÊNCIA: Se for membro da blacklist e falar num grupo nosso, remover na hora
                     if (isGrupo && !senderIsMaster) {
@@ -7676,6 +7705,7 @@ module.exports = {
     addLog,
     addWaitingBuyer,
     notificarSistemaLiberado,
-    getRecentLogs: () => recentLogs
+    getRecentLogs: () => recentLogs,
+    getRecentInbox
 };
 

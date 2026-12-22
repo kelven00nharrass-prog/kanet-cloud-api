@@ -4501,6 +4501,21 @@ app.get('/api/whatsapp/recent-logs', (req, res) => {
   }
 });
 
+app.get('/api/whatsapp/inbox', (req, res) => {
+  try {
+    const token = req.headers['x-master-token'] || req.query.token;
+    if (!MASTER_TOKENS.has(token) && token !== 'AxionKelven2026Secure') return res.status(403).json({ error: 'Não autorizado' });
+    const from = req.query.from || '';
+    const limit = Number(req.query.limit) || 15;
+    if (baileysEngine && typeof baileysEngine.getRecentInbox === 'function') {
+      return res.json({ success: true, untrustedExternalContent: true, messages: baileysEngine.getRecentInbox(from, limit) });
+    }
+    return res.json({ success: true, untrustedExternalContent: true, messages: [] });
+  } catch (e) {
+    return res.status(500).json({ success: false, error: e.message });
+  }
+});
+
 app.get('/api/admin/server-logs', (req, res) => {
   try {
     const token = req.headers['x-master-token'] || req.query.token;
