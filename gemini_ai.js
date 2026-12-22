@@ -330,7 +330,7 @@ async function cerebroGemini(numero, mensagem, contexto = {}) {
     if (contexto.isMaster && typeof global.jarvisAskMaster === 'function') {
         try {
             const jRes = await global.jarvisAskMaster({
-                sessionId: wa-\,
+                sessionId: 'wa-' + numero,
                 message: mensagem
             });
             if (jRes && jRes.reply) {
