@@ -677,14 +677,14 @@ function createJarvisService(context = {}) {
       process.env.KANET_LIVE_API_URL,
       process.env.RENDER_EXTERNAL_URL,
       `http://localhost:${process.env.PORT || 3000}`,
-      'https://kanet-cloud-api.onrender.com'
+      'https://kanet-cloud-api-f3le.onrender.com'
     ].filter(Boolean);
 
     let lastErr = null;
     for (const targetUrl of [...new Set(candidates)]) {
       try {
         const cleanUrl = targetUrl.replace(/\/$/, '');
-        const resp = await axios.get(`${cleanUrl}/health`, { timeout: 1500 });
+        const resp = await axios.get(`${cleanUrl}/health`, { timeout: 5000 });
         cachedHealth = { reachable: true, url: cleanUrl, data: resp.data };
         cachedHealthAt = Date.now();
         return cachedHealth;
@@ -703,8 +703,17 @@ function createJarvisService(context = {}) {
     if (map && typeof map.values === 'function' && map.size > 0) {
       list = Array.from(map.values());
     } else {
+      try {
+        const health = await fetchLiveHealth();
+        if (health?.reachable && health.url && !health.url.includes('localhost')) {
+          const resp = await axios.get(`${health.url}/api/orders`, { timeout: 3500 });
+          if (resp.data && Array.isArray(resp.data.orders)) {
+            list = resp.data.orders;
+          }
+        }
+      } catch (_) {}
       const db = getDb();
-      if (db) {
+      if (list.length === 0 && db) {
         try {
           const snap = await db
             .collection('orders')
@@ -746,6 +755,25 @@ function createJarvisService(context = {}) {
         };
       });
     }
+
+    try {
+      const health = await fetchLiveHealth();
+      if (health?.reachable && health.url && !health.url.includes('localhost')) {
+        const resp = await axios.get(`${health.url}/api/devices`, { timeout: 3500 });
+        if (resp.data && Array.isArray(resp.data.devices) && resp.data.devices.length > 0) {
+          return resp.data.devices.map((d) => ({
+            id: String(d.porta || d.id || 'desconhecida'),
+            name: d.nome || d.name || `Porta ${d.porta}`,
+            online: Boolean(d.online),
+            lastSeen: d.lastSeen || null,
+            secondsAgo: d.secondsAgo ?? null,
+            battery: d.battery ?? null,
+            operator: d.operadora || d.operator || null,
+            saldo_mb: d.saldo_mb ?? null
+          }));
+        }
+      }
+    } catch (_) {}
 
     const db = getDb();
     if (db) {
