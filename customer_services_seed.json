@@ -1694,21 +1694,30 @@
       }
     ],
     [
-      "846540878",
+      "875164063",
       {
-        "payerPhone": "846540878",
-        "targetPhone": "871266764",
-        "ownerJid": "120363424819563179@g.us",
-        "registeredAt": "2026-11-27T18:18:20.175Z"
+        "payerPhone": "875164063",
+        "targetPhone": "841264063",
+        "ownerJid": "258875164063@s.whatsapp.net",
+        "registeredAt": "2026-12-22T15:27:24.419Z"
       }
     ],
     [
-      "850558129",
+      "841264063",
       {
-        "payerPhone": "850558129",
-        "targetPhone": "844733690",
-        "ownerJid": "120363424819563179@g.us",
-        "registeredAt": "2026-11-27T20:19:35.329Z"
+        "payerPhone": "841264063",
+        "targetPhone": "841264063",
+        "ownerJid": "258841264063@s.whatsapp.net",
+        "registeredAt": "2026-12-22T15:27:24.420Z"
+      }
+    ],
+    [
+      "846540878",
+      {
+        "payerPhone": "846540878",
+        "targetPhone": "846540878",
+        "ownerJid": "258846540878@s.whatsapp.net",
+        "registeredAt": "2026-12-22T15:37:31.304Z"
       }
     ],
     [
@@ -1716,17 +1725,8 @@
       {
         "payerPhone": "871266764",
         "targetPhone": "846540878",
-        "ownerJid": "120363424819563179@g.us",
-        "registeredAt": "2026-11-27T18:20:03.778Z"
-      }
-    ],
-    [
-      "879733690",
-      {
-        "payerPhone": "879733690",
-        "targetPhone": "844733690",
-        "ownerJid": "120363424819563179@g.us",
-        "registeredAt": "2026-11-27T20:19:35.329Z"
+        "ownerJid": "258871266764@s.whatsapp.net",
+        "registeredAt": "2026-12-22T15:37:31.304Z"
       }
     ]
   ],

@@ -178,9 +178,17 @@ function carregarCacheLocal() {
                     seedData.subscriptions.forEach(([k, v]) => unlimitedSubscriptions.set(k, v));
                     console.log(`🌱 [CUSTOMER-SERVICES] Assinaturas ilimitadas recuperadas da semente: ${unlimitedSubscriptions.size}`);
                 }
-                if (defaultRecipients.size === 0 && Array.isArray(seedData.defaultRecipients)) {
-                    seedData.defaultRecipients.forEach(([k, v]) => defaultRecipients.set(k, v));
-                    console.log(`🌱 [CUSTOMER-SERVICES] Receptores padrão recuperados da semente: ${defaultRecipients.size}`);
+                if (Array.isArray(seedData.defaultRecipients)) {
+                    let recovered = 0;
+                    seedData.defaultRecipients.forEach(([k, v]) => {
+                        if (!defaultRecipients.has(k)) {
+                            defaultRecipients.set(k, v);
+                            recovered++;
+                        }
+                    });
+                    if (recovered > 0) {
+                        console.log(`🌱 [CUSTOMER-SERVICES] Receptores padrão recuperados da semente: +${recovered} (total: ${defaultRecipients.size})`);
+                    }
                 }
                 if (clientLoyalty.size === 0 && Array.isArray(seedData.loyalty)) {
                     seedData.loyalty.forEach(([k, v]) => clientLoyalty.set(k, v));
