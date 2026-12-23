@@ -371,7 +371,7 @@ module.exports = {
             }
         },
         "ilimitado": {
-            "450": {
+            "470": {
                 "quantidade": 11878,
                 "nome": "Voda 11.6GB + Min",
                 "quantidade_mb": 11878,
@@ -379,7 +379,7 @@ module.exports = {
                 "tipo": "ilimitado",
                 "custo_operadora_mt": 500
             },
-            "535": {
+            "575": {
                 "quantidade": 15360,
                 "nome": "Voda 15GB + Min",
                 "quantidade_mb": 15360,
@@ -395,7 +395,7 @@ module.exports = {
                 "tipo": "ilimitado",
                 "custo_operadora_mt": 500
             },
-            "1035": {
+            "1075": {
                 "quantidade": 35840,
                 "nome": "Voda 35GB + Min",
                 "quantidade_mb": 35840,
@@ -403,7 +403,7 @@ module.exports = {
                 "tipo": "ilimitado",
                 "custo_operadora_mt": 500
             },
-            "1410": {
+            "1510": {
                 "quantidade": 51200,
                 "nome": "Voda 50GB + Min",
                 "quantidade_mb": 51200,
@@ -748,5 +748,5 @@ module.exports = {
             "nome": "80 GB Fornecimento"
         }
     },
-    "CONFIG_UPDATED_AT": 1798031488180
+    "CONFIG_UPDATED_AT": 1798031859495
 };
