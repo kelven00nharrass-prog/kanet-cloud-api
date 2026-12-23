@@ -4434,10 +4434,25 @@ app.post('/api/admin/config/sync-bot-settings', authenticateAdmin, async (req, r
     if (body.NOME_SISTEMA || fileCfg.NOME_SISTEMA) target.NOME_SISTEMA = body.NOME_SISTEMA || fileCfg.NOME_SISTEMA;
     if (body.CUSTO_GB_MT !== undefined || fileCfg.CUSTO_GB_MT !== undefined) target.CUSTO_GB_MT = Number(body.CUSTO_GB_MT ?? fileCfg.CUSTO_GB_MT);
     if (body.CUSTO_SALDO_1000MT !== undefined || fileCfg.CUSTO_SALDO_1000MT !== undefined) target.CUSTO_SALDO_1000MT = Number(body.CUSTO_SALDO_1000MT ?? fileCfg.CUSTO_SALDO_1000MT);
+    if (body.MPESA_NUMBER || fileCfg.MPESA_NUMBER) target.MPESA_NUMBER = body.MPESA_NUMBER || fileCfg.MPESA_NUMBER;
+    if (body.MPESA_NAME || fileCfg.MPESA_NAME) target.MPESA_NAME = body.MPESA_NAME || fileCfg.MPESA_NAME;
+    if (body.EMOLA_NUMBER || fileCfg.EMOLA_NUMBER) target.EMOLA_NUMBER = body.EMOLA_NUMBER || fileCfg.EMOLA_NUMBER;
+    if (body.EMOLA_NAME || fileCfg.EMOLA_NAME) target.EMOLA_NAME = body.EMOLA_NAME || fileCfg.EMOLA_NAME;
+    target.CONFIG_UPDATED_AT = Date.now();
 
     fs.writeFileSync(cfgPath, '// GERADO PELO SISTEMA AXION CLOUD\nmodule.exports = ' + JSON.stringify(target, null, 4) + ';\n', 'utf8');
     if (db) {
       await db.collection('bot_settings').doc('pricing_tables').set(target);
+      try {
+        const locPath = path.resolve(__dirname, 'local_config.json');
+        if (fs.existsSync(locPath)) {
+          const locCfg = JSON.parse(fs.readFileSync(locPath, 'utf8'));
+          if (baileysEngine && baileysEngine.LOCAL_CFG) {
+            Object.assign(baileysEngine.LOCAL_CFG, locCfg);
+          }
+          await db.collection('bot_settings').doc('local_config').set(locCfg);
+        }
+      } catch (_) {}
     }
     return res.json({
       success: true,

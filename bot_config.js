@@ -747,5 +747,6 @@ module.exports = {
             "quantidade_mb": 81920,
             "nome": "80 GB Fornecimento"
         }
-    }
+    },
+    "CONFIG_UPDATED_AT": 1798031488180
 };

@@ -340,6 +340,7 @@ carregarConfigs();
 
 function salvarBotConfig() {
     try {
+        DYN_CFG.CONFIG_UPDATED_AT = Date.now();
         const content = '// GERADO PELO SISTEMA AXION CLOUD\nmodule.exports = ' + JSON.stringify(DYN_CFG, null, 4) + ';\n';
         fs.writeFileSync(BOT_CONFIG_PATH, content, 'utf8');
         try {
@@ -358,6 +359,7 @@ function salvarBotConfig() {
 
 function salvarLocalConfig() {
     try {
+        LOCAL_CFG.config_updated_at = Date.now();
         fs.writeFileSync(LOCAL_CONFIG_PATH, JSON.stringify(LOCAL_CFG, null, 2), 'utf8');
     } catch (e) {
         console.error('❌ Erro ao salvar local_config.json:', e.message);
@@ -2241,8 +2243,16 @@ async function restoreConfigsFromFirestore(db) {
     if (!db) return;
     try {
         const doc = await db.collection('bot_settings').doc('pricing_tables').get();
+        const localTs = Number(DYN_CFG.CONFIG_UPDATED_AT || 0);
         if (doc.exists) {
-            const data = doc.data();
+            const data = doc.data() || {};
+            const remoteTs = Number(data.CONFIG_UPDATED_AT || 0);
+            if (localTs > remoteTs) {
+                console.log(`📤 [FIRESTORE CONFIG] bot_config.js local mais recente (${localTs} > ${remoteTs}). Atualizando Firestore com tabelas e contas atuais...`);
+                await db.collection('bot_settings').doc('pricing_tables').set(DYN_CFG);
+                await db.collection('bot_settings').doc('local_config').set(LOCAL_CFG);
+                return;
+            }
             if (data && data.TABELAS) {
                 // ── Deep merge: preservar TABELAS_GRUPO do bot_config.js como base,
                 // e fundir com os dados do Firestore por grupo (Firestore prevalece por grupo,
