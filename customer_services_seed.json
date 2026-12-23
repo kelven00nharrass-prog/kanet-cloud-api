@@ -1728,6 +1728,24 @@
         "ownerJid": "258871266764@s.whatsapp.net",
         "registeredAt": "2026-12-22T15:37:31.304Z"
       }
+    ],
+    [
+      "855881140",
+      {
+        "payerPhone": "855881140",
+        "targetPhone": "855881140",
+        "ownerJid": "258855881140@s.whatsapp.net",
+        "registeredAt": "2026-12-23T13:23:30.055Z"
+      }
+    ],
+    [
+      "860457143",
+      {
+        "payerPhone": "860457143",
+        "targetPhone": "855881140",
+        "ownerJid": "258860457143@s.whatsapp.net",
+        "registeredAt": "2026-12-23T13:23:30.055Z"
+      }
     ]
   ],
   "bonuses": [],
