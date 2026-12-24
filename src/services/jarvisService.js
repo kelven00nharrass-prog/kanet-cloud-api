@@ -969,7 +969,7 @@ function createJarvisService(context = {}) {
       process.env.KANET_LIVE_API_URL,
       process.env.RENDER_EXTERNAL_URL,
       `http://localhost:${process.env.PORT || 3000}`,
-      'https://kanet-cloud-api-f3le.onrender.com'
+      'https://kanet-cloud-api-v6fq.onrender.com'
     ].filter(Boolean);
 
     let lastErr = null;
