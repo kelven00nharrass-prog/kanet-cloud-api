@@ -2174,12 +2174,16 @@ let firestoreDbInstance = null;
 const fileHashCache = new Map();
 let backupDebounceTimer = null;
 
+function isEssentialAuthFile(fileName) {
+    return fileName === 'creds.json' || fileName.startsWith('app-state-sync-key-');
+}
+
 function backupAuthToFirestore(db) {
     if (!db || !fs.existsSync(AUTH_DIR)) return;
     if (backupDebounceTimer) clearTimeout(backupDebounceTimer);
     backupDebounceTimer = setTimeout(async () => {
         try {
-            const files = fs.readdirSync(AUTH_DIR);
+            const files = fs.readdirSync(AUTH_DIR).filter(isEssentialAuthFile);
             let batch = db.batch();
             let count = 0;
             for (const file of files) {
@@ -2204,12 +2208,12 @@ function backupAuthToFirestore(db) {
                 await batch.commit();
             }
             if (count > 0) {
-                console.log(`💾 [BAILEYS NUVEM] ${count} ficheiros de sessão sincronizados no Firestore.`);
+                console.log(`💾 [BAILEYS NUVEM] ${count} ficheiros essenciais de sessão sincronizados no Firestore.`);
             }
         } catch (e) {
             console.warn('⚠️ [BAILEYS NUVEM] Falha no backup para Firestore:', e.message);
         }
-    }, 5000);
+    }, 30000);
 }
 
 async function restoreAuthFromFirestore(db) {
@@ -2226,14 +2230,17 @@ async function restoreAuthFromFirestore(db) {
             return;
         }
         if (!fs.existsSync(AUTH_DIR)) fs.mkdirSync(AUTH_DIR, { recursive: true });
+        let restored = 0;
         for (const doc of snap.docs) {
             const fileName = decodeURIComponent(doc.id);
+            if (!isEssentialAuthFile(fileName)) continue;
             const content = doc.data().content;
             if (content) {
                 fs.writeFileSync(path.join(AUTH_DIR, fileName), content, 'utf8');
+                restored++;
             }
         }
-        console.log(`📥 [BAILEYS NUVEM] ${snap.size} ficheiros de sessão restaurados do Firestore! Sessão recuperada sem QR.`);
+        console.log(`📥 [BAILEYS NUVEM] ${restored} ficheiros essenciais restaurados do Firestore! Sessão recuperada sem QR.`);
     } catch (e) {
         console.warn('⚠️ [BAILEYS NUVEM] Falha ao restaurar sessão do Firestore:', e.message);
     }
