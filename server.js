@@ -7885,6 +7885,9 @@ function handleSpecialPlanIfApplicable(orderDoc) {
     modoRaw === 'tudo_top' ||
     modoRaw === 'mensal' ||
     modoRaw === 'semanal' ||
+    modoRaw === 'diario' ||
+    modoRaw === '24hrs' ||
+    modoRaw === '24h' ||
     origemRaw === 'fornecimento' ||
     idRaw.startsWith('FORN-')
   ) {
