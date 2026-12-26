@@ -8609,12 +8609,25 @@ app.post('/api/subscribe/plan', async (req, res) => {
 
 // -- API: Listar planos activos (Admin) ----------------------------------------
 app.get('/api/admin/plans', (req, res) => {
-  const all = [...scheduledPlans.values()];
+  const agora = Date.now();
+  const maxFaseadoAgeMs = 35 * 24 * 3600 * 1000;
+  const includeExpired = req.query.includeExpired === 'true';
 
-  // Incluir também assinaturas ilimitadas ativas/recentes para visualização no App Admin e Painel
+  const all = [...scheduledPlans.values()].map(p => {
+    if (p && p.status === 'ativo') {
+      const refTs = new Date(p.createdAt || p.hora_compra || 0).getTime();
+      const proxTs = new Date(p.proxima_entrega || 0).getTime();
+      if ((refTs > 0 && (agora - refTs) > maxFaseadoAgeMs) || (proxTs > 0 && (agora - proxTs) > 15 * 24 * 3600 * 1000)) {
+        p.status = 'expirado';
+      }
+    }
+    return p;
+  });
+
+  // Incluir também assinaturas ilimitadas ativas para visualização no App Admin e Painel
   if (customerServices && typeof customerServices.listarAssinaturasIlimitadas === 'function') {
     try {
-      const subs = customerServices.listarAssinaturasIlimitadas('todas');
+      const subs = customerServices.listarAssinaturasIlimitadas(includeExpired ? 'todas' : 'ativas');
       subs.forEach(s => {
         all.push({
           id: s.id,
@@ -8637,8 +8650,9 @@ app.get('/api/admin/plans', (req, res) => {
     } catch (_) { }
   }
 
-  all.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-  return res.json({ success: true, count: all.length, plans: all });
+  const filtered = includeExpired ? all : all.filter(p => p && p.status === 'ativo');
+  filtered.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  return res.json({ success: true, count: filtered.length, plans: filtered });
 });
 
 // -- API: Cancelar plano (Admin) -----------------------------------------------

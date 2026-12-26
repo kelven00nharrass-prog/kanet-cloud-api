@@ -2384,8 +2384,13 @@ function salvarAssinatura(sub) {
  * Lista todas as assinaturas ilimitadas por filtro
  */
 function listarAssinaturasIlimitadas(filtro = 'todas') {
-    const list = Array.from(unlimitedSubscriptions.values());
     const agora = Date.now();
+    const list = Array.from(unlimitedSubscriptions.values()).map(s => {
+        if (s && s.status === 'ativo' && s.dataExpiracao && new Date(s.dataExpiracao).getTime() <= agora) {
+            s.status = 'expirado';
+        }
+        return s;
+    });
 
     if (filtro === 'ativas') {
         return list.filter(s => s.status === 'ativo' && new Date(s.dataExpiracao).getTime() > agora);
