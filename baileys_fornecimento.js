@@ -72,6 +72,60 @@ function debitWallet(senderJid, amount) {
     salvarCarteiras();
     return next;
 }
+let _fornOrderSeq = 0;
+function _nextFornOrderId(prefix = 'FORN-CART') {
+    _fornOrderSeq = (_fornOrderSeq + 1) % 100000;
+    return `${prefix}-${Date.now()}-${_fornOrderSeq}`;
+}
+
+// ── BANIDOS, FECHADO/ABERTO & CLIENTES CONHECIDOS ──────────────────────────
+const securityDb = require('./security_db');
+const BANIDOS_FILE = path.join(__dirname, 'fornecimento_banidos.json');
+const CLIENTES_FILE = path.join(__dirname, 'fornecimento_clientes.json');
+
+const banidosFornecimento = new Set();
+const clientesFornecimento = new Set();
+const closedNoticeCooldown = new Map();
+
+function loadJsonSafe(filePath, fallback) {
+    try {
+        if (fs.existsSync(filePath)) {
+            return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        }
+    } catch (_) {}
+    return fallback;
+}
+function saveJsonSafe(filePath, data) {
+    try { fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8'); } catch (_) {}
+}
+
+(() => {
+    const rawBan = loadJsonSafe(BANIDOS_FILE, []);
+    if (Array.isArray(rawBan)) rawBan.forEach(b => banidosFornecimento.add(String(b)));
+    const rawCli = loadJsonSafe(CLIENTES_FILE, []);
+    if (Array.isArray(rawCli)) rawCli.forEach(c => clientesFornecimento.add(String(c)));
+})();
+
+function salvarBanidos() { saveJsonSafe(BANIDOS_FILE, Array.from(banidosFornecimento)); }
+function registrarClienteFornecimento(jid) {
+    if (!jid || String(jid).includes('@g.us')) return;
+    if (!clientesFornecimento.has(jid)) {
+        clientesFornecimento.add(jid);
+        saveJsonSafe(CLIENTES_FILE, Array.from(clientesFornecimento));
+    }
+}
+
+function isFornecimentoFechado() {
+    const lc = readLocalConfig();
+    return Boolean(lc && lc.fornecimento_fechado === true);
+}
+function setFornecimentoFechado(fechado) {
+    const lcPath = path.join(__dirname, 'local_config.json');
+    const lc = readLocalConfig() || {};
+    lc.fornecimento_fechado = Boolean(fechado);
+    saveJsonSafe(lcPath, lc);
+}
+
 let connectionStatus = 'connecting';
 let connectedUser = null;
 let orderDispatchCallback = null;
@@ -557,6 +611,62 @@ async function startWhatsApp(orderCallback, db = null) {
             }
         });
 
+        // ── PROTEÇÃO ANTICONCORRÊNCIA & BOAS-VINDAS EM GRUPOS (FORNECIMENTO) ──
+        sock.ev.on('group-participants.update', async (update) => {
+            try {
+                const { id, participants, action } = update || {};
+                if (!id || !Array.isArray(participants) || participants.length === 0 || action !== 'add') return;
+
+                const permitidos = [];
+                const aRemover = [];
+                const motivos = [];
+                for (const p of participants) {
+                    const pJid = typeof p === 'string' ? p : (p && (p.id || p.jid || p.phoneNumber)) || '';
+                    const num = String(pJid).split('@')[0].split(':')[0].replace(/\D/g, '');
+                    const chk = securityDb.checkBlockedForSystem(num, 'fornecimento');
+                    if (num && chk.blocked) {
+                        const remJid = pJid.includes('@') ? pJid : `${num}@s.whatsapp.net`;
+                        aRemover.push(remJid);
+                        motivos.push(`• @${String(remJid).split('@')[0].split(':')[0]} _(${chk.reason})_`);
+                    } else if (pJid) {
+                        permitidos.push(pJid);
+                    }
+                }
+
+                if (aRemover.length > 0) {
+                    try {
+                        await sock.groupParticipantsUpdate(id, aRemover, 'remove');
+                        addLog(`🚫 [FORNECIMENTO ANTICONCORRÊNCIA] Removido(s) de ${id}: ${aRemover.join(', ')}`);
+                        await sock.sendMessage(id, {
+                            text: `🚨 *PROTEÇÃO ANTICONCORRÊNCIA KA-NET*\n⚠️ Concorrente/banido detetado e removido automaticamente:\n${motivos.join('\n')}`,
+                            mentions: aRemover
+                        }).catch(() => {});
+                    } catch (eRem) {
+                        await sock.sendMessage(id, {
+                            text: `🚨 *ALERTA ANTICONCORRÊNCIA KA-NET*\n⚠️ Concorrente/banido detetado:\n${motivos.join('\n')}\n_Verifique se o bot é Administrador do grupo._`,
+                            mentions: aRemover
+                        }).catch(() => {});
+                    }
+                }
+
+                if (permitidos.length > 0) {
+                    let groupName = 'Fornecimento';
+                    try {
+                        const meta = await sock.groupMetadata(id);
+                        if (meta && meta.subject) groupName = meta.subject;
+                    } catch (_) {}
+                    const mentions = permitidos;
+                    const tags = permitidos.map(j => `@${String(j).split('@')[0].split(':')[0]}`).join(' ');
+                    await sock.sendMessage(id, {
+                        text: `👋 *Bem-vindo(a) ao grupo ${groupName}!* ${tags}\n\n💡 Envie *tabela*, *pagamento*, *saldo* ou *carteira* para fazer o seu pedido.`,
+                        mentions
+                    }).catch(() => {});
+                }
+            } catch (e) {
+                console.warn('⚠️ [FORNECIMENTO GRUPO EVENT ERRO]:', e.message);
+            }
+        });
+
         // ── RECEPTOR DE MENSAGENS ──────────────────────────────────────────────
         sock.ev.on('messages.upsert', async ({ messages, type }) => {
             if (type !== 'notify') return;
@@ -564,6 +674,9 @@ async function startWhatsApp(orderCallback, db = null) {
                 if (!msg.message || msg.key.fromMe) continue;
 
                 const senderJid = msg.key.remoteJid;
+                const buyerJid = (msg.key && msg.key.participant) ? msg.key.participant : senderJid;
+                const buyerDigits = String(buyerJid || '').split('@')[0].split(':')[0].replace(/\D/g, '').replace(/^258/, '');
+                const buyerName = msg.pushName || '';
                 const text = (
                     msg.message.conversation ||
                     msg.message.extendedTextMessage?.text ||
@@ -573,6 +686,32 @@ async function startWhatsApp(orderCallback, db = null) {
                 if (!text) continue;
 
                 const textLower = text.toLowerCase();
+                registrarClienteFornecimento(senderJid);
+
+                // 🚫 Verificar se remetente está banido ou na anticoncorrência global
+                const senderDigits = String(buyerDigits || senderJid || '').split('@')[0].split(':')[0].replace(/\D/g, '').replace(/^258/, '');
+                const blkCheck = securityDb.checkBlockedForSystem(senderDigits, 'fornecimento');
+                if (banidosFornecimento.has(senderDigits) || banidosFornecimento.has('258' + senderDigits) || blkCheck.blocked) {
+                    if (!(await isSenderMaster(msg, senderJid))) {
+                        continue;
+                    }
+                }
+
+                // 🔒 Modo Fechado (.fechar / .abrir)
+                if (isFornecimentoFechado()) {
+                    const _isMClosed = await isSenderMaster(msg, senderJid);
+                    if (!_isMClosed) {
+                        const lastNotif = closedNoticeCooldown.get(senderJid) || 0;
+                        if (Date.now() - lastNotif > 10 * 60 * 1000) {
+                            closedNoticeCooldown.set(senderJid, Date.now());
+                            const { sysName } = getFornecimentoConfig();
+                            await sock.sendMessage(senderJid, {
+                                text: `🔒 *${sysName} • FORNECIMENTO FECHADO*\n━━━━━━━━━━━━━━━━━━\nEstamos temporariamente fechados no momento.\nPor favor, aguarde a reabertura para enviar novos pedidos.`
+                            }, { quoted: msg });
+                        }
+                        continue;
+                    }
+                }
 
                 // 🤫 Silenciador global do bot
                 if (global.KANET_BOT_SILENCIADO) {
@@ -580,6 +719,283 @@ async function startWhatsApp(orderCallback, db = null) {
                     if (!_isM || !textLower.startsWith('.')) {
                         continue;
                     }
+                }
+
+                // ── .fechar / .abrir (PAUSAR E REABRIR FORNECIMENTO) ───────
+                if (['.fechar', '!fechar', '/fechar', '.manutencao', '!manutencao', '.manutenção', '.pausar'].includes(textLower)) {
+                    if (!(await isSenderMaster(msg, senderJid))) { await sendAccessDenied(msg, senderJid); continue; }
+                    setFornecimentoFechado(true);
+                    await sock.sendMessage(senderJid, {
+                        text: `🔒 *FORNECIMENTO FECHADO!*\nOs clientes receberão aviso automático de que o sistema está fechado até enviares *\`.abrir\`*.`
+                    }, { quoted: msg });
+                    continue;
+                }
+                if (['.abrir', '!abrir', '/abrir', '.online', '!online', '.retomar'].includes(textLower)) {
+                    if (!(await isSenderMaster(msg, senderJid))) { await sendAccessDenied(msg, senderJid); continue; }
+                    setFornecimentoFechado(false);
+                    closedNoticeCooldown.clear();
+                    await sock.sendMessage(senderJid, {
+                        text: `🟢 *FORNECIMENTO ABERTO!*\nO atendimento automático voltou a aceitar pedidos normalmente.`
+                    }, { quoted: msg });
+                    continue;
+                }
+
+                // ── .addsaldo / .darcredito (CREDITAR CARTEIRA MANUALMENTE) ─
+                if (textLower.startsWith('.addsaldo') || textLower.startsWith('!addsaldo') || textLower.startsWith('.darcredito') || textLower.startsWith('!darcredito')) {
+                    if (!(await isSenderMaster(msg, senderJid))) { await sendAccessDenied(msg, senderJid); continue; }
+                    const body = text.replace(/^[.!/](addsaldo|darcredito)\s*/i, '').trim();
+                    const parts = body.split(/\s+/);
+                    let numDest = '', valorAdd = 0;
+                    if (parts.length >= 2) {
+                        const p0 = parts[0].replace(/\D/g, '').replace(/^258/, '');
+                        const p1 = parts[1].replace(/\D/g, '').replace(/^258/, '');
+                        if (p0.length === 9 && /^8[2-7]/.test(p0)) { numDest = p0; valorAdd = parseFloat(parts[1].replace(',', '.')); }
+                        else if (p1.length === 9 && /^8[2-7]/.test(p1)) { valorAdd = parseFloat(parts[0].replace(',', '.')); numDest = p1; }
+                    }
+                    if (!numDest || isNaN(valorAdd) || valorAdd <= 0) {
+                        await sock.sendMessage(senderJid, { text: '💡 *Formato:* `.addsaldo [número] [valor MT]`\n_Exemplo:_ `.addsaldo 841234567 500`' }, { quoted: msg });
+                        continue;
+                    }
+                    const targetJid = `258${numDest}@s.whatsapp.net`;
+                    const novoSaldo = creditWallet(targetJid, valorAdd);
+                    addLog(`🏦 [ADMIN .addsaldo] +${valorAdd}MT para ${numDest} | Novo saldo: ${novoSaldo}MT`);
+                    await sock.sendMessage(senderJid, {
+                        text: `✅ *SALDO ADICIONADO À CARTEIRA!*\n━━━━━━━━━━━━━━━━━━\n📱 *Cliente:* \`${numDest}\`\n💵 *Adicionado:* *+${valorAdd} MT*\n🏦 *Saldo Atual:* *${novoSaldo} MT*`
+                    }, { quoted: msg });
+                    sock.sendMessage(targetJid, {
+                        text: `💰 *DEPÓSITO CREDITADO NA SUA CARTEIRA!*\n━━━━━━━━━━━━━━━━━━\n💵 *Adicionado:* *+${valorAdd} MT*\n🏦 *Saldo Disponível:* *${novoSaldo} MT*`
+                    }).catch(() => {});
+                    continue;
+                }
+
+                // ── .reprocessar / .retry [orderId] ────────────────────────
+                if (textLower.startsWith('.reprocessar') || textLower.startsWith('!reprocessar') || textLower.startsWith('.retry') || textLower.startsWith('!retry')) {
+                    if (!(await isSenderMaster(msg, senderJid))) { await sendAccessDenied(msg, senderJid); continue; }
+                    const oid = text.replace(/^[.!/](reprocessar|retry)\s*/i, '').trim();
+                    if (!oid) {
+                        await sock.sendMessage(senderJid, { text: '💡 *Uso:* `.reprocessar [ID_DA_ORDEM]`\n_(Veja os IDs em `.fila`)_' }, { quoted: msg });
+                        continue;
+                    }
+                    try {
+                        const r = await httpLocal('POST', `/api/orders/${encodeURIComponent(oid)}/retry`, {});
+                        await sock.sendMessage(senderJid, {
+                            text: r.success ? `🔄 *Ordem \`${oid}\` reenviada para a fila!*` : `⚠️ Não foi possível reprocessar \`${oid}\`: ${r.error || 'ordem não encontrada'}`
+                        }, { quoted: msg });
+                    } catch (e) {
+                        await sock.sendMessage(senderJid, { text: `⚠️ Erro ao reprocessar: ${e.message}` }, { quoted: msg });
+                    }
+                    continue;
+                }
+
+                // ── .aviso / .anuncio (BROADCAST PARA CLIENTES FORNECIMENTO) ─
+                if (textLower.startsWith('.aviso ') || textLower.startsWith('!aviso ') || textLower.startsWith('.anuncio ') || textLower.startsWith('.anúncio ')) {
+                    if (!(await isSenderMaster(msg, senderJid))) { await sendAccessDenied(msg, senderJid); continue; }
+                    const msgAviso = text.replace(/^[.!/](aviso|anuncio|anúncio)\s+/i, '').trim();
+                    if (!msgAviso) continue;
+                    const { sysName } = getFornecimentoConfig();
+                    const targets = new Set(Array.from(clientesFornecimento));
+                    for (const k of carteiraFornecimento.keys()) {
+                        const cleanK = String(k).replace(/\D/g, '');
+                        if (cleanK.length === 9) targets.add(`258${cleanK}@s.whatsapp.net`);
+                        else if (cleanK.length >= 11) targets.add(`${cleanK}@s.whatsapp.net`);
+                    }
+                    const lista = Array.from(targets).filter(j => j && j !== senderJid && !j.includes('@g.us'));
+                    await sock.sendMessage(senderJid, { text: `📢 A enviar aviso para *${lista.length}* cliente(s) do Fornecimento...` }, { quoted: msg });
+                    let enviados = 0;
+                    for (const j of lista) {
+                        try {
+                            await sock.sendMessage(j, { text: `📢 *COMUNICADO • ${sysName}*\n━━━━━━━━━━━━━━━━━━\n${msgAviso}` });
+                            enviados++;
+                            await new Promise(r => setTimeout(r, 1200));
+                        } catch (_) {}
+                    }
+                    enviarNotificacaoGrupo(`📢 *AVISO ENVIADO (${enviados}/${lista.length})*\n\n${msgAviso}`).catch(() => {});
+                    await sock.sendMessage(senderJid, { text: `✅ Aviso entregue para *${enviados}/${lista.length}* contacto(s).` }, { quoted: msg });
+                    continue;
+                }
+
+                // ── .custogb / .lucro (FINANCEIRO FORNECIMENTO) ────────────
+                if (textLower.startsWith('.custogb') || textLower.startsWith('!custogb')) {
+                    if (!(await isSenderMaster(msg, senderJid))) { await sendAccessDenied(msg, senderJid); continue; }
+                    const val = parseFloat(text.replace(/^[.!/]custogb\s*/i, '').replace(',', '.'));
+                    if (isNaN(val) || val <= 0) {
+                        const cfgC = loadLiveBotConfig();
+                        await sock.sendMessage(senderJid, { text: `💵 *Custo atual por GB (Fornecimento):* *${cfgC.CUSTO_FORNECIMENTO_GB_MT || cfgC.CUSTO_GB_MT || 0} MT*\n💡 Para alterar: \`.custogb 21.5\`` }, { quoted: msg });
+                        continue;
+                    }
+                    const mainEngine = require('./baileys_engine');
+                    const targetCfg = (mainEngine && mainEngine.DYN_CFG) ? mainEngine.DYN_CFG : loadLiveBotConfig();
+                    targetCfg.CUSTO_FORNECIMENTO_GB_MT = val;
+                    if (mainEngine && typeof mainEngine.salvarBotConfig === 'function') mainEngine.salvarBotConfig();
+                    await sock.sendMessage(senderJid, { text: `✅ Custo por GB do Fornecimento atualizado para *${val} MT/GB*.` }, { quoted: msg });
+                    continue;
+                }
+                if (['.lucro', '!lucro', '/lucro'].includes(textLower)) {
+                    if (!(await isSenderMaster(msg, senderJid))) { await sendAccessDenied(msg, senderJid); continue; }
+                    try {
+                        const data = await httpLocal('GET', '/api/orders?all=true');
+                        const orders = Array.isArray(data.orders) ? data.orders : [];
+                        const cfgC = loadLiveBotConfig();
+                        const custoGb = Number(cfgC.CUSTO_FORNECIMENTO_GB_MT || cfgC.CUSTO_GB_MT || 21);
+                        const hojeStr = new Date().toISOString().slice(0, 10);
+                        const fornDone = orders.filter(o => o.status === 'completed' && (o.isFornecimento || String(o.id || '').startsWith('FORN-')));
+                        const calc = (arr) => {
+                            let fat = 0, mb = 0;
+                            arr.forEach(o => {
+                                fat += Number(o.valor_pago || o.valor || 0);
+                                if (String(o.modo || '').toLowerCase() !== 'saldo') mb += Number(o.quantidade || 0);
+                            });
+                            const gb = mb / 1024;
+                            const custo = gb * custoGb;
+                            return { qtd: arr.length, gb: gb.toFixed(1), fat: Math.round(fat), custo: Math.round(custo), lucro: Math.round(fat - custo) };
+                        };
+                        const h = calc(fornDone.filter(o => String(o.createdAt || '').startsWith(hojeStr)));
+                        const t = calc(fornDone);
+                        await sock.sendMessage(senderJid, {
+                            text: `📊 *FINANCEIRO — FORNECIMENTO*\n━━━━━━━━━━━━━━━━━━\n` +
+                                  `📅 *HOJE (${hojeStr}):*\n` +
+                                  `• Pedidos: *${h.qtd}* | Volume: *${h.gb} GB*\n` +
+                                  `• Faturado: *${h.fat} MT* | Custo: *${h.custo} MT*\n` +
+                                  `• *Lucro:* *${h.lucro} MT*\n\n` +
+                                  `📈 *TOTAL NA FILA/HISTÓRICO:*\n` +
+                                  `• Pedidos: *${t.qtd}* | Volume: *${t.gb} GB*\n` +
+                                  `• Faturado: *${t.fat} MT* | *Lucro:* *${t.lucro} MT*\n` +
+                                  `_(Custo configurado: ${custoGb} MT/GB — altere com .custogb)_`
+                        }, { quoted: msg });
+                    } catch (e) {
+                        await sock.sendMessage(senderJid, { text: `⚠️ Erro ao calcular lucro: ${e.message}` }, { quoted: msg });
+                    }
+                    continue;
+                }
+
+                // ── .banir / .desbanir / .banidos (BANCO GERAL) ────────────
+                if (textLower.startsWith('.banir ') || textLower === '.banir' || textLower.startsWith('!banir ') || textLower === '!banir') {
+                    if (!(await isSenderMaster(msg, senderJid))) { await sendAccessDenied(msg, senderJid); continue; }
+                    const isGrp = senderJid.endsWith('@g.us');
+                    const extracted = await securityDb.extractTargetsFromMessage(msg, text, sock, isGrp ? senderJid : null);
+                    if (extracted.numbers.length === 0 && extracted.jidsToRemove.length === 0) {
+                        await sock.sendMessage(senderJid, { text: '💡 *Uso:* `.banir 84XXXXXXX` ou `.banir @pessoa` (aceita vários)' }, { quoted: msg });
+                        continue;
+                    }
+                    extracted.numbers.forEach(n => {
+                        banidosFornecimento.add(n);
+                        securityDb.addNumber('banidos', n);
+                    });
+                    salvarBanidos();
+                    if (isGrp && extracted.jidsToRemove.length > 0) {
+                        try { await sock.groupParticipantsUpdate(senderJid, extracted.jidsToRemove, 'remove'); } catch (_) {}
+                    }
+                    await sock.sendMessage(senderJid, {
+                        text: `🚫 *${extracted.numbers.length || extracted.jidsToRemove.length}* alvo(s) banido(s) no **Banco Geral** (Revenda e Fornecimento): ${extracted.numbers.join(', ')}`
+                    }, { quoted: msg });
+                    continue;
+                }
+                if (textLower.startsWith('.desbanir ') || textLower.startsWith('!desbanir ')) {
+                    if (!(await isSenderMaster(msg, senderJid))) { await sendAccessDenied(msg, senderJid); continue; }
+                    const isGrp = senderJid.endsWith('@g.us');
+                    const extracted = await securityDb.extractTargetsFromMessage(msg, text, sock, isGrp ? senderJid : null);
+                    if (extracted.numbers.length === 0) {
+                        await sock.sendMessage(senderJid, { text: '💡 *Uso:* `.desbanir 84XXXXXXX` ou `.desbanir @pessoa`' }, { quoted: msg });
+                        continue;
+                    }
+                    extracted.numbers.forEach(n => {
+                        banidosFornecimento.delete(n);
+                        banidosFornecimento.delete('258' + n);
+                        securityDb.removeNumber('banidos', n);
+                    });
+                    salvarBanidos();
+                    await sock.sendMessage(senderJid, { text: `✅ *${extracted.numbers.length}* número(s) desbanido(s) do Banco Geral: ${extracted.numbers.join(', ')}` }, { quoted: msg });
+                    continue;
+                }
+                if (['.banidos', '!banidos'].includes(textLower)) {
+                    if (!(await isSenderMaster(msg, senderJid))) { await sendAccessDenied(msg, senderJid); continue; }
+                    const list = securityDb.getLists().banidos;
+                    await sock.sendMessage(senderJid, {
+                        text: list.length ? `🚫 *BANIDOS GERAIS (${list.length}):*\n` + list.map(b => `• \`${b}\``).join('\n') : '✅ Nenhum número banido no Banco Geral.'
+                    }, { quoted: msg });
+                    continue;
+                }
+
+                // ── ANTICONCORRÊNCIA GLOBAL (REVENDA + FORNECIMENTO) ───────
+                if (textLower.startsWith('.addconcorrenteforn ')) {
+                    if (!(await isSenderMaster(msg, senderJid))) { await sendAccessDenied(msg, senderJid); continue; }
+                    const isGrp = senderJid.endsWith('@g.us');
+                    const extracted = await securityDb.extractTargetsFromMessage(msg, text, sock, isGrp ? senderJid : null);
+                    if (!extracted.numbers.length) { await sock.sendMessage(senderJid, { text: '💡 *Uso:* `.addconcorrenteforn @pessoa 84XXXXXXX`' }, { quoted: msg }); continue; }
+                    extracted.numbers.forEach(n => securityDb.addNumber('concorrentes_fornecimento', n));
+                    await sock.sendMessage(senderJid, { text: `✅ *${extracted.numbers.length}* número(s) adicionado(s) à *Anticoncorrência Fornecimento*: ${extracted.numbers.join(', ')}` }, { quoted: msg });
+                    continue;
+                }
+                if (textLower.startsWith('.addconcorrente ')) {
+                    if (!(await isSenderMaster(msg, senderJid))) { await sendAccessDenied(msg, senderJid); continue; }
+                    const isGrp = senderJid.endsWith('@g.us');
+                    const extracted = await securityDb.extractTargetsFromMessage(msg, text, sock, isGrp ? senderJid : null);
+                    if (!extracted.numbers.length) { await sock.sendMessage(senderJid, { text: '💡 *Uso:* `.addconcorrente @pessoa 84XXXXXXX`' }, { quoted: msg }); continue; }
+                    extracted.numbers.forEach(n => securityDb.addNumber('concorrentes_revenda', n));
+                    await sock.sendMessage(senderJid, { text: `✅ *${extracted.numbers.length}* número(s) adicionado(s) à *Anticoncorrência Revenda*: ${extracted.numbers.join(', ')}` }, { quoted: msg });
+                    continue;
+                }
+                if (textLower.startsWith('.remconcorrente ')) {
+                    if (!(await isSenderMaster(msg, senderJid))) { await sendAccessDenied(msg, senderJid); continue; }
+                    const isGrp = senderJid.endsWith('@g.us');
+                    const extracted = await securityDb.extractTargetsFromMessage(msg, text, sock, isGrp ? senderJid : null);
+                    if (!extracted.numbers.length) { await sock.sendMessage(senderJid, { text: '💡 *Uso:* `.remconcorrente @pessoa 84XXXXXXX`' }, { quoted: msg }); continue; }
+                    let okCount = 0;
+                    extracted.numbers.forEach(n => { if (securityDb.removeNumber('all', n)) okCount++; });
+                    await sock.sendMessage(senderJid, { text: okCount > 0 ? `✅ *${okCount}* número(s) removido(s) das listas globais.` : `ℹ️ Nenhum constava nas listas.` }, { quoted: msg });
+                    continue;
+                }
+                if (['.blacklist', '.concorrentes', '.concorrentesforn'].includes(textLower)) {
+                    if (!(await isSenderMaster(msg, senderJid))) { await sendAccessDenied(msg, senderJid); continue; }
+                    const lists = securityDb.getLists();
+                    await sock.sendMessage(senderJid, {
+                        text: `🛡️ *SEGURANÇA GLOBAL KA-NET*\n━━━━━━━━━━━━━━━━━━\n` +
+                              `🚫 *Banidos Gerais:* ${lists.banidos.length}\n` +
+                              `⚔️ *Conc. Revenda:* ${lists.concorrentes_revenda.length}\n` +
+                              `🏭 *Conc. Fornecimento:* ${lists.concorrentes_fornecimento.length}\n\n` +
+                              `💡 Use \`.verificarconcorrentes\` para varrer o grupo agora!`
+                    }, { quoted: msg });
+                    continue;
+                }
+                if (['.verificarconcorrentes', '.verificargrupo', '.expulsarconcorrentes'].includes(textLower)) {
+                    if (!(await isSenderMaster(msg, senderJid))) { await sendAccessDenied(msg, senderJid); continue; }
+                    const isGrp = senderJid.endsWith('@g.us');
+                    try {
+                        const targetGroups = isGrp ? [senderJid] : Object.keys(await sock.groupFetchAllParticipating());
+                        let totalRem = 0, gruposLimp = 0;
+                        for (const gid of targetGroups) {
+                            const meta = await sock.groupMetadata(gid);
+                            const toRemove = [];
+                            const motivos = [];
+                            for (const p of (meta.participants || [])) {
+                                const num = String(p.id || '').split('@')[0].split(':')[0].replace(/\D/g, '');
+                                const chk = securityDb.checkBlockedForSystem(num, 'fornecimento');
+                                if (num && chk.blocked) {
+                                    toRemove.push(p.id);
+                                    motivos.push(`• @${String(p.id).split('@')[0].split(':')[0]} _(${chk.reason})_`);
+                                }
+                            }
+                            if (toRemove.length > 0) {
+                                try {
+                                    await sock.groupParticipantsUpdate(gid, toRemove, 'remove');
+                                    totalRem += toRemove.length;
+                                    gruposLimp++;
+                                    await sock.sendMessage(gid, {
+                                        text: `🚨 *VARREDURA ANTICONCORRÊNCIA KA-NET*\n⚠️ Concorrente(s)/banido(s) removido(s):\n${motivos.join('\n')}`,
+                                        mentions: toRemove
+                                    }).catch(() => {});
+                                } catch (_) {}
+                            }
+                        }
+                        await sock.sendMessage(senderJid, {
+                            text: totalRem > 0
+                                ? `🚨 *Verificação concluída!* Removidos *${totalRem}* concorrente(s)/banido(s) em *${gruposLimp}* grupo(s).`
+                                : `✅ *Verificação concluída!* Nenhum concorrente ou banido encontrado nos grupos.`
+                        }, { quoted: msg });
+                    } catch (eV) {
+                        await sock.sendMessage(senderJid, { text: `⚠️ Erro na verificação: ${eV.message}` }, { quoted: msg });
+                    }
+                    continue;
                 }
 
                 // ── .comandos (PAINEL DE COMANDOS ADMIN DO FORNECIMENTO) ────
@@ -594,30 +1010,26 @@ async function startWhatsApp(orderCallback, db = null) {
                             `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
                             `  👑 *${sysName} • COMANDOS ADMIN (FORNECIMENTO)*\n` +
                             `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
-                            `⚡ *ENVIOS MANUAIS*\n` +
-                            `🔹 \`.enviar [número] [MB]\`\n` +
-                            `   _Envia megas manualmente_\n` +
+                            `⚡ *ENVIOS MANUAIS (1 OU VÁRIAS LINHAS)*\n` +
+                            `🔹 \`.enviar [número] [MB ou GB]\`\n` +
                             `🔹 \`.enviarsaldo [número] [MT]\`\n` +
-                            `   _Envia saldo/crédito (Porta 8777)_\n\n` +
-                            `💳 *PAGAMENTOS & TABELAS*\n` +
-                            `🔹 \`.addpagamento mpesa [número] [nome]\`\n` +
-                            `🔹 \`.addpagamento emola [número] [nome]\`\n` +
-                            `   _Configura contas de pagamento do Fornecimento_\n` +
-                            `🔹 \`.addtabela\`\n` +
-                            `   _Atualiza a tabela de preços de Fornecimento_\n\n` +
-                            `🔔 *GRUPOS DE NOTIFICAÇÕES & ERROS*\n` +
-                            `🔹 \`.addgrupo notif\` _(enviar dentro do grupo)_\n` +
-                            `   _Define grupo de notificações do Fornecimento_\n` +
-                            `🔹 \`.addgrupo erros\` _(enviar dentro do grupo)_\n` +
-                            `   _Define grupo de erros do Fornecimento_\n` +
-                            `🔹 \`.grupos\`\n` +
-                            `   _Mostra os grupos configurados atualmente_\n\n` +
-                            `📋 *GESTÃO DA FILA*\n` +
-                            `🔹 \`.fila\`\n` +
-                            `   _Ver ordens pendentes, em processo e falhadas_\n` +
-                            `🔹 \`.limpafila [failed|pending|all]\`\n` +
-                            `   _Limpa ordens da fila_\n\n` +
-                            `💡 _Comandos públicos para clientes: *Tabela*, *Saldo*, *Pagamento*_\n` +
+                            `🔹 \`.reprocessar [ID_ORDEM]\`\n\n` +
+                            `🏦 *CARTEIRAS*\n` +
+                            `🔹 \`.carteiras\` | \`.addsaldo [num] [MT]\`\n` +
+                            `🔹 \`.zerarcarteira [num]\` | \`.limparcarteiras\`\n\n` +
+                            `🔒 *CONTROLO, SEGURANÇA & COMUNICAÇÃO*\n` +
+                            `🔹 \`.fechar\` / \`.abrir\` _(pausa ou retoma o fornecimento)_\n` +
+                            `🔹 \`.aviso [mensagem]\` _(envia para clientes)_\n` +
+                            `🔹 \`.banir [num]\` / \`.desbanir [num]\` / \`.banidos\`\n` +
+                            `🔹 \`.addconcorrente [num]\` / \`.addconcorrenteforn [num]\`\n` +
+                            `🔹 \`.blacklist\` / \`.remconcorrente [num]\` / \`.verificarconcorrentes\`\n\n` +
+                            `📊 *FINANCEIRO & FILA*\n` +
+                            `🔹 \`.lucro\` | \`.custogb [MT]\`\n` +
+                            `🔹 \`.fila\` | \`.limpafila [failed|pending|all]\`\n\n` +
+                            `💳 *PAGAMENTOS, TABELAS & GRUPOS*\n` +
+                            `🔹 \`.addpagamento mpesa|emola [num] [nome]\` | \`.addtabela\`\n` +
+                            `🔹 \`.addgrupo notif|erros\` | \`.grupos\` | \`.nome [loja]\`\n\n` +
+                            `💡 _Clientes: *Tabela*, *Saldo*, *Pagamento*, *Carteira*, *Megas*, *Ranking*_\n` +
                             `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`
                     }, { quoted: msg });
                     continue;
@@ -1011,73 +1423,83 @@ async function startWhatsApp(orderCallback, db = null) {
                     continue;
                 }
 
-                // ── .enviar (ENVIO MANUAL DE MEGAS) ─────────────────────────
+                // ── .enviar (ENVIO MANUAL DE MEGAS — 1 OU VÁRIAS LINHAS) ───
                 if (/^[.!/]enviar(?:\s|$)/i.test(textLower)) {
                     if (!(await isSenderMaster(msg, senderJid))) {
                         await sendAccessDenied(msg, senderJid);
                         continue;
                     }
                     const body = text.replace(/^[.!/]enviar\s*/i, '').trim();
-                    const parts = body.split(/\s+/);
-                    if (parts.length >= 2) {
-                        let numDest = '';
-                        let megas = 0;
+                    const lines = body.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+                    const items = [];
+                    for (const line of lines) {
+                        const parts = line.split(/\s+/);
+                        if (parts.length < 2) continue;
+                        let numDest = '', qtdRaw = '';
                         const p0 = parts[0].replace(/\D/g, '').replace(/^258/, '');
                         const p1 = parts[1].replace(/\D/g, '').replace(/^258/, '');
-                        if (p0.length >= 9 && /^8[234567]/.test(p0)) { numDest = p0; megas = parseInt(p1); }
-                        else if (p1.length >= 9 && /^8[234567]/.test(p1)) { megas = parseInt(p0); numDest = p1; }
-                        if (numDest && megas > 0) {
-                            const orderId = 'FORN-MANUAL-' + Date.now();
-                            addLog(`👑 [FORNECIMENTO .enviar] Destino: ${numDest} | Megas: ${megas}MB | Ref: ${orderId}`);
-                            await sock.sendMessage(senderJid, {
-                                text: `⚡ *ENVIO MANUAL DISPACHADO!*\n━━━━━━━━━━━━━━━━━━━\n` +
-                                      `📱 Destino: *${numDest}*\n` +
-                                      `📦 Quantidade: *${megas} MB*\n` +
-                                      `🆔 Ordem: \`${orderId}\`\n\n` +
-                                      `⏳ A enviar ordem ao celular ativo...`
-                            }, { quoted: msg });
-                            if (orderDispatchCallback) {
-                                orderDispatchCallback({ orderId, numero: numDest, quantidade: megas, modo: 'diario', isFornecimento: true, jid: senderJid });
-                            }
-                            continue;
+                        if (p0.length === 9 && /^8[2-7]\d{7}$/.test(p0)) { numDest = p0; qtdRaw = parts.slice(1).join(''); }
+                        else if (p1.length === 9 && /^8[2-7]\d{7}$/.test(p1)) { numDest = p1; qtdRaw = parts[0]; }
+                        const qMatch = String(qtdRaw).match(/^(\d+(?:[.,]\d+)?)\s*(gb|g|mb|m)?$/i);
+                        if (numDest && qMatch) {
+                            const val = parseFloat(qMatch[1].replace(',', '.'));
+                            const unit = (qMatch[2] || '').toLowerCase();
+                            const megas = unit.startsWith('g') ? Math.round(val * 1024) : Math.round(val);
+                            if (megas > 0) items.push({ numDest, megas });
                         }
                     }
-                    await sock.sendMessage(senderJid, { text: '💡 *Formato:* `.enviar [número] [MB]`\n_Exemplo:_ `.enviar 841234567 1024`' }, { quoted: msg });
+                    if (items.length > 0) {
+                        const resumo = items.map((it, i) => `${i + 1}. 📱 *${it.numDest}* → *${it.megas} MB*`).join('\n');
+                        addLog(`👑 [FORNECIMENTO .enviar] ${items.length} envio(s) manual(is) despachado(s).`);
+                        await sock.sendMessage(senderJid, {
+                            text: `⚡ *ENVIO MANUAL DISPACHADO (${items.length})!*\n━━━━━━━━━━━━━━━━━━━\n${resumo}\n\n⏳ A enviar para a fila do Fornecimento...`
+                        }, { quoted: msg });
+                        if (orderDispatchCallback) {
+                            for (const it of items) {
+                                const orderId = _nextFornOrderId('FORN-MANUAL');
+                                orderDispatchCallback({ orderId, numero: it.numDest, quantidade: it.megas, modo: 'diario', isFornecimento: true, jid: senderJid });
+                            }
+                        }
+                        continue;
+                    }
+                    await sock.sendMessage(senderJid, { text: '💡 *Formato:* `.enviar [número] [MB ou GB]` (aceita várias linhas)\n_Exemplo:_\n`.enviar 841234567 10240`' }, { quoted: msg });
                     continue;
                 }
 
-                // ── .enviarsaldo (ENVIO MANUAL DE SALDO) ────────────────────
+                // ── .enviarsaldo (ENVIO MANUAL DE SALDO — 1 OU VÁRIAS LINHAS) ─
                 if (textLower.startsWith('.enviarsaldo') || textLower.startsWith('!enviarsaldo') || textLower.startsWith('/enviarsaldo')) {
                     if (!(await isSenderMaster(msg, senderJid))) {
                         await sendAccessDenied(msg, senderJid);
                         continue;
                     }
                     const body = text.replace(/^[.!/]enviarsaldo\s*/i, '').trim();
-                    const parts = body.split(/\s+/);
-                    if (parts.length >= 2) {
-                        let numDest = '';
-                        let valorSaldo = 0;
+                    const lines = body.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+                    const items = [];
+                    for (const line of lines) {
+                        const parts = line.split(/\s+/);
+                        if (parts.length < 2) continue;
+                        let numDest = '', valorSaldo = 0;
                         const p0 = parts[0].replace(/\D/g, '').replace(/^258/, '');
                         const p1 = parts[1].replace(/\D/g, '').replace(/^258/, '');
-                        if (p0.length === 9 && /^8[234567]/.test(p0)) { numDest = p0; valorSaldo = Math.round(parseFloat(parts[1].replace(',', '.'))); }
-                        else if (p1.length === 9 && /^8[234567]/.test(p1)) { valorSaldo = Math.round(parseFloat(parts[0].replace(',', '.'))); numDest = p1; }
-                        if (numDest && valorSaldo > 0) {
-                            const orderId = 'FORN-SALDO-' + Date.now();
-                            addLog(`💳 [FORNECIMENTO .enviarsaldo] Destino: ${numDest} | Saldo: ${valorSaldo}MT | Ref: ${orderId}`);
-                            await sock.sendMessage(senderJid, {
-                                text: `💳 *ENVIO MANUAL DE SALDO DISPACHADO!*\n━━━━━━━━━━━━━━━━━━━\n` +
-                                      `📱 Destino: *${numDest}*\n` +
-                                      `💵 Saldo: *${valorSaldo} MT*\n` +
-                                      `🆔 Ordem: \`${orderId}\`\n\n` +
-                                      `⏳ A enviar ordem para a Porta 8777...`
-                            }, { quoted: msg });
-                            if (orderDispatchCallback) {
-                                orderDispatchCallback({ orderId, numero: numDest, quantidade: valorSaldo, modo: 'saldo', tipo: 'saldo', input_val: String(valorSaldo), porta_obrigatoria: 8777, permite_retry: true, isFornecimento: true, jid: senderJid });
-                            }
-                            continue;
-                        }
+                        if (p0.length === 9 && /^8[2-7]\d{7}$/.test(p0)) { numDest = p0; valorSaldo = Math.round(parseFloat(parts[1].replace(',', '.'))); }
+                        else if (p1.length === 9 && /^8[2-7]\d{7}$/.test(p1)) { numDest = p1; valorSaldo = Math.round(parseFloat(parts[0].replace(',', '.'))); }
+                        if (numDest && valorSaldo > 0) items.push({ numDest, valorSaldo });
                     }
-                    await sock.sendMessage(senderJid, { text: '💡 *Formato:* `.enviarsaldo [número] [MT]`\n_Exemplo:_ `.enviarsaldo 841234567 100`' }, { quoted: msg });
+                    if (items.length > 0) {
+                        const resumo = items.map((it, i) => `${i + 1}. 📱 *${it.numDest}* → *${it.valorSaldo} MT*`).join('\n');
+                        addLog(`💳 [FORNECIMENTO .enviarsaldo] ${items.length} envio(s) de saldo despachado(s).`);
+                        await sock.sendMessage(senderJid, {
+                            text: `💳 *ENVIO MANUAL DE SALDO (${items.length})!*\n━━━━━━━━━━━━━━━━━━━\n${resumo}\n\n⏳ A enviar para a Porta 8777...`
+                        }, { quoted: msg });
+                        if (orderDispatchCallback) {
+                            for (const it of items) {
+                                const orderId = _nextFornOrderId('FORN-SALDO');
+                                orderDispatchCallback({ orderId, numero: it.numDest, quantidade: it.valorSaldo, modo: 'saldo', tipo: 'saldo', input_val: String(it.valorSaldo), porta_obrigatoria: 8777, permite_retry: true, isFornecimento: true, jid: senderJid });
+                            }
+                        }
+                        continue;
+                    }
+                    await sock.sendMessage(senderJid, { text: '💡 *Formato:* `.enviarsaldo [número] [MT]` (aceita várias linhas)\n_Exemplo:_ `.enviarsaldo 841234567 100`' }, { quoted: msg });
                     continue;
                 }
 
@@ -1141,6 +1563,20 @@ async function startWhatsApp(orderCallback, db = null) {
 
                 // ── CARTEIRA / SAQUE DE DEPÓSITOS (MEGAS OU SALDO) ─────────
                 const cmdClean = textLower.replace(/^[.!/]+/, '').trim();
+                if (['ranking', 'meuranking', 'verranking'].includes(cmdClean)) {
+                    let groupTitle = null;
+                    if (senderJid.endsWith('@g.us')) {
+                        try {
+                            const meta = await sock.groupMetadata(senderJid);
+                            groupTitle = meta && meta.subject ? meta.subject : null;
+                        } catch (_) {}
+                    }
+                    const cs = require('./customer_services');
+                    await sock.sendMessage(senderJid, {
+                        text: cs.formatarMensagemRanking('fornecimento', senderJid, buyerDigits || buyerJid, groupTitle)
+                    }, { quoted: msg });
+                    continue;
+                }
                 if (['carteira', 'meusaldo', 'meu saldo', 'deposito', 'depósito', 'saldo carteira', 'minha carteira'].includes(cmdClean)) {
                     const sal = getWalletBalance(senderJid);
                     await sock.sendMessage(senderJid, {
@@ -1151,6 +1587,109 @@ async function startWhatsApp(orderCallback, db = null) {
                               `• *Saldo / Crédito:*\n  \`saldo 84XXXXXXX 500\`\n` +
                               `_(Substitua pelo número e pela quantidade desejada)_`
                     }, { quoted: msg });
+                    continue;
+                }
+
+                // Saque em massa da Carteira (várias linhas de megas/saldo numa única mensagem)
+                const rawCmdLines = textLower.split(/\r?\n/).map(l => l.replace(/^[.!/]+/, '').trim()).filter(Boolean);
+                if (rawCmdLines.length >= 2 && rawCmdLines.every(l => /^(?:sacar\s+)?(?:megas|internet|dados|saldo|credito|cr[eé]dito)\s+(?:\+?258)?(8[2-7]\d{7})(?:\s+(\d+(?:[.,]\d+)?)\s*(gb|g|mb|m)?)?$/i.test(l))) {
+                    const cfgNow = loadLiveBotConfig();
+                    const tabInt = cfgNow.TABELAS_FORNECIMENTO_INTERNET || {};
+                    const entriesInt = Object.entries(tabInt)
+                        .map(([p, o]) => ({ preco: Number(p), pkg: o, mb: Number(o.quantidade_mb || o.quantidade || 0) }))
+                        .filter(e => e.preco > 0 && e.mb > 0)
+                        .sort((a, b) => a.mb - b.mb);
+                    const tabSal = cfgNow.TABELAS_FORNECIMENTO || {};
+                    const entriesSal = Object.entries(tabSal)
+                        .map(([p, o]) => ({ preco: Number(p), pkg: o, qtdSaldo: Number(o.quantidade || o.quantidade_mb || p) }))
+                        .filter(e => e.preco > 0)
+                        .sort((a, b) => b.preco - a.preco);
+
+                    const parsedItems = [];
+                    let invalidLine = null;
+                    for (const line of rawCmdLines) {
+                        const mM = line.match(/^(?:sacar\s+)?(?:megas|internet|dados)\s+(?:\+?258)?(8[2-7]\d{7})(?:\s+(\d+(?:[.,]\d+)?)\s*(gb|g|mb|m)?)?$/i);
+                        if (mM) {
+                            const numDest = mM[1];
+                            const qtdRaw = mM[2] ? parseFloat(mM[2].replace(',', '.')) : 10;
+                            const unit = (mM[3] || (qtdRaw >= 100 ? 'mb' : 'gb')).toLowerCase();
+                            const reqMb = unit.startsWith('g') ? Math.round(qtdRaw * 1024) : Math.round(qtdRaw);
+                            let chosen = entriesInt.find(e => Math.abs(e.mb - reqMb) <= 50);
+                            if (!chosen && reqMb >= 10240 && entriesInt.length > 0) {
+                                const base10 = entriesInt.find(e => e.mb >= 10240) || entriesInt[0];
+                                const mult = reqMb / base10.mb;
+                                if (Number.isInteger(mult) && mult >= 1) {
+                                    chosen = { preco: Math.round(base10.preco * mult), mb: reqMb, pkg: { nome: `${(reqMb / 1024).toFixed(0)}.0 GB Fornecimento`, quantidade_mb: reqMb, tipo: 'fornecimento' } };
+                                }
+                            }
+                            if (!chosen) { invalidLine = line; break; }
+                            parsedItems.push({ kind: 'megas', numDest, preco: chosen.preco, qtd: chosen.mb, pkg: chosen.pkg });
+                            continue;
+                        }
+                        const sM = line.match(/^(?:sacar\s+)?(?:saldo|credito|cr[eé]dito)\s+(?:\+?258)?(8[2-7]\d{7})(?:\s+(\d+))?$/i);
+                        if (sM) {
+                            const numDest = sM[1];
+                            const qtdPedida = sM[2] ? parseInt(sM[2], 10) : null;
+                            const chosen = qtdPedida ? entriesSal.find(e => e.qtdSaldo === qtdPedida || e.preco === qtdPedida) : entriesSal[entriesSal.length - 1];
+                            if (!chosen) { invalidLine = line; break; }
+                            parsedItems.push({ kind: 'saldo', numDest, preco: chosen.preco, qtd: chosen.qtdSaldo, pkg: chosen.pkg });
+                        }
+                    }
+
+                    if (invalidLine || parsedItems.length === 0) {
+                        await sock.sendMessage(senderJid, {
+                            text: `⚠️ Não encontrei pacote válido na tabela para a linha:\n\`${invalidLine || rawCmdLines[0]}\`\nEnvie \`menu\` ou \`saldo\` para ver os pacotes disponíveis.`
+                        }, { quoted: msg });
+                        continue;
+                    }
+
+                    const totalCusto = parsedItems.reduce((acc, it) => acc + it.preco, 0);
+                    const saldoAtual = getWalletBalance(senderJid);
+                    if (saldoAtual < totalCusto) {
+                        const falta = Math.round((totalCusto - saldoAtual) * 100) / 100;
+                        await sock.sendMessage(senderJid, {
+                            text: `❌ *SALDO INSUFICIENTE PARA LOTE (${parsedItems.length} pedidos)!*\n\n` +
+                                  `💵 *Custo Total:* *${totalCusto} MT*\n` +
+                                  `💰 *Seu Saldo:* *${saldoAtual} MT*\n` +
+                                  `📉 *Faltam:* *${falta} MT*`
+                        }, { quoted: msg });
+                        continue;
+                    }
+
+                    const novoSaldo = debitWallet(senderJid, totalCusto);
+                    const resumo = parsedItems.map((it, i) => `${i + 1}. 📱 *${it.numDest}* → *${it.pkg.nome}* (${it.preco} MT)`).join('\n');
+                    addLog(`🏦 [CARTEIRA LOTE] ${senderJid.split('@')[0]} | ${parsedItems.length} pedidos | -${totalCusto}MT | Restante: ${novoSaldo}MT`);
+
+                    await sock.sendMessage(senderJid, {
+                        text: `✅ *LOTE DA CARTEIRA CONFIRMADO (${parsedItems.length} ENVIOS)!*\n━━━━━━━━━━━━━━━━━━\n` +
+                              `${resumo}\n\n` +
+                              `💳 *Total Debitado:* *${totalCusto} MT*\n` +
+                              `🏦 *Saldo Restante:* *${novoSaldo} MT*\n` +
+                              `⏳ *Estado:* Enfileirado para processamento sequencial!`
+                    }, { quoted: msg });
+
+                    if (orderDispatchCallback) {
+                        for (const it of parsedItems) {
+                            const oid = _nextFornOrderId(it.kind === 'saldo' ? 'FORN-SALDOCART' : 'FORN-CART');
+                            orderDispatchCallback({
+                                orderId: oid,
+                                type: it.kind === 'saldo' ? 'saldo' : 'fornecimento',
+                                txnId: oid,
+                                valor: it.preco,
+                                pkg: it.pkg,
+                                numero: it.numDest,
+                                quantidade: it.qtd,
+                                modo: it.kind === 'saldo' ? 'saldo' : 'diario',
+                                tipo: it.kind === 'saldo' ? 'saldo' : 'fornecimento',
+                                porta_obrigatoria: it.kind === 'saldo' ? 8777 : undefined,
+                                isFornecimento: true,
+                                senderJid: buyerJid,
+                                senderName: buyerName,
+                                jid: senderJid,
+                                raw: text
+                            });
+                        }
+                    }
                     continue;
                 }
 
@@ -1215,7 +1754,7 @@ async function startWhatsApp(orderCallback, db = null) {
                     }
 
                     const novoSaldo = debitWallet(senderJid, chosen.preco);
-                    const orderId = `FORN-CART-${Date.now()}`;
+                    const orderId = _nextFornOrderId('FORN-CART');
                     addLog(`🏦 [CARTEIRA SAQUE MEGAS] ${senderJid.split('@')[0]} | -${chosen.preco}MT -> ${chosen.pkg.nome} p/ ${numDest} | Restante: ${novoSaldo}MT`);
 
                     await sock.sendMessage(senderJid, {
@@ -1239,7 +1778,8 @@ async function startWhatsApp(orderCallback, db = null) {
                             modo: 'diario',
                             tipo: 'fornecimento',
                             isFornecimento: true,
-                            senderJid,
+                            senderJid: buyerJid,
+                            senderName: buyerName,
                             jid: senderJid,
                             raw: text
                         });
@@ -1288,7 +1828,7 @@ async function startWhatsApp(orderCallback, db = null) {
                     }
 
                     const novoSaldo = debitWallet(senderJid, chosen.preco);
-                    const orderId = `FORN-SALDOCART-${Date.now()}`;
+                    const orderId = _nextFornOrderId('FORN-SALDOCART');
                     addLog(`🏦 [CARTEIRA SAQUE SALDO] ${senderJid.split('@')[0]} | -${chosen.preco}MT -> ${chosen.pkg.nome} p/ ${numDest} | Restante: ${novoSaldo}MT`);
 
                     await sock.sendMessage(senderJid, {
@@ -1313,7 +1853,8 @@ async function startWhatsApp(orderCallback, db = null) {
                             tipo: 'saldo',
                             porta_obrigatoria: 8777,
                             isFornecimento: true,
-                            senderJid,
+                            senderJid: buyerJid,
+                            senderName: buyerName,
                             jid: senderJid,
                             raw: text
                         });
@@ -1348,7 +1889,8 @@ async function startWhatsApp(orderCallback, db = null) {
                                 tipo: pendingPhoneEntry.tipoFornec,
                                 porta_obrigatoria: pendingPhoneEntry.tipoFornec === 'saldo' ? 8777 : undefined,
                                 isFornecimento: true,
-                                senderJid,
+                                senderJid: buyerJid,
+                                senderName: buyerName,
                                 jid: senderJid,
                                 raw: text
                             });
@@ -1575,6 +2117,8 @@ async function startWhatsApp(orderCallback, db = null) {
                                         tipo: 'fornecimento',
                                         isFornecimento: true,
                                         valor: Math.round(valorTotal / multiDest.length),
+                                        senderJid: buyerJid,
+                                        senderName: buyerName,
                                         jid: senderJid
                                     });
                                 }
@@ -1637,7 +2181,8 @@ async function startWhatsApp(orderCallback, db = null) {
                             tipo: tipoFornec,
                             porta_obrigatoria: tipoFornec === 'saldo' ? 8777 : undefined,
                             isFornecimento: true,
-                            senderJid,
+                            senderJid: buyerJid,
+                            senderName: buyerName,
                             jid: senderJid,
                             raw: text
                         });

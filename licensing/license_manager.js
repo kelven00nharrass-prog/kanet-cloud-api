@@ -10,7 +10,7 @@
 const fs   = require('fs');
 const path = require('path');
 const { v4: uuidv4 } = require('uuid');
-const { getPackage, isValidPackage } = require('./packages');
+const { getPackage, isValidPackage, resolvePackageId, packageHasMode } = require('./packages');
 
 const DB_PATH = path.join(__dirname, 'data', 'licenses.json');
 let firestoreDb = null;
@@ -158,24 +158,32 @@ function createLicense(opts) {
     throw new Error(`Pacote inválido: ${packageId}`);
   }
 
-  const pkg = getPackage(packageId);
+  const resolvedPkgId = resolvePackageId(packageId);
+  const pkg = getPackage(resolvedPkgId);
   const db  = readDB();
   const { numericId, licenseId } = nextLicenseId(db);
 
   const now    = new Date();
   const expiry = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
+  const billingCycle = durationDays <= 7 ? 'weekly' : 'monthly';
+  const todayStr = new Date(now.getTime() + 2 * 3600 * 1000).toISOString().slice(0, 10);
 
   const license = {
     licenseId,
     numericId,
     ownerName,
     ownerPhone,
-    packageId,
+    packageId: resolvedPkgId,
     packageName: pkg.name,
+    billingCycle,
     status: 'active',          // active | expired | suspended | trial
     startDate:  now.toISOString(),
     expiryDate: expiry.toISOString(),
     durationDays,
+    salesThisCycle: 0,
+    salesToday: 0,
+    salesDate: todayStr,
+    pendingUpgradePackageId: null,
     masterToken: generateToken(licenseId),
     masterNumbers: masterNumbers.map(m => ({
       number:      m.number,
@@ -250,11 +258,18 @@ function renewLicense(licenseId, durationDays = 30) {
     : new Date(lic.expiryDate);
 
   const newExpiry = new Date(base.getTime() + durationDays * 24 * 60 * 60 * 1000);
+  const nextPkgId = lic.pendingUpgradePackageId ? resolvePackageId(lic.pendingUpgradePackageId) : resolvePackageId(lic.packageId);
+  const nextPkg = getPackage(nextPkgId);
 
   return updateLicense(licenseId, {
     status:     'active',
     expiryDate: newExpiry.toISOString(),
-    durationDays
+    durationDays,
+    billingCycle: durationDays <= 7 ? 'weekly' : 'monthly',
+    packageId: nextPkg ? nextPkg.id : lic.packageId,
+    packageName: nextPkg ? nextPkg.name : lic.packageName,
+    salesThisCycle: 0,
+    pendingUpgradePackageId: null
   });
 }
 
@@ -393,6 +408,92 @@ function unregisterWhatsappSession(licenseId, sessionId) {
   return updateLicense(licenseId, { whatsappSessions: sessions });
 }
 
+// ─── LIMITES, VENDAS & MODOS POR PLANO ────────────────────────────────────────
+
+function getLimites(licenseId) {
+  const lic = getLicenseById(licenseId);
+  const pkg = lic ? getPackage(lic.packageId) : null;
+  if (!pkg) {
+    return {
+      pacote: 'start',
+      grupos_max: 1,
+      whatsapps_max: 1,
+      tabelas_max: 1,
+      pacotes_por_tabela_max: 32,
+      vendas_ciclo_max: 1800,
+      vendas_dia_max: 120,
+      modes: ['diarios']
+    };
+  }
+  const isWeekly = lic.billingCycle === 'weekly' || Number(lic.durationDays) <= 7;
+  const maxWa = pkg.maxWhatsapps === -1 ? 9999 : pkg.maxWhatsapps;
+  const maxGrpPerWa = pkg.maxGroupsPerWhatsapp === -1 ? 9999 : pkg.maxGroupsPerWhatsapp;
+  const maxPhones = (pkg.maxPhones === -1 || pkg.maxPhones === undefined) ? 9999 : pkg.maxPhones;
+  return {
+    pacote: pkg.id,
+    pacoteNome: pkg.name,
+    billingCycle: isWeekly ? 'weekly' : 'monthly',
+    celulares_max: maxPhones,
+    grupos_max: maxGrpPerWa === 9999 ? 9999 : maxWa * maxGrpPerWa,
+    grupos_por_numero_max: maxGrpPerWa,
+    whatsapps_max: maxWa,
+    tabelas_max: pkg.maxTables === -1 ? 9999 : pkg.maxTables,
+    pacotes_por_tabela_max: pkg.maxPackagesPerTable === -1 ? 9999 : pkg.maxPackagesPerTable,
+    vendas_ciclo_max: isWeekly ? pkg.salesLimitWeek : pkg.salesLimitMonth,
+    vendas_dia_max: pkg.salesLimitDay,
+    modes: pkg.modes || ['diarios']
+  };
+}
+
+function checkGroupLimit(licenseId, currentGroupsCount) {
+  const lim = getLimites(licenseId);
+  const allowed = currentGroupsCount < lim.grupos_max;
+  return {
+    allowed,
+    current: currentGroupsCount,
+    max: lim.grupos_max,
+    pacote: lim.pacoteNome || lim.pacote
+  };
+}
+
+function hasMode(licenseId, modeId) {
+  const lic = getLicenseById(licenseId);
+  if (!lic) return false;
+  return packageHasMode(lic.packageId, modeId);
+}
+
+/**
+ * Regista uma venda no ciclo/dia da licença.
+ * Nunca pára uma venda: se ultrapassar o limite do plano, agenda upgrade automático para o ciclo seguinte.
+ */
+function recordLicenseSale(licenseId) {
+  const lic = getLicenseById(licenseId);
+  if (!lic) return null;
+  const pkg = getPackage(lic.packageId);
+  if (!pkg) return null;
+
+  const todayStr = new Date(Date.now() + 2 * 3600 * 1000).toISOString().slice(0, 10);
+  const salesToday = (lic.salesDate === todayStr ? Number(lic.salesToday || 0) : 0) + 1;
+  const salesThisCycle = Number(lic.salesThisCycle || 0) + 1;
+  const isWeekly = lic.billingCycle === 'weekly' || Number(lic.durationDays) <= 7;
+  const cycleLimit = isWeekly ? pkg.salesLimitWeek : pkg.salesLimitMonth;
+  const dayLimit = pkg.salesLimitDay;
+
+  let pendingUpgradePackageId = lic.pendingUpgradePackageId || null;
+  if (!pendingUpgradePackageId && pkg.nextPackageId) {
+    if ((cycleLimit > 0 && salesThisCycle > cycleLimit) || (dayLimit > 0 && salesToday > dayLimit)) {
+      pendingUpgradePackageId = pkg.nextPackageId;
+    }
+  }
+
+  return updateLicense(licenseId, {
+    salesToday,
+    salesThisCycle,
+    salesDate: todayStr,
+    pendingUpgradePackageId
+  });
+}
+
 // ─── ESTATÍSTICAS ────────────────────────────────────────────────────────────
 
 function getStats() {
@@ -405,10 +506,12 @@ function getStats() {
     expired:   all.filter(l => l.status === 'expired' || new Date(l.expiryDate) <= now).length,
     suspended: all.filter(l => l.status === 'suspended').length,
     byPackage: {
-      revendedor_basico: all.filter(l => l.packageId === 'revendedor_basico').length,
-      revendedor_pro:    all.filter(l => l.packageId === 'revendedor_pro').length,
-      fornecedor:        all.filter(l => l.packageId === 'fornecedor').length,
-      full:              all.filter(l => l.packageId === 'full').length
+      start:      all.filter(l => resolvePackageId(l.packageId) === 'start').length,
+      essencial:  all.filter(l => resolvePackageId(l.packageId) === 'essencial').length,
+      avancado:   all.filter(l => resolvePackageId(l.packageId) === 'avancado').length,
+      turbo:      all.filter(l => resolvePackageId(l.packageId) === 'turbo').length,
+      fornecedor: all.filter(l => resolvePackageId(l.packageId) === 'fornecedor').length,
+      ilimitado:  all.filter(l => resolvePackageId(l.packageId) === 'ilimitado').length
     },
     revenueMonthly: all
       .filter(l => l.status === 'active')
@@ -437,6 +540,10 @@ module.exports = {
   updateMasterPermissions,
   registerWhatsappSession,
   unregisterWhatsappSession,
+  getLimites,
+  checkGroupLimit,
+  hasMode,
+  recordLicenseSale,
   getStats,
   initFirestore,
   _getFirestoreDb: () => firestoreDb

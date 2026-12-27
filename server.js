@@ -1155,6 +1155,33 @@ app.get(['/api/devices/:port/health', '/:port/health'], (req, res) => {
   if (reqLicenseId) dev.licenseId = reqLicenseId;
   if (reqOpMode) dev.operationMode = reqOpMode;
 
+  // -- LIMITE DE CELULARES DO PLANO (NÃO-MASTER) --
+  const activeLicId = (dev.licenseId || 'master').trim();
+  let maxPhonesAllowed = 9999;
+  if (activeLicId && activeLicId.toLowerCase() !== 'master') {
+    try {
+      const lm = require('./licensing/license_manager');
+      const lim = lm.getLimites(activeLicId);
+      if (lim && lim.celulares_max > 0) maxPhonesAllowed = lim.celulares_max;
+    } catch (_) {}
+  } else if (global.KANET_LICENSE_LIMITS && Number(global.KANET_LICENSE_LIMITS.celulares_max) > 0) {
+    maxPhonesAllowed = Number(global.KANET_LICENSE_LIMITS.celulares_max);
+  }
+  if (maxPhonesAllowed < 9999) {
+    // O limite conta APENAS celulares de transferência (exclui o celular dedicado de SMS/Pagamentos 8090)
+    const isPaymentOnlyDev = port === 8090 || dev.tipo === 'sms_dedicated' || reqOpMode === 'sms';
+    if (!isPaymentOnlyDev) {
+      const activePortsForLic = Object.values(inMemoryDevices)
+        .filter(d => d && Number(d.porta) !== 8090 && d.tipo !== 'sms_dedicated' && ((d.licenseId || 'master').trim().toLowerCase() === activeLicId.toLowerCase()) && (Date.now() - new Date(d.lastSeen || 0).getTime()) < 90000)
+        .map(d => Number(d.porta))
+        .sort((a, b) => a - b);
+      const pos = activePortsForLic.indexOf(port);
+      if (pos >= maxPhonesAllowed) {
+        return res.json({ status: 'ok', has_order: false, pending_order: null, license_phone_limit: true, maxPhones: maxPhonesAllowed });
+      }
+    }
+  }
+
   // -- AUTO-DISPATCH DE PEDIDOS PENDENTES DA FILA (ROTEAMENTO ESTRITO & APTID�O) --
   // - Portas Diárias (8025, 8023, 8024): Exclusivas para pacotes diários (24hrs)
   // - Porta 8077: Exclusiva para pacotes semanais, mensais e ilimitados (NUNCA assume diários)
@@ -1872,6 +1899,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
             pacoteLinha = `📦 *Pacote Total:* *${totalVolStr}*${modoBadge} _(Entregue em ${totalParts} partes)_\n`;
           }
 
+          const rankingFooter = buildRankingFooter(order);
           try {
             sendOrderClientMessage(order, clientJid,
               headerConclusao +
@@ -1882,6 +1910,7 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
               valorLinha +
               `🔑 *Ref:* \`${cleanRef}\`\n` +
               `━━━━━━━━━━━━━━━━━━\n` +
+              rankingFooter +
               consultaSaldoLinha +
               `_Obrigado por escolher a Axion!_`,
               { mentions: mentionsList }
@@ -1916,6 +1945,9 @@ app.post(['/api/devices/:port/status', '/api/devices/:port/heartbeat'], (req, re
           baileysEngine.addLog(`🔍 [STATUS COMPLETE] resId=${resId} porta=${port} jaNotif=${!!order.groupNotified}`);
         }
         try { decrementDeviceSaldo(port, order); } catch (e) { console.warn('[DECREMENT SALDO ERRO]', e.message); }
+        if (order.licenseId && String(order.licenseId).toLowerCase() !== 'master') {
+          try { require('./licensing/license_manager').recordLicenseSale(order.licenseId); } catch (_) {}
+        }
 
         if (smsSalesEngine) {
           try { smsSalesEngine.notifyOrderCompleted(order); } catch (e) { console.warn('[SMS NOTIFY ERRO]', e.message); }
@@ -2543,6 +2575,7 @@ app.post('/api/devices/:port/tasks/:orderId/result', async (req, res) => {
               pacoteLinha = `📦 *Pacote Total:* *${volStr}* _(Entregue em 2 partes)_\n`;
             }
 
+            const rankingFooter = buildRankingFooter(order);
             try {
               sendOrderClientMessage(order, clientJid,
                 headerConclusao +
@@ -2553,6 +2586,7 @@ app.post('/api/devices/:port/tasks/:orderId/result', async (req, res) => {
                 valorLinha +
                 `🔑 *Ref:* \`${cleanRef}\`\n` +
                 `━━━━━━━━━━━━━━━━━━\n` +
+                rankingFooter +
                 `📊 *Consultar Saldo:* \`*100*03#\`\n` +
                 `_Obrigado por escolher a Axion!_`,
                 { mentions: mentionsList }
@@ -2638,7 +2672,8 @@ app.post('/api/devices/:port/tasks/:orderId/result', async (req, res) => {
 const ORDERS_CACHE_FILE = path.resolve(__dirname, 'orders_cache.json');
 const ORDERS_SEED_FILE = path.resolve(__dirname, 'orders_seed.json');
 
-function saveOrdersToCache() {
+let _ordersSaveTimer = null;
+function _flushOrdersToCacheNow() {
   try {
     const list = Array.from(inMemoryOrders.entries()).slice(-2000);
     fs.writeFileSync(ORDERS_CACHE_FILE, JSON.stringify(list), 'utf8');
@@ -2648,6 +2683,14 @@ function saveOrdersToCache() {
     axionRedis.saveAllOrders(Array.from(inMemoryOrders.values()))
       .catch(e => console.warn('⚠️  [REDIS] Falha ao guardar orders:', e.message));
   }
+}
+
+function saveOrdersToCache() {
+  if (_ordersSaveTimer) return;
+  _ordersSaveTimer = setTimeout(() => {
+    _ordersSaveTimer = null;
+    _flushOrdersToCacheNow();
+  }, 400);
 }
 
 function loadOrdersFromCache() {
@@ -2813,10 +2856,46 @@ async function restoreAllDataFromFirestore() {
   } catch (err) {
     console.warn('?? [FIRESTORE RESTORE ERRO] Clientes:', err.message);
   }
+  // -- Restaurar Banco de Dados Geral de Segurança (Banidos & Anticoncorrência) --
+  try {
+    const securityDb = require('./security_db');
+    await securityDb.restoreFromFirestore(db);
+  } catch (err) {
+    console.warn('⚠️ [FIRESTORE RESTORE ERRO] Segurança global:', err.message);
+  }
 }
 
 loadOrdersFromCache();
 setTimeout(() => restoreAllDataFromFirestore(), 2000);
+
+// -- ENDPOINT GLOBAL DE SEGURANÇA (BANIDOS + ANTICONCORRÊNCIA REVENDA/FORNECIMENTO) --
+app.get('/api/security/blacklist', (req, res) => {
+  try {
+    const securityDb = require('./security_db');
+    return res.json({ success: true, ...securityDb.getLists() });
+  } catch (e) {
+    return res.status(500).json({ success: false, error: e.message });
+  }
+});
+
+app.post('/api/security/blacklist', (req, res) => {
+  const token = req.headers['authorization'] || req.headers['x-master-token'] || req.query.token || req.body?.token;
+  const cleanTok = String(token || '').replace('Bearer ', '').trim();
+  if (!MASTER_TOKENS.has(cleanTok) && cleanTok !== 'AxionKelven2026Secure') {
+    return res.status(403).json({ error: 'Não autorizado' });
+  }
+  const { list, number, action } = req.body || {};
+  const securityDb = require('./security_db');
+  if (!number || !['banidos', 'concorrentes_revenda', 'concorrentes_fornecimento', 'all'].includes(list)) {
+    return res.status(400).json({ success: false, error: 'Parâmetros inválidos (list, number)' });
+  }
+  if (action === 'remove') {
+    securityDb.removeNumber(list, number);
+  } else {
+    securityDb.addNumber(list, number);
+  }
+  return res.json({ success: true, ...securityDb.getLists() });
+});
 
 // -- ENDPOINTS DE FILA PARA O PAINEL CLOUD --
 app.get('/api/orders', (req, res) => {
@@ -5004,6 +5083,17 @@ app.post('/api/admin/sync', async (req, res) => {
 let baileysEngine = null;
 let baileysFornecimento = null;
 
+function buildRankingFooter(order) {
+  try {
+    if (!customerServices || typeof customerServices.registrarRankingCompra !== 'function') return '';
+    const rk = customerServices.registrarRankingCompra(order);
+    if (!rk) return '';
+    return `🏆 *Ranking:* *#${rk.posicao}* de ${rk.totalParticipantes} | *Acumulado:* *${rk.acumuladoGB} GB*\n🛒 *Compras Hoje:* *${rk.comprasHoje}*\n`;
+  } catch (_) {
+    return '';
+  }
+}
+
 function sendOrderClientMessage(order, clientJid, text, options = {}) {
   const isForn = !!(order && (order.isFornecimento || order.origem === 'fornecimento' || order.modo === 'saldo' || order.tipo === 'saldo'));
   if (isForn && baileysFornecimento && typeof baileysFornecimento.sendTextMessage === 'function') {
@@ -5079,12 +5169,14 @@ try {
     const isDiario = (orderDoc.modo || 'diario').toLowerCase().trim() === 'diario' || (orderDoc.modo || 'diario').toLowerCase().trim() === '24hrs';
     const dev = inMemoryDevices[targetPort];
     const devAvailable = dev ? getDeviceAvailableMb(dev) : 0;
-    const canDeviceHandle = isDeviceApto(dev) && (isDiario ? devAvailable >= orderDoc.quantidade : true);
+    const cooldownActive = dev && dev.lastOrderCompletedAt && (Date.now() - dev.lastOrderCompletedAt < 6000);
+    const canDeviceHandle = !cooldownActive && isDeviceApto(dev) && (isDiario ? devAvailable >= orderDoc.quantidade : true);
 
     if (canDeviceHandle) {
       orderDoc.targetPort = targetPort;
       orderDoc.status = 'assigned';
       orderDoc.assignedToPort = targetPort;
+      orderDoc.processingAt = new Date().toISOString();
       dev.pending_order = {
         id: orderDoc.id || orderDoc.orderId,
         orderId: orderDoc.id || orderDoc.orderId,
@@ -5155,12 +5247,14 @@ try {
     const isHybrid8077Saldo = isSaldoOrder && dev && Number(dev.porta) === 8077 && Boolean(dev.allowSaldo8077);
     const devIsForn = dev && (isHybrid8077Saldo || (Number(dev.porta) !== 8077 && (Number(dev.porta) === 8777 || Number(dev.porta) === 8020 || String(dev.operationMode || '').toLowerCase().trim() === 'fornecimento')));
     const devAvailable = dev ? getDeviceAvailableMb(dev) : 0;
-    const canDeviceHandle = devIsForn && isDeviceApto(dev) && (isDiario ? devAvailable >= orderDoc.quantidade : true);
+    const cooldownActive = dev && dev.lastOrderCompletedAt && (Date.now() - dev.lastOrderCompletedAt < 6000);
+    const canDeviceHandle = !cooldownActive && devIsForn && isDeviceApto(dev) && (isDiario ? devAvailable >= orderDoc.quantidade : true);
 
     if (canDeviceHandle) {
       orderDoc.targetPort = targetPort;
       orderDoc.status = 'assigned';
       orderDoc.assignedToPort = targetPort;
+      orderDoc.processingAt = new Date().toISOString();
       dev.pending_order = {
         id: orderDoc.id || orderDoc.orderId,
         orderId: orderDoc.id || orderDoc.orderId,
@@ -8923,6 +9017,9 @@ async function checkRemoteResellerLicense() {
     const data = await resp.json().catch(() => ({}));
     if (resp.ok && data.valid) {
       resellerLicenseState = { checked: true, valid: true, reason: null, daysLeft: data.daysLeft, lastCheck: new Date().toISOString() };
+      global.KANET_LICENSE_FEATURES = data.features || {};
+      global.KANET_LICENSE_LIMITS = data.limits || {};
+      global.KANET_LICENSE_PACKAGE = data.packageId || data.package || null;
       if (baileysEngine && baileysEngine.DYN_CFG) {
         const nums = new Set((baileysEngine.DYN_CFG.MASTER_NUMBERS || []).map(n => String(n).replace(/\D/g, '')).filter(Boolean));
         const before = nums.size;

@@ -25,11 +25,12 @@ const {
   activateLicense, deleteLicense, updateLicense,
   addMasterNumber, removeMasterNumber, updateMasterPermissions,
   registerWhatsappSession, unregisterWhatsappSession,
+  getLimites,
   getStats, checkLicenseValidity, updateHeartbeat
 } = require('./license_manager');
 
 const { requireMaster, requireLicense } = require('./license_middleware');
-const { listPackages } = require('./packages');
+const { listPackages, getPackage, resolvePackageId } = require('./packages');
 
 // ─── Rota de teste ───────────────────────────────────────────────────────────
 router.get('/ping', (req, res) => {
@@ -257,21 +258,32 @@ router.post('/heartbeat', requireLicense, (req, res) => {
 router.get('/verify', requireLicense, (req, res) => {
   const expiry = new Date(req.license.expiryDate);
   const msLeft = expiry - new Date();
-  const pkgId = String(req.license.packageId || 'revendedor_basico').toLowerCase();
-  const allowRevenda = pkgId === 'revendedor_basico' || pkgId === 'revendedor_pro' || pkgId === 'full';
-  const allowFornecimento = pkgId === 'fornecedor' || pkgId === 'full';
-  const maxSalesGroups = pkgId === 'revendedor_basico' ? 2 : (pkgId === 'revendedor_pro' ? 5 : -1);
+  const pkgId = resolvePackageId(req.license.packageId) || 'start';
+  const pkg = getPackage(pkgId);
+  const limites = getLimites(req.license.licenseId);
+  const modes = (pkg && Array.isArray(pkg.modes)) ? pkg.modes : ['diarios'];
+  const allowFornecimento = modes.includes('fornecimento') || pkgId === 'fornecedor' || pkgId === 'ilimitado';
+  const allowRevenda = pkgId !== 'fornecedor';
+  const maxSalesGroups = limites.grupos_max >= 9999 ? -1 : limites.grupos_max;
   res.json({
     success:       true,
     valid:         true,
     licenseId:     req.license.licenseId,
     package:       pkgId,
     packageId:     pkgId,
-    limits:        req.license.limits || {},
+    limits:        limites,
     features: {
       allowRevenda,
       allowFornecimento,
-      maxSalesGroups
+      maxSalesGroups,
+      maxPhones: limites.celulares_max >= 9999 ? -1 : limites.celulares_max,
+      maxTables: limites.tabelas_max >= 9999 ? -1 : limites.tabelas_max,
+      salesLimitCycle: limites.vendas_ciclo_max,
+      salesLimitDay: limites.vendas_dia_max,
+      modes,
+      salesThisCycle: req.license.salesThisCycle || 0,
+      salesToday: req.license.salesToday || 0,
+      pendingUpgradePackageId: req.license.pendingUpgradePackageId || null
     },
     ownerName:     req.license.ownerName || '',
     ownerPhone:    req.license.ownerPhone || '',

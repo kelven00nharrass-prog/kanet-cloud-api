@@ -155,23 +155,36 @@ const SMS_PAYMENTS_DB_PATH = path.join(__dirname, 'sms_payments_db.json');
 const AGUARDANDO_OPERADORA_DB_PATH = path.join(__dirname, 'aguardando_operadora_db.json');
 const CONCORRENTES_DB_PATH = path.join(__dirname, 'concorrentes_db.json');
 
+const securityDb = require('./security_db');
+
+function isLicenseModeAllowed(modeId) {
+    const tok = String(process.env.LICENSE_TOKEN || '').trim();
+    if (!tok || tok.toLowerCase() === 'master') return true;
+    const feat = global.KANET_LICENSE_FEATURES;
+    if (!feat || !Array.isArray(feat.modes)) return true;
+    const alias = { guardian: 'escudo', attendant: 'atendente', autopilot: 'piloto', loyalty: 'fidelidade' };
+    const m = alias[String(modeId || '').toLowerCase()] || String(modeId || '').toLowerCase();
+    return feat.modes.includes(m);
+}
+
+function getLicenseMaxTables() {
+    const tok = String(process.env.LICENSE_TOKEN || '').trim();
+    if (!tok || tok.toLowerCase() === 'master') return 9999;
+    const feat = global.KANET_LICENSE_FEATURES;
+    if (!feat || feat.maxTables === undefined || feat.maxTables === -1) return 9999;
+    return Number(feat.maxTables) || 1;
+}
 let DYN_CFG = {};
 let LOCAL_CFG = {};
-const banidosSet = new Set();
+const banidosSet = new Set(securityDb.getLists().banidos);
 
 function carregarBlacklistConcorrentes() {
-    try {
-        if (fs.existsSync(CONCORRENTES_DB_PATH)) {
-            const data = JSON.parse(fs.readFileSync(CONCORRENTES_DB_PATH, 'utf8'));
-            if (Array.isArray(data)) return new Set(data.map(n => String(n).replace(/\D/g, '')));
-        }
-    } catch (_) {}
-    return new Set();
+    return securityDb.getBlockedSetForSystem('revenda');
 }
 
 function salvarBlacklistConcorrentes(cSet) {
     try {
-        fs.writeFileSync(CONCORRENTES_DB_PATH, JSON.stringify(Array.from(cSet), null, 2), 'utf8');
+        for (const n of cSet) securityDb.addNumber('concorrentes_revenda', n);
         return true;
     } catch (_) {
         return false;
@@ -1290,36 +1303,44 @@ function gerarPainelAjudaCompleto() {
     return `✨ *𝗞𝗔𝗡𝗘𝗧 𝟮.𝟬 • 𝗣𝗔𝗡𝗘𝗟 𝗗𝗘 𝗖𝗢𝗠𝗔𝗡𝗗𝗢𝗦* ✨
 ━━━━━━━━━━━━━━━━━━━━━
 
-📊 *𝗘𝗦𝗧𝗔𝗧𝗜́𝗦𝗧𝗜𝗖𝗔𝗦 𝗘 𝗥𝗘𝗟𝗔𝗧𝗢́𝗥𝗜𝗢𝗦*
-🔹 *!hoje* / *!vendas* - Relatório diário + Crescimento das vendas
+📊 *𝗘𝗦𝗧𝗔𝗧𝗜́𝗦𝗧𝗜𝗖𝗔𝗦, 𝗟𝗨𝗖𝗥𝗢 & 𝗖𝗟𝗜𝗘𝗡𝗧𝗘𝗦*
+🔹 *!hoje* / *!vendas* - Relatório diário + crescimento
 🔹 *!amanha* - Relatório consolidado de ontem
 🔹 *!relatorio* - Relatório geral de vendas avançado
+🔹 *.lucro* / *.custogb [MT]* - Lucro líquido e custo por GB
+🔹 *.zeraracumulado* - Zera acumulado/carteira
 🔹 *.leads* - Total de clientes na base de dados
 
-⚙️ *𝗚𝗘𝗦𝗧𝗔̃𝗢 𝗗𝗢 𝗦𝗜𝗦𝗧𝗘𝗠𝗔 𝗘 𝗠𝗔𝗡𝗨𝗧𝗘𝗡𝗖̧𝗔̃𝗢*
-🔹 *.manutencao* - Ativa o modo de manutenção do bot 🛑
-🔹 *.online* - Desativa o modo de manutenção e traz o bot online 🟢
-🔹 */status* - Verifica o status operacional dos telefones e do ADB 📱
-🔹 */limpar* - Limpa a fila de transações pendentes/antigas 🧹
-🔹 */tentar [ref]* - Força o reprocessamento de uma referência pendente 🔄
+⚙️ *𝗚𝗘𝗦𝗧𝗔̃𝗢 𝗗𝗢 𝗦𝗜𝗦𝗧𝗘𝗠𝗔 𝗘 𝗖𝗘𝗟𝗨𝗟𝗔𝗥𝗘𝗦*
+🔹 *.manutencao* / *.online* - Pausa ou retoma o bot 🛑/🟢
+🔹 *.celulares* / *.diagnostico* - Saúde dos celulares/portas 📱
+🔹 */status* - Status operacional dos telefones e ADB
+🔹 *.nome [loja]* - Define o nome da loja
+🔹 */limpar* - Limpa fila de transações antigas 🧹
+🔹 */tentar [ref]* - Reprocessa uma referência pendente 🔄
 
-🛡️ *𝗦𝗘𝗚𝗨𝗥𝗔𝗡𝗖̧𝗔, 𝗚𝗥𝗨𝗣𝗢𝗦 𝗘 𝗗𝗘𝗙𝗘𝗦𝗔*
-🔹 *.banir [número]* - Bane e bloqueia um número em todos os grupos
-🔹 *.desbanir [número]* - Remove o banimento do número
-🔹 *.banidos* - Lista todos os números banidos do sistema
-🔹 *!abrir* / *!fechar* - Abre ou fecha o grupo para mensagens
-🔹 *.idgrupo* - Exibe o ID do grupo atual para whitelisting
+🔔 *𝗚𝗥𝗨𝗣𝗢𝗦 & 𝗔𝗩𝗜𝗦𝗢𝗦*
+🔹 *.setnotificacoes* / *.seterros* - Define grupo atual
+🔹 *.grupos* / *.listargrupos* / *.idgrupo* - Lista/ID de grupos
+🔹 *.aviso [mensagem]* - Comunicado em massa para clientes 📢
+🔹 *!abrir* / *!fechar* - Abre ou fecha o grupo atual
 
-📢 *𝗠𝗔𝗥𝗞𝗘𝗧𝗜𝗡𝗚, 𝗕𝗢́𝗡𝗨𝗦 𝗘 𝗔𝗦𝗦𝗜𝗡𝗔𝗧𝗨𝗥𝗔𝗦*
-🔹 *!convite* - Gera o código de indicação do cliente para bónus 🎁
-🔹 *.estudante* - Exibe a tabela promocional de estudante
+🛡️ *𝗦𝗘𝗚𝗨𝗥𝗔𝗡𝗖̧𝗔 & 𝗔𝗡𝗧𝗜-𝗖𝗢𝗡𝗖𝗢𝗥𝗥𝗘̂𝗡𝗖𝗜𝗔*
+🔹 *.banir [num]* / *.desbanir [num]* / *.banidos*
+🔹 *.addconcorrente [num]* / *.addconcorrenteforn [num]*
+🔹 *.blacklist* / *.remconcorrente [num]*
+🔹 *.verificarconcorrentes* / *.expulsarconcorrentes*
+🔹 *.ext grupos* / *.expulsarconcorrentes*
 
-💰 *𝗧𝗔𝗕𝗘𝗟𝗔 𝗘 𝗘𝗡𝗩𝗜𝗢 𝗠𝗔𝗡𝗨𝗔𝗟*
-🔹 *Menu* / *Tabela* - Abre a tabela de pacotes atualizada
-🔹 *!pagamento* - Mostra dados para M-Pesa e E-Mola
-🔹 *.addtabela* - Adiciona ou atualiza pacotes no sistema
-🔹 *.addpagamento* - Atualiza dados bancários M-Pesa/E-Mola
-🔹 *.enviar [número] [MB]* - Realiza envio manual direto de megas`;
+📲 *𝗥𝗘𝗖𝗘𝗣𝗧𝗢𝗥 𝗙𝗜𝗫𝗢, 𝗕𝗢́𝗡𝗨𝗦 & 𝗜𝗟𝗜𝗠𝗜𝗧𝗔𝗗𝗢𝗦*
+🔹 *.configurados* - Lista números com receptor fixo
+🔹 *.darbonus [num] [MB]* / *.consultarbonus [num]*
+🔹 *.ilimitados* / *.addilimitado* / *.renovarilimitado* / *.cancelarilimitado*
+
+💰 *𝗧𝗔𝗕𝗘𝗟𝗔, 𝗣𝗔𝗚𝗔𝗠𝗘𝗡𝗧𝗢 & 𝗘𝗡𝗩𝗜𝗢 𝗠𝗔𝗡𝗨𝗔𝗟*
+🔹 *Menu* / *Tabela* | *!pagamento* | *!convite* | *.estudante* | *.ranking*
+🔹 *.addtabela* | *.addpagamento*
+🔹 *.enviar [número] [MB]* - Envio manual direto de megas`;
 }
 
 // ══════════════════════════════════════════════════
@@ -2142,6 +2163,11 @@ function processarAddTabelaCompleta(corpo, targetJid = null) {
         // Se foi especificado um grupo, salvar como tabela exclusiva do grupo
         if (targetJid && String(targetJid).endsWith('@g.us')) {
             if (!DYN_CFG.TABELAS_GRUPO) DYN_CFG.TABELAS_GRUPO = {};
+            const maxTab = getLicenseMaxTables();
+            const existingGroupCount = Object.keys(DYN_CFG.TABELAS_GRUPO).length;
+            if (!DYN_CFG.TABELAS_GRUPO[targetJid] && (existingGroupCount + 1) >= maxTab) {
+                return `⛔ *LIMITE DE TABELAS DO PLANO ATINGIDO (${maxTab})!*\nO seu plano atual permite até *${maxTab}* tabela(s) no total (1 geral + ${Math.max(0, maxTab - 1)} por grupo).\n💡 Faça upgrade de plano para criar mais tabelas personalizadas.`;
+            }
             if (!DYN_CFG.TABELAS_GRUPO[targetJid]) DYN_CFG.TABELAS_GRUPO[targetJid] = { TABELAS: {} };
             if (!DYN_CFG.TABELAS_GRUPO[targetJid].TABELAS) DYN_CFG.TABELAS_GRUPO[targetJid].TABELAS = {};
 
@@ -2653,16 +2679,20 @@ async function startWhatsApp(orderCallback, db = null) {
                 if (action === 'add') {
                     addLog(`👥 [NOVO MEMBRO NO GRUPO EVENT] ${participants.length} participante(s) entraram no grupo ${id}`);
                     
-                    // 🛡️ PROTEÇÃO ANTICONCORRÊNCIA: Remover imediatamente concorrentes da blacklist
-                    const blacklist = carregarBlacklistConcorrentes();
+                    // 🛡️ PROTEÇÃO ANTICONCORRÊNCIA GLOBAL: Remover imediatamente banidos e concorrentes (Escudo Ka-Net)
                     const permitidos = [];
                     const aRemover = [];
+                    const motivosRem = [];
+                    const escudoAtivo = isLicenseModeAllowed('escudo');
 
                     for (const p of participants) {
                         const pJid = extractParticipantJid(p);
                         const num = pJid.split('@')[0].split(':')[0].replace(/\D/g, '');
-                        if (num && blacklist.has(num)) {
-                            aRemover.push(pJid.includes('@') ? pJid : `${num}@s.whatsapp.net`);
+                        const chk = escudoAtivo ? securityDb.checkBlockedForSystem(num, 'revenda') : { blocked: false };
+                        if (num && chk.blocked) {
+                            const remJid = pJid.includes('@') ? pJid : `${num}@s.whatsapp.net`;
+                            aRemover.push(remJid);
+                            motivosRem.push(`• @${String(remJid).split('@')[0].split(':')[0]} _(${chk.reason})_`);
                         } else if (pJid) {
                             permitidos.push(pJid);
                         }
@@ -2672,9 +2702,16 @@ async function startWhatsApp(orderCallback, db = null) {
                         try {
                             await sock.groupParticipantsUpdate(id, aRemover, 'remove');
                             addLog(`🚫 [ANTICONCORRÊNCIA REMOÇÃO IMEDIATA] Removido(s) do grupo ${id}: ${aRemover.join(', ')}`);
-                            console.log(`🚨 [ANTICONCORRÊNCIA] ${aRemover.length} concorrente(s) banido(s) na hora de entrar no grupo ${id}`);
+                            await sock.sendMessage(id, {
+                                text: `🚨 *PROTEÇÃO ANTICONCORRÊNCIA KA-NET*\n⚠️ Concorrente/banido detetado e removido automaticamente:\n${motivosRem.join('\n')}`,
+                                mentions: aRemover
+                            }).catch(() => {});
                         } catch (errRem) {
                             console.warn(`⚠️ [ANTICONCORRÊNCIA] Falha ao remover membro (bot é admin do grupo?):`, errRem.message);
+                            await sock.sendMessage(id, {
+                                text: `🚨 *ALERTA ANTICONCORRÊNCIA KA-NET*\n⚠️ Concorrente/banido detetado no grupo:\n${motivosRem.join('\n')}\n_Não consegui remover automaticamente — verifique se o bot é Administrador._`,
+                                mentions: aRemover
+                            }).catch(() => {});
                         }
                     }
 
@@ -2712,16 +2749,19 @@ async function startWhatsApp(orderCallback, db = null) {
                         if (stParticipants.length > 0) {
                             addLog(`👥 [NOVO MEMBRO STUB ${msg.messageStubType}] ${stParticipants.join(', ')} no grupo ${jid}`);
                             
-                            // 🛡️ FILTRAR BLACKLIST DE CONCORRENTES
-                            const blacklist = carregarBlacklistConcorrentes();
+                            // 🛡️ FILTRAR BLACKLIST GLOBAL (BANIDOS + CONCORRENTES REVENDA/FORNECIMENTO)
                             const permitidos = [];
                             const aRemover = [];
+                            const motivosRem = [];
 
                             for (const p of stParticipants) {
                                 const pJid = extractParticipantJid(p);
                                 const num = pJid.split('@')[0].split(':')[0].replace(/\D/g, '');
-                                if (num && blacklist.has(num)) {
-                                    aRemover.push(pJid.includes('@') ? pJid : `${num}@s.whatsapp.net`);
+                                const chk = securityDb.checkBlockedForSystem(num, 'revenda');
+                                if (num && chk.blocked) {
+                                    const remJid = pJid.includes('@') ? pJid : `${num}@s.whatsapp.net`;
+                                    aRemover.push(remJid);
+                                    motivosRem.push(`• @${String(remJid).split('@')[0].split(':')[0]} _(${chk.reason})_`);
                                 } else if (pJid) {
                                     permitidos.push(pJid);
                                 }
@@ -2731,6 +2771,10 @@ async function startWhatsApp(orderCallback, db = null) {
                                 try {
                                     await sock.groupParticipantsUpdate(jid, aRemover, 'remove');
                                     addLog(`🚫 [ANTICONCORRÊNCIA REMOÇÃO STUB] Removido(s) do grupo ${jid}: ${aRemover.join(', ')}`);
+                                    await sock.sendMessage(jid, {
+                                        text: `🚨 *PROTEÇÃO ANTICONCORRÊNCIA KA-NET*\n⚠️ Concorrente/banido detetado e removido automaticamente:\n${motivosRem.join('\n')}`,
+                                        mentions: aRemover
+                                    }).catch(() => {});
                                 } catch (errRem) {
                                     console.warn(`⚠️ [ANTICONCORRÊNCIA STUB] Erro ao remover:`, errRem.message);
                                 }
@@ -3954,6 +3998,10 @@ async function startWhatsApp(orderCallback, db = null) {
                         cleanCmd.startsWith('definirnumero') || cleanCmd.startsWith('setnumero');
 
                     if (ehCmdConfigurar) {
+                        if (!isLicenseModeAllowed('piloto')) {
+                            await reply('🔒 *Piloto Automático (Receptor Fixo)* está disponível a partir do plano *Ka-Net Turbo*.');
+                            continue;
+                        }
                         const rawBody = text.replace(/^[.!/#]?(configurar|configurarnumero|definirreceptor|setreceptor|receptor|definirnumero|setnumero)\s*/i, '').trim();
 
                         let pagadores = [];
@@ -4630,6 +4678,24 @@ async function startWhatsApp(orderCallback, db = null) {
                         continue;
                     }
 
+                    // ── 5.1 RANKING DO GRUPO (REVENDA) ──────────────────────
+                    if (['.ranking', '!ranking', '/ranking', 'ranking'].includes(cleanText)) {
+                        if (!isLicenseModeAllowed('fidelidade')) {
+                            await reply('🔒 *Fidelidade & Ranking* está disponível nos planos *Ka-Net Fornecedor* e *Ka-Net Ilimitado*.');
+                            continue;
+                        }
+                        let groupTitle = null;
+                        if (jid.endsWith('@g.us')) {
+                            try {
+                                const meta = await sock.groupMetadata(jid);
+                                groupTitle = meta && meta.subject ? meta.subject : null;
+                            } catch (_) {}
+                        }
+                        const reqIdent = senderNumber || (rawLidClean ? lidToPhoneMap.get(rawLidClean) : null) || jid;
+                        await reply(customerServices.formatarMensagemRanking('revenda', jid, reqIdent, groupTitle));
+                        continue;
+                    }
+
                     // ── 6. COMANDOS DE RELATÓRIO E ESTATÍSTICA (ADMIN) ──────
                     if (['!hoje', '!vendas', '.vendas', '/vendas'].includes(cleanText)) {
                         if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
@@ -5118,13 +5184,19 @@ async function startWhatsApp(orderCallback, db = null) {
                             if (mJid) rawTargetJids.add(mJid);
                         }
 
-                        const numArg = text.replace(/^[.!/]banir\s*/i, '').replace(/@\S+/g, '').replace(/\D/g, '');
+                        const extracted = await securityDb.extractTargetsFromMessage(
+                            msg,
+                            text,
+                            sock,
+                            isGrupo ? jid : null,
+                            (lid) => lidToPhoneMap.get(lid) || ''
+                        );
+                        const inlineList = extracted.numbers;
+                        const numArg = inlineList.length === 1 ? inlineList[0] : '';
                         const targetNums = new Set();
-                        if (numArg.length >= 9) {
-                            const last9 = numArg.slice(-9);
-                            targetNums.add(last9);
-                            targetNums.add(`258${last9}`);
-                            targetNums.add(numArg);
+                        for (const n of inlineList) {
+                            targetNums.add(n);
+                            if (n.length === 9) targetNums.add(`258${n}`);
                         }
 
                         if (rawTargetJids.size === 0 && targetNums.size === 0) {
@@ -5183,7 +5255,10 @@ async function startWhatsApp(orderCallback, db = null) {
                         }
 
                         for (const n of targetNums) {
-                            if (n.length >= 9) banidosSet.add(n);
+                            if (n.length >= 9) {
+                                banidosSet.add(n);
+                                securityDb.addNumber('banidos', n);
+                            }
                         }
 
                         const labelAlvo = numArg ? numArg : Array.from(jidsToRemove).map(x => String(x).split('@')[0]).join(', ');
@@ -5200,62 +5275,102 @@ async function startWhatsApp(orderCallback, db = null) {
                     }
 
                     if (cleanText.startsWith('.desbanir ') && senderIsMaster) {
-                        const num = text.replace('.desbanir', '').replace(/\D/g, '');
-                        if (num) {
-                            banidosSet.delete(num);
-                            await reply(`✅ Número *${num}* foi desbanido do sistema.`);
+                        const extracted = await securityDb.extractTargetsFromMessage(
+                            msg, text, sock, isGrupo ? jid : null, (lid) => lidToPhoneMap.get(lid) || ''
+                        );
+                        if (extracted.numbers.length === 0) {
+                            await reply('⚠️ Use *.desbanir 84xxxxxxx* ou *.desbanir @pessoa* (aceita vários).');
+                            continue;
                         }
+                        extracted.numbers.forEach(n => {
+                            banidosSet.delete(n);
+                            securityDb.removeNumber('banidos', n);
+                        });
+                        await reply(`✅ *${extracted.numbers.length}* número(s) desbanido(s) do sistema geral: ${extracted.numbers.join(', ')}`);
                         continue;
                     }
 
                     if (cleanText === '.banidos' && senderIsMaster) {
-                        const lista = Array.from(banidosSet);
-                        await reply(`🚫 *NÚMEROS BANIDOS:* ${lista.length > 0 ? lista.join(', ') : 'Nenhum'}`);
+                        const lista = securityDb.getLists().banidos;
+                        await reply(`🚫 *NÚMEROS BANIDOS (GERAL - ${lista.length}):*\n${lista.length > 0 ? lista.join(', ') : 'Nenhum'}`);
                         continue;
                     }
 
-                    // ── 8.1 GESTÃO ANTICONCORRÊNCIA NO BOT PRINCIPAL (ADMIN MASTER) ──
-                    if (cleanText === '.blacklist' || cleanText === '.concorrentes' || cleanText === '.blacklist ver') {
+                    // ── 8.1 GESTÃO ANTICONCORRÊNCIA GLOBAL (REVENDA + FORNECIMENTO) ──
+                    if (cleanText === '.blacklist' || cleanText === '.concorrentes' || cleanText === '.blacklist ver' || cleanText === '.concorrentesforn') {
                         if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
-                        const blacklist = carregarBlacklistConcorrentes();
-                        await reply(`🛡️ *BLACK LIST ANTICONCORRÊNCIA AXION*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
-                                    `📊 *Total de Concorrentes Bloqueados:* ${blacklist.size} números.\n\n` +
+                        const lists = securityDb.getLists();
+                        await reply(`🛡️ *BANCO DE DADOS GLOBAL DE SEGURANÇA KA-NET*\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
+                                    `🚫 *Banidos Gerais:* ${lists.banidos.length} número(s)\n` +
+                                    `⚔️ *Concorrentes Revenda:* ${lists.concorrentes_revenda.length} número(s)\n` +
+                                    `🏭 *Concorrentes Fornecimento:* ${lists.concorrentes_fornecimento.length} número(s)\n\n` +
                                     `💡 *Comandos disponíveis:*\n` +
-                                    `• *.blacklist add <números>* ➔ Adicionar manualmente\n` +
-                                    `• *.blacklist del <número>* ➔ Remover da blacklist\n` +
-                                    `• *.expulsarconcorrentes* ➔ Varre e expulsa da sala agora todos os concorrentes presentes neste grupo!`);
+                                    `• *.addconcorrente <números>* ➔ Anticoncorrência Revenda\n` +
+                                    `• *.addconcorrenteforn <números>* ➔ Anticoncorrência Fornecimento\n` +
+                                    `• *.blacklist del <número>* ➔ Remover das listas\n` +
+                                    `• *.verificarconcorrentes* / *.expulsarconcorrentes* ➔ Verifica e remove concorrentes/banidos do grupo!`);
+                        continue;
+                    }
+
+                    if (cleanText.startsWith('.addconcorrenteforn ') || cleanText.startsWith('.blacklist forn add ')) {
+                        if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
+                        const extracted = await securityDb.extractTargetsFromMessage(
+                            msg, text, sock, isGrupo ? jid : null, (lid) => lidToPhoneMap.get(lid) || ''
+                        );
+                        if (extracted.numbers.length === 0) {
+                            await reply('⚠️ Nenhum número ou menção detetada. Ex: *.addconcorrenteforn @pessoa 841234567*');
+                            continue;
+                        }
+                        extracted.numbers.forEach(n => securityDb.addNumber('concorrentes_fornecimento', n));
+                        await reply(`✅ *${extracted.numbers.length}* número(s) adicionado(s) à *Anticoncorrência Fornecimento*: ${extracted.numbers.join(', ')}`);
+                        continue;
+                    }
+
+                    if (cleanText.startsWith('.addconcorrente ')) {
+                        if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
+                        const extracted = await securityDb.extractTargetsFromMessage(
+                            msg, text, sock, isGrupo ? jid : null, (lid) => lidToPhoneMap.get(lid) || ''
+                        );
+                        if (extracted.numbers.length === 0) {
+                            await reply('⚠️ Nenhum número ou menção detetada. Ex: *.addconcorrente @pessoa 841234567 859876543*');
+                            continue;
+                        }
+                        extracted.numbers.forEach(n => securityDb.addNumber('concorrentes_revenda', n));
+                        await reply(`✅ *${extracted.numbers.length}* número(s) adicionado(s) à *Anticoncorrência Revenda*: ${extracted.numbers.join(', ')}`);
                         continue;
                     }
 
                     if (cleanText.startsWith('.blacklist add ') || cleanText.startsWith('.concorrente add ')) {
                         if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
-                        const numerosRaw = text.replace(/^[.!/]?(blacklist add|concorrente add)\s+/i, '');
-                        const lista = numerosRaw.split(/[,;\s]+/).map(n => n.replace(/\D/g, '')).filter(n => n.length >= 8);
-                        if (lista.length === 0) {
-                            await reply('⚠️ Nenhum número válido detectado. Exemplo: *.blacklist add 841234567, 859876543*');
+                        const extracted = await securityDb.extractTargetsFromMessage(
+                            msg, text, sock, isGrupo ? jid : null, (lid) => lidToPhoneMap.get(lid) || ''
+                        );
+                        if (extracted.numbers.length === 0) {
+                            await reply('⚠️ Nenhum número ou menção detetada. Exemplo: *.blacklist add @pessoa 841234567 859876543*');
                             continue;
                         }
-                        const blacklist = carregarBlacklistConcorrentes();
                         let count = 0;
-                        lista.forEach(n => {
-                            if (!blacklist.has(n)) { blacklist.add(n); count++; }
+                        extracted.numbers.forEach(n => {
+                            if (securityDb.addNumber('concorrentes_revenda', n)) count++;
                         });
-                        salvarBlacklistConcorrentes(blacklist);
-                        await reply(`✅ Adicionados *${count}* números à Blacklist! Total: *${blacklist.size}*.`);
+                        await reply(`✅ Adicionados *${extracted.numbers.length}* número(s) à Blacklist (${count} novos)!`);
                         continue;
                     }
 
-                    if (cleanText.startsWith('.blacklist del ') || cleanText.startsWith('.concorrente del ')) {
+                    if (cleanText.startsWith('.blacklist del ') || cleanText.startsWith('.concorrente del ') || cleanText.startsWith('.remconcorrente ')) {
                         if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
-                        const num = text.replace(/^[.!/]?(blacklist del|concorrente del)\s+/i, '').replace(/\D/g, '');
-                        const blacklist = carregarBlacklistConcorrentes();
-                        if (blacklist.has(num)) {
-                            blacklist.delete(num);
-                            salvarBlacklistConcorrentes(blacklist);
-                            await reply(`✅ Número *${num}* removido da Blacklist.`);
-                        } else {
-                            await reply(`ℹ️ O número *${num}* não constava na Blacklist.`);
+                        const extracted = await securityDb.extractTargetsFromMessage(
+                            msg, text, sock, isGrupo ? jid : null, (lid) => lidToPhoneMap.get(lid) || ''
+                        );
+                        if (extracted.numbers.length === 0) {
+                            await reply('⚠️ Indique números ou @menções para remover.');
+                            continue;
                         }
+                        let remCount = 0;
+                        extracted.numbers.forEach(n => { if (securityDb.removeNumber('all', n)) remCount++; });
+                        await reply(remCount > 0
+                            ? `✅ *${remCount}* número(s) removido(s) das listas globais: ${extracted.numbers.join(', ')}`
+                            : `ℹ️ Nenhum dos números indicados constava nas listas.`);
                         continue;
                     }
 
@@ -5309,11 +5424,13 @@ async function startWhatsApp(orderCallback, db = null) {
                     }
 
                     // VARRER E EXPULSAR CONCORRENTES DO GRUPO (NO PRIVADO OU NO GRUPO)
-                    if (cleanText === '.expulsarconcorrentes' || cleanText.startsWith('.expulsarconcorrentes ') || 
-                        cleanText === '.limpargrupoconcorrentes' || cleanText.startsWith('.limpargrupoconcorrentes ')) {
+                    if (cleanText === '.expulsarconcorrentes' || cleanText.startsWith('.expulsarconcorrentes ') ||
+                        cleanText === '.limpargrupoconcorrentes' || cleanText.startsWith('.limpargrupoconcorrentes ') ||
+                        cleanText === '.verificarconcorrentes' || cleanText.startsWith('.verificarconcorrentes ') ||
+                        cleanText === '.verificargrupo' || cleanText.startsWith('.verificargrupo ')) {
                         if (!senderIsMaster) { await reply('🚫 Restrito ao Admin.'); continue; }
 
-                        const paramGrupo = text.replace(/^[.!/]?(expulsarconcorrentes|limpargrupoconcorrentes)\s*/i, '').trim();
+                        const paramGrupo = text.replace(/^[.!/]?(expulsarconcorrentes|limpargrupoconcorrentes|verificarconcorrentes|verificargrupo)\s*/i, '').trim();
 
                         // Se digitou sem parâmetro e está no privado, executa a expulsão em TODOS os grupos administrados
                         if (!paramGrupo && !jid.endsWith('@g.us')) {
@@ -5367,9 +5484,16 @@ async function startWhatsApp(orderCallback, db = null) {
                                 continue;
                             }
 
-                            // Expulsar imediatamente
+                            // Expulsar imediatamente e mencionar os removidos
                             await sock.groupParticipantsUpdate(targetJid, aExpulsar, 'remove');
-                            await reply(`🚨 *EXPULSÃO CONCLUÍDA NO GRUPO "${targetNome}"!*\n\nForam removidos na hora com sucesso *${aExpulsar.length}* membros concorrentes.`);
+                            const tagsExp = aExpulsar.map(j => `@${String(j).split('@')[0].split(':')[0]}`).join(' ');
+                            await sock.sendMessage(targetJid, {
+                                text: `🚨 *VARREDURA ANTICONCORRÊNCIA KA-NET*\n⚠️ Concorrente(s)/banido(s) detetado(s) e removido(s) de "${targetNome}":\n${tagsExp}`,
+                                mentions: aExpulsar
+                            }).catch(() => {});
+                            if (targetJid !== jid) {
+                                await reply(`🚨 *EXPULSÃO CONCLUÍDA NO GRUPO "${targetNome}"!*\nForam removidos *${aExpulsar.length}* membros concorrentes/banidos.`);
+                            }
                         } catch (errExp) {
                             await reply(`❌ Erro ao expulsar membros do grupo "${targetNome}": ${errExp.message}\n_Verifique se o bot é Administrador do grupo._`);
                         }
@@ -6574,7 +6698,7 @@ async function startWhatsApp(orderCallback, db = null) {
                         continue;
                     }
                     if (ehSaudacaoExplicita) {
-                        if (geminiAI.isConfigured()) {
+                        if (isLicenseModeAllowed('atendente') && geminiAI.isConfigured()) {
                             const health = await getSystemHealthSummary();
                             const respIA = await geminiAI.cerebroGemini(senderNumber, cleanText, {
                                 nomeCliente,
@@ -6630,7 +6754,7 @@ async function startWhatsApp(orderCallback, db = null) {
                                 await reply(gerarMenuOriginal(jid));
                                 continue;
                             }
-                            if (geminiAI.isConfigured()) {
+                            if (isLicenseModeAllowed('atendente') && geminiAI.isConfigured()) {
                                 const promptGrupo = queryGroup || (senderIsMaster ? 'Oi Kelven' : text);
                                 const health = await getSystemHealthSummary();
                                 addLog(`🧠 [GEMINI BRAIN GRUPO] Respondendo: "${promptGrupo}" para ${senderNumber} (master=${senderIsMaster})`);

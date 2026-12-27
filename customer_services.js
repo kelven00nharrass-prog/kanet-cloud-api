@@ -2518,6 +2518,175 @@ function atualizarAssinaturaIlimitada(idOuTelefone, campos = {}) {
     return sub;
 }
 
+// ── 7. RANKING POR SISTEMA (REVENDA / FORNECIMENTO) E POR GRUPO ─────────────
+const RANKING_DB_FILE = path.resolve(__dirname, 'ranking_db.json');
+const rankingScopes = new Map(); // scopeKey -> { users: { [userKey]: { userKey, nome, acumuladoMT, totalCompras, comprasHoje, ultimaData } }, processedIds: [] }
+
+function _getMzTodayStr() {
+    return new Date(Date.now() + 2 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+function _loadRankingDb() {
+    try {
+        if (fs.existsSync(RANKING_DB_FILE)) {
+            const raw = JSON.parse(fs.readFileSync(RANKING_DB_FILE, 'utf8'));
+            for (const [k, v] of Object.entries(raw || {})) {
+                if (v && typeof v === 'object') rankingScopes.set(k, v);
+            }
+        }
+    } catch (_) {}
+}
+_loadRankingDb();
+
+function _saveRankingDb(scopeKey = null) {
+    try {
+        fs.writeFileSync(RANKING_DB_FILE, JSON.stringify(Object.fromEntries(rankingScopes.entries()), null, 2), 'utf8');
+    } catch (_) {}
+    if (scopeKey && rankingScopes.has(scopeKey)) {
+        salvarNoFirestore('ranking_scopes', encodeURIComponent(scopeKey), rankingScopes.get(scopeKey));
+    }
+}
+
+function _maskPhoneShort(p) {
+    const d = String(p || '').replace(/\D/g, '');
+    if (d.length >= 9) return `${d.slice(0, 3)}•••${d.slice(-3)}`;
+    return d || 'Cliente';
+}
+
+function _resolveRankingUserKey(ident) {
+    if (!ident) return '';
+    const norm = resolverTelefoneDeIdentificador(ident) || normalizarTelefone(ident);
+    if (norm) return norm;
+    return String(ident).split('@')[0].split(':')[0].replace(/\D/g, '');
+}
+
+function _getRankingScopeInfo(order) {
+    const idStr = String((order && (order.orderId || order.id)) || '');
+    const sistema = (order && (order.isFornecimento || order.origem === 'fornecimento' || idStr.startsWith('FORN-')))
+        ? 'fornecimento'
+        : 'revenda';
+    const jidStr = String((order && order.jid) || '');
+    const groupJid = jidStr.endsWith('@g.us') ? jidStr : 'privado';
+    return { sistema, groupJid, scopeKey: `${sistema}:${groupJid}` };
+}
+
+function _sortRankingUsers(scopeObj) {
+    const hoje = _getMzTodayStr();
+    return Object.values((scopeObj && scopeObj.users) || {})
+        .map(u => {
+            const rawGb = u.acumuladoGB !== undefined ? Number(u.acumuladoGB || 0) : 0;
+            return {
+                ...u,
+                comprasHoje: u.ultimaData === hoje ? Number(u.comprasHoje || 0) : 0,
+                acumuladoGB: Math.round(rawGb * 100) / 100
+            };
+        })
+        .sort((a, b) => (b.acumuladoGB - a.acumuladoGB) || (b.totalCompras - a.totalCompras));
+}
+
+function registrarRankingCompra(order) {
+    if (!order) return null;
+    const { sistema, groupJid, scopeKey } = _getRankingScopeInfo(order);
+    // Comprador é SEMPRE quem faz a compra (nunca o destinatário `order.numero`)
+    const jidFallback = (order.jid && !String(order.jid).endsWith('@g.us')) ? order.jid : '';
+    const rawIdent = order.senderPhone || order.senderNumber || order.sender || order.senderJid || order.cliente_solicitante || jidFallback;
+    const userKey = _resolveRankingUserKey(rawIdent);
+    if (!userKey) return null;
+
+    const scope = rankingScopes.get(scopeKey) || { users: {}, processedIds: [] };
+    if (!scope.users) scope.users = {};
+    if (!Array.isArray(scope.processedIds)) scope.processedIds = [];
+
+    const baseId = String(order.parentOrderId || order.orderId || order.id || '').replace(/-P\d+$/, '');
+    const hoje = _getMzTodayStr();
+    const modoLower = String(order.modo || '').toLowerCase().trim();
+    const isSaldo = modoLower === 'saldo' || modoLower === 'credito' || order.tipo === 'saldo';
+    const totalMb = isSaldo ? 0 : Math.max(0, Number(order.splitTotalMb || order.quantidade || 0));
+    const gb = totalMb / 1024;
+
+    if (!baseId || !scope.processedIds.includes(baseId)) {
+        if (baseId) {
+            scope.processedIds.push(baseId);
+            if (scope.processedIds.length > 500) scope.processedIds.shift();
+        }
+        const u = scope.users[userKey] || {
+            userKey,
+            nome: '',
+            acumuladoGB: 0,
+            totalCompras: 0,
+            comprasHoje: 0,
+            ultimaData: hoje
+        };
+        if (order.senderName && String(order.senderName).trim() && !/^\d+$/.test(String(order.senderName).trim())) {
+            u.nome = String(order.senderName).trim().slice(0, 24);
+        }
+        u.acumuladoGB = Math.round((Number(u.acumuladoGB || 0) + gb) * 100) / 100;
+        u.totalCompras = Number(u.totalCompras || 0) + 1;
+        u.comprasHoje = (u.ultimaData === hoje ? Number(u.comprasHoje || 0) : 0) + 1;
+        u.ultimaData = hoje;
+        scope.users[userKey] = u;
+        rankingScopes.set(scopeKey, scope);
+        _saveRankingDb(scopeKey);
+    }
+
+    const sorted = _sortRankingUsers(scope);
+    const idx = sorted.findIndex(x => x.userKey === userKey);
+    const me = idx >= 0 ? sorted[idx] : null;
+    if (!me) return null;
+
+    return {
+        sistema,
+        groupJid,
+        scopeKey,
+        posicao: idx + 1,
+        totalParticipantes: sorted.length,
+        acumuladoGB: me.acumuladoGB,
+        comprasHoje: me.comprasHoje,
+        totalCompras: me.totalCompras
+    };
+}
+
+function obterRankingGrupo(sistema = 'revenda', chatJid = 'privado', requesterIdent = null) {
+    const sis = String(sistema || 'revenda').toLowerCase() === 'fornecimento' ? 'fornecimento' : 'revenda';
+    const grp = (chatJid && String(chatJid).endsWith('@g.us')) ? String(chatJid) : 'privado';
+    const scopeKey = `${sis}:${grp}`;
+    const scope = rankingScopes.get(scopeKey);
+    const lista = _sortRankingUsers(scope);
+    const reqKey = _resolveRankingUserKey(requesterIdent);
+    const meuIdx = reqKey ? lista.findIndex(x => x.userKey === reqKey) : -1;
+    return {
+        sistema: sis,
+        scopeKey,
+        lista,
+        meuResumo: meuIdx >= 0 ? { ...lista[meuIdx], posicao: meuIdx + 1 } : null
+    };
+}
+
+function formatarMensagemRanking(sistema = 'revenda', chatJid = 'privado', requesterIdent = null, groupTitle = null) {
+    const { sistema: sis, lista, meuResumo } = obterRankingGrupo(sistema, chatJid, requesterIdent);
+    const tituloSis = sis === 'fornecimento' ? 'FORNECIMENTO' : 'REVENDA';
+    const localLabel = (chatJid && String(chatJid).endsWith('@g.us'))
+        ? (groupTitle ? `Grupo: ${groupTitle}` : 'Ranking deste Grupo')
+        : 'Atendimento Privado';
+
+    if (!lista || lista.length === 0) {
+        return `🏆 *RANKING ${tituloSis}*\n📍 _${localLabel}_\n━━━━━━━━━━━━━━━━━━\nAinda não há compras concluídas registadas neste ranking.`;
+    }
+
+    const medals = ['🥇', '🥈', '🥉'];
+    const linhas = lista.map((u, i) => {
+        const badge = medals[i] || `*#${i + 1}*`;
+        const label = u.nome ? `${u.nome} (${_maskPhoneShort(u.userKey)})` : _maskPhoneShort(u.userKey);
+        return `${badge} ${label} — *${u.acumuladoGB} GB* _(${u.comprasHoje} hoje)_`;
+    });
+
+    let msg = `🏆 *RANKING COMPLETO • ${tituloSis}*\n📍 _${localLabel}_\n━━━━━━━━━━━━━━━━━━\n${linhas.join('\n')}`;
+    if (meuResumo) {
+        msg += `\n━━━━━━━━━━━━━━━━━━\n👤 *A tua posição:* *#${meuResumo.posicao}* de ${lista.length} | *Acumulado:* *${meuResumo.acumuladoGB} GB* | *Hoje:* *${meuResumo.comprasHoje}*`;
+    }
+    return msg;
+}
+
 module.exports = {
     initCustomerServices,
     normalizarTelefone,
@@ -2559,6 +2728,10 @@ module.exports = {
     sacarBonus,
     // Multi-Destino
     parseMultiDestino,
+    // Ranking por Sistema e Grupo
+    registrarRankingCompra,
+    obterRankingGrupo,
+    formatarMensagemRanking,
     // Pacotes Ilimitados & Notificações de Renovação (30 dias)
     cadastrarOuRenovarAssinaturaIlimitada,
     obterAssinaturaIlimitadaAtiva,
