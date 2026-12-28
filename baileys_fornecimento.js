@@ -597,8 +597,9 @@ async function startWhatsApp(orderCallback, db = null) {
                     reconnectAttempts++;
                     setTimeout(() => startWhatsApp(orderDispatchCallback, firestoreDbInstance), delay);
                 } else {
-                    addLog('🔒 [FORNECIMENTO] Sessão encerrada (Logout). Limpando dados locais.');
+                    addLog('🔒 [FORNECIMENTO] Sessão encerrada (Logout). A limpar credenciais e gerar novo QR Code...');
                     connectedUser = null;
+                    setTimeout(() => resetSession(firestoreDbInstance), 2000);
                 }
             } else if (connection === 'open') {
                 isConnecting = false;

@@ -374,6 +374,10 @@ async function startWhatsApp(db = null) {
                     reconnectAttempts++;
                     const delay = Math.min(reconnectAttempts * 3000, 20000);
                     setTimeout(() => startWhatsApp(firestoreDbInstance), delay);
+                } else {
+                    addLog('🔒 [ANTICONCORRÊNCIA] Sessão encerrada (Logout). A limpar credenciais e gerar novo QR Code...');
+                    connectedUser = null;
+                    setTimeout(() => resetSession(firestoreDbInstance), 2000);
                 }
             } else if (connection === 'open') {
                 connectionStatus = 'connected';
