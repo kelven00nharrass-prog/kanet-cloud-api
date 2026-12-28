@@ -2740,6 +2740,20 @@ async function restoreAllDataFromFirestore() {
         const orderData = doc.data();
         const orderId = orderData.orderId || orderData.id || doc.id;
         if (orderId) {
+          // Nunca reprocessar pedidos antigos (ex: PLAN-FASEADO / PLAN-RENOVAVEL antigos) que ficaram pending/assigned no Firestore
+          const st = String(orderData.status || '').toLowerCase();
+          if (['pending', 'assigned', 'processing'].includes(st)) {
+            const refTs = orderData.createdAt ? new Date(orderData.createdAt).getTime() : 0;
+            const idTsMatch = String(orderId).match(/-(17\d{11})/);
+            const idTs = idTsMatch ? Number(idTsMatch[1]) : 0;
+            const effectiveTs = refTs || idTs;
+            const ageMs = effectiveTs ? (Date.now() - effectiveTs) : Infinity;
+            if (ageMs > 2 * 60 * 60 * 1000) {
+              orderData.status = 'expired';
+              orderData.erro = 'Expirado automaticamente ao restaurar (pedido antigo)';
+              db.collection('orders').doc(doc.id).set({ status: 'expired', erro: orderData.erro }, { merge: true }).catch(() => {});
+            }
+          }
           if (!inMemoryOrders.has(orderId)) {
             inMemoryOrders.set(orderId, orderData);
             count++;
