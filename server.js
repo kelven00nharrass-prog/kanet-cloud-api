@@ -3334,7 +3334,7 @@ async function loadMergedIncomingPayments(limitCount = 500) {
   return Array.from(mapAll.values()).filter(isIncomingOperatorPayment);
 }
 
-let _lastFbOrdersFetchMs = 0;
+let _lastFbOrdersFetchMs = Date.now();
 async function loadMergedOrders(startMs = 0, limitCount = 500) {
   const orderMap = new Map();
   inMemoryOrders.forEach((v, k) => {
@@ -3348,23 +3348,13 @@ async function loadMergedOrders(startMs = 0, limitCount = 500) {
   );
   if (needFb) {
     _lastFbOrdersFetchMs = nowMs;
-    try {
-      let query = db.collection('orders').orderBy('createdAt', 'desc');
-      if (startMs > 0) {
-        query = query.where('createdAt', '>=', new Date(startMs).toISOString());
-      }
-      const snap = await query.limit(Math.min(limitCount, 500)).get();
-      snap.docs.forEach(doc => {
-        const d = doc.data();
-        const id = d.orderId || d.id || doc.id;
-        if (id && !orderMap.has(id)) {
-          orderMap.set(id, d);
-          inMemoryOrders.set(id, d);
-        }
-      });
-    } catch (_) {
+    const fetchFb = async () => {
       try {
-        const snap = await db.collection('orders').orderBy('createdAt', 'desc').limit(Math.min(limitCount, 500)).get();
+        let query = db.collection('orders').orderBy('createdAt', 'desc');
+        if (startMs > 0) {
+          query = query.where('createdAt', '>=', new Date(startMs).toISOString());
+        }
+        const snap = await query.limit(Math.min(limitCount, 500)).get();
         snap.docs.forEach(doc => {
           const d = doc.data();
           const id = d.orderId || d.id || doc.id;
@@ -3373,9 +3363,26 @@ async function loadMergedOrders(startMs = 0, limitCount = 500) {
             inMemoryOrders.set(id, d);
           }
         });
-      } catch (e2) {
-        console.warn('⚠️ [FIREBASE] Falha ao consultar ordens:', e2.message);
+      } catch (_) {
+        try {
+          const snap = await db.collection('orders').orderBy('createdAt', 'desc').limit(Math.min(limitCount, 500)).get();
+          snap.docs.forEach(doc => {
+            const d = doc.data();
+            const id = d.orderId || d.id || doc.id;
+            if (id && !orderMap.has(id)) {
+              orderMap.set(id, d);
+              inMemoryOrders.set(id, d);
+            }
+          });
+        } catch (e2) {
+          console.warn('⚠️ [FIREBASE] Falha ao consultar ordens:', e2.message);
+        }
       }
+    };
+    if (inMemoryOrders.size === 0) {
+      await fetchFb();
+    } else {
+      fetchFb().catch(() => {});
     }
   }
   return Array.from(orderMap.values());
