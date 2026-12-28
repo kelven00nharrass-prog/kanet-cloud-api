@@ -5088,7 +5088,13 @@ function buildRankingFooter(order) {
     if (!customerServices || typeof customerServices.registrarRankingCompra !== 'function') return '';
     const rk = customerServices.registrarRankingCompra(order);
     if (!rk) return '';
-    return `🏆 *Ranking:* *#${rk.posicao}* de ${rk.totalParticipantes} | *Acumulado:* *${rk.acumuladoGB} GB*\n🛒 *Compras Hoje:* *${rk.comprasHoje}*\n`;
+    return (
+      `🏆 *SEU RANKING NESTE GRUPO*\n` +
+      `▫️ Posição: *#${rk.posicao}º* de ${rk.totalParticipantes} participante(s)\n` +
+      `▫️ Total acumulado: *${rk.acumuladoGB} GB*\n` +
+      `▫️ Compras hoje: *${rk.comprasHoje}* _(Envie *.ranking* para ver o pódio)_\n` +
+      `━━━━━━━━━━━━━━━━━━\n`
+    );
   } catch (_) {
     return '';
   }

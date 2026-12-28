@@ -2670,19 +2670,38 @@ function formatarMensagemRanking(sistema = 'revenda', chatJid = 'privado', reque
         : 'Atendimento Privado';
 
     if (!lista || lista.length === 0) {
-        return `🏆 *RANKING ${tituloSis}*\n📍 _${localLabel}_\n━━━━━━━━━━━━━━━━━━\nAinda não há compras concluídas registadas neste ranking.`;
+        return (
+            `╭━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
+            `  🏆 *RANKING ${tituloSis}*\n` +
+            `╰━━━━━━━━━━━━━━━━━━━━━━━╯\n` +
+            `📍 _${localLabel}_\n\n` +
+            `Ainda não há compras concluídas registadas neste ranking.`
+        );
     }
 
     const medals = ['🥇', '🥈', '🥉'];
     const linhas = lista.map((u, i) => {
-        const badge = medals[i] || `*#${i + 1}*`;
+        const badge = medals[i] || `*${i + 1}º*`;
         const label = u.nome ? `${u.nome} (${_maskPhoneShort(u.userKey)})` : _maskPhoneShort(u.userKey);
-        return `${badge} ${label} — *${u.acumuladoGB} GB* _(${u.comprasHoje} hoje)_`;
+        const comprasTxt = `${u.comprasHoje} ${u.comprasHoje === 1 ? 'compra' : 'compras'} hoje`;
+        return `${badge} *${label}*\n     📦 *${u.acumuladoGB} GB* acumulados  •  🛒 _${comprasTxt}_`;
     });
 
-    let msg = `🏆 *RANKING COMPLETO • ${tituloSis}*\n📍 _${localLabel}_\n━━━━━━━━━━━━━━━━━━\n${linhas.join('\n')}`;
+    let msg =
+        `╭━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
+        `  🏆 *RANKING DO GRUPO • ${tituloSis}*\n` +
+        `╰━━━━━━━━━━━━━━━━━━━━━━━╯\n` +
+        `📍 _${localLabel}_\n\n` +
+        `${linhas.join('\n\n')}`;
+
     if (meuResumo) {
-        msg += `\n━━━━━━━━━━━━━━━━━━\n👤 *A tua posição:* *#${meuResumo.posicao}* de ${lista.length} | *Acumulado:* *${meuResumo.acumuladoGB} GB* | *Hoje:* *${meuResumo.comprasHoje}*`;
+        const minhasHoje = `${meuResumo.comprasHoje} ${meuResumo.comprasHoje === 1 ? 'compra' : 'compras'}`;
+        msg +=
+            `\n\n━━━━━━━━━━━━━━━━━━\n` +
+            `👤 *A SUA POSIÇÃO ATUAL*\n` +
+            `▫️ Lugar: *#${meuResumo.posicao}º* de ${lista.length}\n` +
+            `▫️ Total acumulado: *${meuResumo.acumuladoGB} GB*\n` +
+            `▫️ Compras hoje: *${minhasHoje}*`;
     }
     return msg;
 }

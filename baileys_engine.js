@@ -1072,23 +1072,12 @@ function gerarMenuOriginal(jid = null) {
         }
     }
 
-    out += `💳 *FORMAS DE PAGAMENTO:*\n`;
-    out += `▫️ *M-Pesa:* \`${mpesa_num}\` (${mpesa_name})\n`;
-    out += `▫️ *e-Mola:* \`${emola_num}\` (${emola_name})\n`;
-    if (getPaymentDetails().bim_num) {
-        const { bim_num, bim_name } = getPaymentDetails();
-        out += `🏦 *BIM (Millennium BIM):* \`${bim_num}\`${bim_name ? ` (${bim_name})` : ''}\n`;
-        out += `⚠️ _Pagamentos via BIM: após transferir, envie o comprovativo e informe o administrador._\n`;
-    }
-    out += `\n`;
+    out += `⚡ *COMO COMPRAR:*\n`;
+    out += `1️⃣ Escolha o pacote acima.\n`;
+    out += `2️⃣ Envie *!pagamento* para ver as contas M-Pesa / e-Mola.\n`;
+    out += `3️⃣ Envie o comprovativo com o *número de destino na última linha*.\n\n`;
 
-    out += `⚡ *COMO ATIVAR AUTOMATICAMENTE:*\n`;
-    out += `1️⃣ Pague o valor do pacote desejado.\n`;
-    out += `2️⃣ Envie o comprovativo aqui.\n`;
-    out += `3️⃣ Coloque o *número de destino na última linha*.\n\n`;
-
-    out += `📞 *Precisa de ajuda ou suporte?*\n`;
-    out += `Envie *Suporte* ou ligue para: *${supportNum}*\n`;
+    out += `📞 *Precisa de ajuda?* Envie *Suporte* ou ligue: *${supportNum}*\n`;
     out += `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
 
     return out;
@@ -1192,7 +1181,6 @@ function gerarMensagemBoasVindas(nomeCliente, senderNumber = null, jid = null, r
 }
 
 function gerarMensagemBoasVindasGrupo(groupName, participantJids) {
-    const { mpesa_num, mpesa_name, emola_num, emola_name } = getPaymentDetails();
     const { supportNum, sysName } = getSuporteDetails();
     const mentions = Array.isArray(participantJids) ? participantJids : [participantJids];
 
@@ -1213,25 +1201,22 @@ function gerarMensagemBoasVindasGrupo(groupName, participantJids) {
     return {
         text:
             `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
-            `  🎉 *BEM-VINDO(A) AO GRUPO!* 🇲🇿\n` +
+            `  ✨ *BEM-VINDO(A) À ${sysName.toUpperCase()}!* 🇲🇿\n` +
             `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
-            `Olá ${mentionsText || 'Novo Membro'}! ${saudacao}! ✨\n` +
-            `Seja muito bem-vindo(a) ao *${groupName || sysName}*! 🚀\n\n` +
-            `Aqui você adquire megas e gigas da Vodacom com recarga *100% automática*, rápida e aos melhores preços de Moçambique:\n\n` +
-            `📌 *COMO COMPRAR O SEU PACOTE:\n` +
-            `1️⃣ Digite *Menu* aqui no grupo ou no meu privado para consultar todos os pacotes e preços.\n` +
-            `2️⃣ Faça a transferência para uma das contas oficiais:\n` +
-            `   🔴 *M-Pesa:* \`${mpesa_num}\` (${mpesa_name})\n` +
-            `   🟡 *e-Mola:* \`${emola_num}\` (${emola_name})\n` +
-            `3️⃣ Cole o SMS do comprovativo aqui ou no privado com o seu *número Vodacom* (ex: 84XXXXXXX).\n\n` +
-            `⚡ *Os megas entram em segundos após o envio do comprovativo!*\n\n` +
-            `💡 *OUTROS COMANDOS ÚTEIS:\n` +
-            `• *Menu* ➔ Ver preços\n` +
-            `• *Pagamento* ➔ Ver contas bancárias\n` +
-            `• *.configurar* ➔ Ativar recarga automática sem comprovativo\n` +
-            `• *.txenecar* ➔ Crédito de megas para clientes fiéis\n` +
-            `• *Suporte* ➔ Falar com atendimento humano (${supportNum})\n\n` +
-            `Desejamos uma ótima estadia e excelente navegação! 🌐🤝`,
+            `Olá ${mentionsText || 'Novo Membro'}! ${saudacao}! 👋\n` +
+            `É um prazer receber-te em *${groupName || sysName}*! 🚀\n` +
+            `Aqui compras Megas e Gigas com *entrega 100% automática*, rápida e disponível *24h por dia*.\n\n` +
+            `📲 *COMO COMPRAR EM 3 PASSOS:*\n` +
+            `1️⃣ Envie *Tabela* para ver os pacotes disponíveis.\n` +
+            `2️⃣ Envie *!pagamento* para ver as contas M-Pesa e e-Mola.\n` +
+            `3️⃣ Transfira e envie o comprovativo aqui com o *número Vodacom* na última linha.\n\n` +
+            `📩 *Sem internet?* Pode comprar por SMS enviando o comprovativo para *856268811*!\n\n` +
+            `💡 *ATALHOS ÚTEIS:*\n` +
+            `• *.configurar* ➔ Receber megas direto sem enviar comprovativo\n` +
+            `• *.ranking* ➔ Ver o pódio de compradores do grupo 🏆\n` +
+            `• *.txenecar* ➔ Pedir crédito de megas (clientes fiéis)\n` +
+            `• *Suporte* ➔ Falar com a equipa (${supportNum})\n\n` +
+            `Boas compras e excelente navegação! 🌐⚡`,
         mentions: finalMentions
     };
 }

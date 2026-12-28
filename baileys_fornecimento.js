@@ -450,11 +450,7 @@ function getMenuFornecimento() {
            `╭─────────────────────────────╮\n` +
            `${internetBlock}` +
            `╰─────────────────────────────╯\n\n` +
-           `${pagBlock}` +
-           `⚡ *COMO COMPRAR*\n` +
-           `1️⃣ Transfira o valor exato do pacote.\n` +
-           `2️⃣ Envie o comprovativo aqui para ativação automática.\n\n` +
-           `💡 _Para saldo/crédito, envie *Saldo*. Para pagamentos, envie *Pagamento*._\n` +
+           `💡 _Para ver as contas de pagamento, envie *Pagamento*. Para saldo, envie *Saldo*._\n` +
            `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
 }
 
@@ -489,11 +485,7 @@ function getMenuSaldoFornecimento() {
            `╭─────────────────────────────╮\n` +
            `${saldoBlock}` +
            `╰─────────────────────────────╯\n\n` +
-           `${pagBlock}` +
-           `⚡ *COMO COMPRAR*\n` +
-           `1️⃣ Transfira o valor exato da tabela.\n` +
-           `2️⃣ Envie o comprovativo aqui para entrega automática.\n\n` +
-           `💡 _Para internet, envie *Tabela*._\n` +
+           `💡 _Para ver as contas de pagamento, envie *Pagamento*. Para internet, envie *Tabela*._\n` +
            `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`;
 }
 
