@@ -3655,41 +3655,7 @@ async function loadMergedIncomingPayments(limitCount = 2000) {
   return Array.from(mapAll.values()).filter(isIncomingOperatorPayment);
 }
 
-async function loadMergedOrders(startMs = 0, limitCount = 2500) {
-  const orderMap = new Map();
-  inMemoryOrders.forEach((v, k) => {
-    const id = v.orderId || v.id || k;
-    if (id) orderMap.set(id, v);
-  });
-  if (db) {
-    try {
-      let query = db.collection('orders').orderBy('createdAt', 'desc');
-      if (startMs > 0) {
-        query = query.where('createdAt', '>=', new Date(startMs).toISOString());
-      }
-      const snap = await query.limit(limitCount).get();
-      snap.docs.forEach(doc => {
-        const d = doc.data();
-        const id = d.orderId || d.id || doc.id;
-        if (id && !orderMap.has(id)) {
-          orderMap.set(id, d);
-        }
-      });
-    } catch (_) {
-      try {
-        const snap = await db.collection('orders').orderBy('createdAt', 'desc').limit(limitCount).get();
-        snap.docs.forEach(doc => {
-          const d = doc.data();
-          const id = d.orderId || d.id || doc.id;
-          if (id && !orderMap.has(id)) orderMap.set(id, d);
-        });
-      } catch (e2) {
-        console.warn('⚠️ [FIREBASE] Falha ao consultar ordens:', e2.message);
-      }
-    }
-  }
-  return Array.from(orderMap.values());
-}
+// (loadMergedOrders unificada na linha ~3338 com cache em memória de 10 min)
 
 function calculateFinancialMetrics(completedList, custos) {
   const { custoGb, custoSaldo1000 } = custos || getSystemCosts();
@@ -7829,27 +7795,55 @@ const DEFAULT_PLANOS_ESPECIAIS = {
   "890":  { nome: "📆 30GB Faseado Mensal",    tipo: "faseado_mensal", total: 30720, inicial: 1024,  diaria: 1024 }
 };
 
-function getPlanosEspeciaisConfig() {
+function getPlanosEspeciaisConfig(groupJid = null) {
   let planos = {};
+  let cfg = null;
   try {
     const p1 = path.join(__dirname, 'bot_config.js');
     if (fs.existsSync(p1)) {
       delete require.cache[require.resolve(p1)];
-      const c1 = require(p1);
-      if (c1 && c1.PLANOS_ESPECIAIS) planos = { ...c1.PLANOS_ESPECIAIS };
+      cfg = require(p1);
+      if (cfg && cfg.PLANOS_ESPECIAIS) planos = { ...cfg.PLANOS_ESPECIAIS };
     }
   } catch(e) { console.warn('?? [CONFIG] Falha ao carregar PLANOS_ESPECIAIS de ./bot_config.js:', e.message); }
-  if (Object.keys(planos).length === 0) {
+  if (!cfg) {
     try {
       const p2 = path.resolve(__dirname, '..', 'bot_config.js');
       if (fs.existsSync(p2)) {
         delete require.cache[require.resolve(p2)];
-        const c2 = require(p2);
-        if (c2 && c2.PLANOS_ESPECIAIS) planos = { ...c2.PLANOS_ESPECIAIS };
+        cfg = require(p2);
+        if (cfg && cfg.PLANOS_ESPECIAIS) planos = { ...cfg.PLANOS_ESPECIAIS };
       }
     } catch(e) { console.warn('?? [CONFIG] Falha ao carregar PLANOS_ESPECIAIS de ../bot_config.js:', e.message); }
   }
-  return Object.keys(planos).length > 0 ? planos : DEFAULT_PLANOS_ESPECIAIS;
+  const base = Object.keys(planos).length > 0 ? { ...planos } : { ...DEFAULT_PLANOS_ESPECIAIS };
+  // Incluir pacotes de 2 dias (1 atualização) e 3 dias (2 atualizações) da tabela geral e do grupo
+  const appendMultiDia = (tabs) => {
+    if (!tabs) return;
+    for (const cat of ['2dias', '3dias']) {
+      if (tabs[cat]) {
+        const diasRenov = cat === '2dias' ? 1 : 2;
+        for (const [k, pkg] of Object.entries(tabs[cat])) {
+          const ini = pkg.inicial || pkg.quantidade_mb || pkg.quantidade || 1024;
+          const dia = pkg.diaria || 100;
+          base[k] = {
+            nome: pkg.nome || `${ini}MB (${cat})`,
+            tipo: cat,
+            inicial: ini,
+            diaria: dia,
+            total: pkg.total || (ini + dia * diasRenov)
+          };
+        }
+      }
+    }
+  };
+  if (cfg && cfg.TABELAS) appendMultiDia(cfg.TABELAS);
+  if (groupJid && cfg && cfg.TABELAS_GRUPO && cfg.TABELAS_GRUPO[groupJid]) {
+    const grp = cfg.TABELAS_GRUPO[groupJid];
+    appendMultiDia(grp.TABELAS || grp);
+    if (grp.PLANOS_ESPECIAIS) Object.assign(base, grp.PLANOS_ESPECIAIS);
+  }
+  return base;
 }
 
 // -- Persist�ncia --------------------------------------------------------------
@@ -8008,7 +8002,7 @@ function handleSpecialPlanIfApplicable(orderDoc) {
     return false;
   }
   const val = Number(orderDoc.valor) || Number(orderDoc.valor_pago);
-  const planos = getPlanosEspeciaisConfig();
+  const planos = getPlanosEspeciaisConfig(orderDoc.jid);
   const vKey = val ? String(Math.round(val)) : null;
 
   let plano = vKey ? planos[vKey] : null;
@@ -8017,7 +8011,13 @@ function handleSpecialPlanIfApplicable(orderDoc) {
   if (!plano) {
     const modoLower = String(orderDoc.modo || '').toLowerCase();
     const pkgLower = String(orderDoc.package_name || '').toLowerCase();
-    if (modoLower === 'faseado' || pkgLower.includes('faseado')) {
+    if (modoLower === '2dias' || pkgLower.includes('2 dias') || pkgLower.includes('2dias')) {
+      const matchKey = Object.keys(planos).find(k => planos[k].tipo === '2dias');
+      if (matchKey) plano = planos[matchKey];
+    } else if (modoLower === '3dias' || pkgLower.includes('3 dias') || pkgLower.includes('3dias') || pkgLower.includes('72h')) {
+      const matchKey = Object.keys(planos).find(k => planos[k].tipo === '3dias');
+      if (matchKey) plano = planos[matchKey];
+    } else if (modoLower === 'faseado' || pkgLower.includes('faseado')) {
       const matchKey = Object.keys(planos).find(k => planos[k].tipo === 'faseado' && (orderDoc.quantidade >= planos[k].total * 0.8));
       if (matchKey) plano = planos[matchKey];
     } else if (modoLower.includes('renov') || pkgLower.includes('renov')) {
@@ -8026,15 +8026,22 @@ function handleSpecialPlanIfApplicable(orderDoc) {
     }
   }
 
-  if (plano && (plano.tipo === 'renovacao' || plano.tipo === 'renovavel' || plano.tipo === 'faseado' || plano.tipo === 'faseado_mensal')) {
+  if (plano && (plano.tipo === 'renovacao' || plano.tipo === 'renovavel' || plano.tipo === '2dias' || plano.tipo === '3dias' || plano.tipo === 'faseado' || plano.tipo === 'faseado_mensal')) {
     orderDoc.isSpecialPlanHandled = true;
     const tipo = (plano.tipo === 'renovacao' || plano.tipo === 'renovavel') ? 'renovavel'
+               : plano.tipo === '2dias' ? '2dias'
+               : plano.tipo === '3dias' ? '3dias'
                : plano.tipo === 'faseado_mensal' ? 'faseado_mensal'
                : 'faseado';
     const mbInicial = plano.inicial || 1024;
-    const mbDiaria  = plano.diaria  || 1024;
-    const totalMb   = plano.total   || (mbInicial + (mbDiaria * (tipo === 'renovavel' ? 7 : 4)));
-    const labelTipo = tipo === 'faseado_mensal' ? 'Faseado Mensal' : tipo === 'faseado' ? 'Faseado' : 'Renovável';
+    const mbDiaria  = plano.diaria  || (tipo === 'faseado' || tipo === 'faseado_mensal' ? 1024 : 100);
+    const numRenovs = tipo === '2dias' ? 1 : tipo === '3dias' ? 2 : tipo === 'renovavel' ? 7 : 4;
+    const totalMb   = plano.total   || (mbInicial + (mbDiaria * numRenovs));
+    const labelTipo = tipo === '2dias' ? '2 Dias (24h)'
+                    : tipo === '3dias' ? '3 Dias (72h)'
+                    : tipo === 'faseado_mensal' ? 'Faseado Mensal'
+                    : tipo === 'faseado' ? 'Faseado'
+                    : 'Renovável';
 
     // ?? CRÍTICO: Todos os planos especiais enviam a Fase 1 como pacote DIÁRIO normal
     // pelas portas diárias disponíveis (8023, 8025, etc.)
@@ -8090,19 +8097,18 @@ function handleSpecialPlanIfApplicable(orderDoc) {
           `• Você receberá uma notificação aqui no WhatsApp a cada fase entregue!\n\n` +
           `📞 *Dúvidas ou Suporte:* Responda a esta mensagem ou envie *Suporte*.`
         : `╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
-          `  ⚡ *PLANO RENOVÁVEL ACTIVADO!* 🚀\n` +
+          `  ⚡ *PLANO ${labelTipo.toUpperCase()} ACTIVADO!* 🚀\n` +
           `╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
           `Olá! Muito obrigado pela sua preferência. O seu plano *${plano.nome}* foi configurado com sucesso:\n\n` +
           `1️⃣ *Carga Inicial (Hoje):* *${(mbInicial/1024).toFixed(1)} GB* (Acaba de ser enviado para a sua linha!)\n` +
-          `📦 *Renovações Diárias:* *${plan.entregas_diarias_total} dias de ${mbDiaria} MB/dia*\n` +
+          `📦 *Atualizações Automáticas:* *${plan.entregas_diarias_total} ${plan.entregas_diarias_total === 1 ? 'atualização' : 'atualizações'} de ${mbDiaria} MB*\n` +
           `⏰ *Próximo Envio:* *Amanhã às ${horaProx}*\n` +
           `📲 *Destino:* *${orderDoc.numero}*\n` +
           `📊 *Total Contratado:* *${(totalMb/1024).toFixed(1)} GB*\n\n` +
-          `💡 *Como funciona o Plano Renovável?\n` +
+          `💡 *Como funciona?\n` +
           `• Enviamos hoje a sua carga principal de ${(mbInicial/1024).toFixed(1)} GB.\n` +
-          `• Durante os próximos 7 dias, o sistema transfere *${mbDiaria} MB diários* cerca de 1 hora antes de expirar para renovar e acumular a validade do seu saldo.\n` +
-          `• Assim, os seus dados duram a semana toda sem expirar!\n` +
-          `• Você receberá uma notificação aqui no WhatsApp a cada renovação diária!\n\n` +
+          `• Nos próximos *${plan.entregas_diarias_total} ${plan.entregas_diarias_total === 1 ? 'dia' : 'dias'}*, o sistema transfere *${mbDiaria} MB* cerca de 1 hora antes de expirar para renovar e acumular a validade do seu saldo.\n` +
+          `• Você receberá uma notificação aqui no WhatsApp a cada atualização!\n\n` +
           `📞 *Dúvidas ou Suporte:* Responda a esta mensagem ou envie *Suporte*.`;
 
       baileysEngine.enviarMensagemTexto(clientJid, msgTexto).catch(() => {});

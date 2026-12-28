@@ -335,7 +335,7 @@ function carregarConfigs() {
         console.warn('⚠️ [CONFIG] Erro ao carregar BOT_CONFIG:', e.message);
     }
 
-    if (!DYN_CFG.TABELAS) DYN_CFG.TABELAS = { '24hrs': {}, 'semanal': {}, 'mensal': {}, 'ilimitado': {}, 'saldo': {} };
+    if (!DYN_CFG.TABELAS) DYN_CFG.TABELAS = { '24hrs': {}, '2dias': {}, '3dias': {}, 'semanal': {}, 'mensal': {}, 'ilimitado': {}, 'saldo': {} };
     if (!DYN_CFG.PLANOS_ESPECIAIS) DYN_CFG.PLANOS_ESPECIAIS = {};
     if (!DYN_CFG.GRUPOS_FECHADOS) DYN_CFG.GRUPOS_FECHADOS = [];
     if (!DYN_CFG.TABELAS_GRUPO) DYN_CFG.TABELAS_GRUPO = {};
@@ -960,6 +960,50 @@ function gerarMenuOriginal(jid = null) {
         out += `╰─────────────────────────────╯\n\n`;
     }
 
+    // 2 DIAS (24H) — 1 atualização no dia seguinte
+    if (_tabelas['2dias'] && Object.keys(_tabelas['2dias']).length > 0) {
+        out += `📆 *PACOTES 2 DIAS (24H)*\n`;
+        out += `╭─────────────────────────────╮\n`;
+        const bestByVol = new Map();
+        for (const [pStr, pkg] of Object.entries(_tabelas['2dias'])) {
+            const preco = Number(pStr);
+            const mb = pkg.quantidade_mb || pkg.quantidade || 0;
+            if (!mb) continue;
+            if (!bestByVol.has(mb) || preco < bestByVol.get(mb).preco) {
+                bestByVol.set(mb, { preco, pkg });
+            }
+        }
+        const sorted = Array.from(bestByVol.entries()).sort((a, b) => a[0] - b[0]);
+        for (const [mb, item] of sorted) {
+            const sz = _fmtSize(mb);
+            const pad = ' '.repeat(Math.max(1, 6 - sz.length));
+            out += `│ 🔹 *${sz}*${pad}➔ *${item.preco} MT*\n`;
+        }
+        out += `╰─────────────────────────────╯\n\n`;
+    }
+
+    // 3 DIAS (72H) — 2 atualizações
+    if (_tabelas['3dias'] && Object.keys(_tabelas['3dias']).length > 0) {
+        out += `📆 *PACOTES 3 DIAS (72H)*\n`;
+        out += `╭─────────────────────────────╮\n`;
+        const bestByVol = new Map();
+        for (const [pStr, pkg] of Object.entries(_tabelas['3dias'])) {
+            const preco = Number(pStr);
+            const mb = pkg.quantidade_mb || pkg.quantidade || 0;
+            if (!mb) continue;
+            if (!bestByVol.has(mb) || preco < bestByVol.get(mb).preco) {
+                bestByVol.set(mb, { preco, pkg });
+            }
+        }
+        const sorted = Array.from(bestByVol.entries()).sort((a, b) => a[0] - b[0]);
+        for (const [mb, item] of sorted) {
+            const sz = _fmtSize(mb);
+            const pad = ' '.repeat(Math.max(1, 6 - sz.length));
+            out += `│ 🔹 *${sz}*${pad}➔ *${item.preco} MT*\n`;
+        }
+        out += `╰─────────────────────────────╯\n\n`;
+    }
+
     // SEMANAIS (7 DIAS)
     if (_tabelas['semanal'] && Object.keys(_tabelas['semanal']).length > 0) {
         out += `📅 *PACOTES SEMANAIS (7 DIAS)*\n`;
@@ -1004,10 +1048,13 @@ function gerarMenuOriginal(jid = null) {
         out += `╰─────────────────────────────╯\n\n`;
     }
 
-    // PLANOS ESPECIAIS — separar em 3 categorias: Semanal Renovavel, Faseado e Faseado Mensal
-    const especiaisRenovaveis = Object.entries(_especiais).filter(([, v]) => v.tipo === 'renovavel' || v.tipo === 'renovacao');
-    const especiaisFaseados = Object.entries(_especiais).filter(([, v]) => v.tipo === 'faseado');
-    const especiaisMensal = Object.entries(_especiais).filter(([, v]) => v.tipo === 'faseado_mensal');
+    // PLANOS ESPECIAIS — Semanal Renovável e Planos Faseados (Faseado Mensal Interativo removido da tabela)
+    const especiaisGrupo = (jid && String(jid).endsWith('@g.us') && DYN_CFG.TABELAS_GRUPO && DYN_CFG.TABELAS_GRUPO[jid] && DYN_CFG.TABELAS_GRUPO[jid].PLANOS_ESPECIAIS)
+        ? DYN_CFG.TABELAS_GRUPO[jid].PLANOS_ESPECIAIS
+        : null;
+    const especiaisFonte = (especiaisGrupo && Object.keys(especiaisGrupo).length > 0) ? especiaisGrupo : _especiais;
+    const especiaisRenovaveis = Object.entries(especiaisFonte).filter(([, v]) => v.tipo === 'renovavel' || v.tipo === 'renovacao');
+    const especiaisFaseados = Object.entries(especiaisFonte).filter(([, v]) => v.tipo === 'faseado');
 
     if (especiaisRenovaveis.length > 0) {
         out += `♻️ *SEMANAL RENOVÁVEL (7 DIAS)*\n`;
@@ -1026,22 +1073,6 @@ function gerarMenuOriginal(jid = null) {
         for (const [preco, info] of especiaisFaseados) {
             out += `│ 🔹 *${info.nome}* ➔ *${preco} MT*\n`;
         }
-        out += `╰─────────────────────────────╯\n\n`;
-    }
-
-    if (especiaisMensal.length > 0) {
-        out += `📆 *FASEADO MENSAL INTERATIVO*\n`;
-        out += `╭─────────────────────────────╮\n`;
-        especiaisMensal.sort((a, b) => Number(a[0]) - Number(b[0]));
-        for (const [preco, info] of especiaisMensal) {
-            const gbTotal = Math.round(info.total / 1024);
-            out += `│ 🗓️ *${gbTotal}GB* ➔ *${preco} MT*\n`;
-        }
-        out += `│\n`;
-        out += `│ ✅ Você define quantos GB\n`;
-        out += `│    quer receber por dia.\n`;
-        out += `│ 📲 Confirme por WhatsApp,\n`;
-        out += `│    SMS ou Ka-Net Hub.\n`;
         out += `╰─────────────────────────────╯\n\n`;
     }
 
@@ -1607,7 +1638,7 @@ function buscarPacotePorValor(valor, jid = null) {
     if (jid && String(jid).endsWith('@g.us') && DYN_CFG.TABELAS_GRUPO && DYN_CFG.TABELAS_GRUPO[jid]) {
         const grpCfg = DYN_CFG.TABELAS_GRUPO[jid];
         const grpTabs = grpCfg.TABELAS || grpCfg;
-        for (const cat of ['24hrs', 'semanal', 'mensal', 'ilimitado', 'especial', 'estudantes', 'saldo']) {
+        for (const cat of ['24hrs', '2dias', '3dias', 'semanal', 'mensal', 'ilimitado', 'especial', 'estudantes', 'saldo']) {
             if (grpTabs[cat] && grpTabs[cat][vStr]) {
                 const p = grpTabs[cat][vStr];
                 if (p.expiraEm && Date.now() > Number(p.expiraEm)) {
@@ -1622,6 +1653,14 @@ function buscarPacotePorValor(valor, jid = null) {
     if (DYN_CFG.TABELAS['24hrs'] && DYN_CFG.TABELAS['24hrs'][vStr]) {
         const p = DYN_CFG.TABELAS['24hrs'][vStr];
         return { nome: p.nome, mb: p.quantidade_mb || p.quantidade, tipo: '24hrs', preco: vNum };
+    }
+    if (DYN_CFG.TABELAS['2dias'] && DYN_CFG.TABELAS['2dias'][vStr]) {
+        const p = DYN_CFG.TABELAS['2dias'][vStr];
+        return { nome: p.nome, mb: p.quantidade_mb || p.quantidade, mb_inicial: p.inicial || p.quantidade_mb || p.quantidade, tipo: '2dias', preco: vNum };
+    }
+    if (DYN_CFG.TABELAS['3dias'] && DYN_CFG.TABELAS['3dias'][vStr]) {
+        const p = DYN_CFG.TABELAS['3dias'][vStr];
+        return { nome: p.nome, mb: p.quantidade_mb || p.quantidade, mb_inicial: p.inicial || p.quantidade_mb || p.quantidade, tipo: '3dias', preco: vNum };
     }
     if (DYN_CFG.TABELAS['semanal'] && DYN_CFG.TABELAS['semanal'][vStr]) {
         const p = DYN_CFG.TABELAS['semanal'][vStr];
@@ -2089,7 +2128,8 @@ function processarAddTabelaCompleta(corpo, targetJid = null) {
 
     const lines = corpo.split(/\n/);
     let currentSection = null;
-    let newTabelas = { '24hrs': {}, 'semanal': {}, 'mensal': {}, 'ilimitado': {}, 'saldo': {} };
+    let newTabelas = { '24hrs': {}, '2dias': {}, '3dias': {}, 'semanal': {}, 'mensal': {}, 'ilimitado': {}, 'saldo': {} };
+    let newEspeciais = {};
     let contador = 0;
 
     for (const rawLine of lines) {
@@ -2101,8 +2141,12 @@ function processarAddTabelaCompleta(corpo, targetJid = null) {
         const isPackageLine = Boolean(priceMatch && sizeMatch);
 
         if (!isPackageLine) {
-            if (/RENOV[AÁ]V|FASEAD|INTERATIV/i.test(line)) { currentSection = null; continue; }
-            if (/DI[AÁ]R/i.test(line)) { currentSection = '24hrs'; continue; }
+            if (/FASEAD.*MENSAL|MENSAL.*INTERATIV/i.test(line)) { currentSection = null; continue; }
+            if (/RENOV[AÁ]V/i.test(line)) { currentSection = 'renovavel'; continue; }
+            if (/FASEAD/i.test(line)) { currentSection = 'faseado'; continue; }
+            if (/2\s*DIAS?|DOIS\s*DIAS?/i.test(line)) { currentSection = '2dias'; continue; }
+            if (/3\s*DIAS?|TR[EÊ]S\s*DIAS?|72\s*H/i.test(line)) { currentSection = '3dias'; continue; }
+            if (/DI[AÁ]R|24\s*H/i.test(line)) { currentSection = '24hrs'; continue; }
             if (/SEMAN/i.test(line)) { currentSection = 'semanal'; continue; }
             if (/MENS/i.test(line)) { currentSection = 'mensal'; continue; }
             if (/ILIMITAD|TUDO\s*TOP/i.test(line) || /VODACOM|MOVITEL/i.test(line)) { currentSection = 'ilimitado'; continue; }
@@ -2112,7 +2156,11 @@ function processarAddTabelaCompleta(corpo, targetJid = null) {
 
         let targetSection = currentSection;
         if (!targetSection) {
-            if (/24\s*H|DI[AÁ]R/i.test(line)) targetSection = '24hrs';
+            if (/RENOV[AÁ]V/i.test(line)) targetSection = 'renovavel';
+            else if (/FASEAD/i.test(line)) targetSection = 'faseado';
+            else if (/2\s*DIAS?|DOIS\s*DIAS?/i.test(line)) targetSection = '2dias';
+            else if (/3\s*DIAS?|TR[EÊ]S\s*DIAS?|72\s*H/i.test(line)) targetSection = '3dias';
+            else if (/24\s*H|DI[AÁ]R/i.test(line)) targetSection = '24hrs';
             else if (/7\s*DIAS|SEMAN/i.test(line)) targetSection = 'semanal';
             else if (/30\s*DIAS|MENS/i.test(line)) targetSection = 'mensal';
             else if (/ILIMITAD|TUDO\s*TOP/i.test(line)) targetSection = 'ilimitado';
@@ -2122,28 +2170,75 @@ function processarAddTabelaCompleta(corpo, targetJid = null) {
 
         const preco = Math.round(parseFloat(priceMatch[1].replace(',', '.')));
         const mb = _parseToMB(sizeMatch[1]);
+        if (!(preco > 0 && mb > 0)) continue;
+
+        if (targetSection === 'renovavel') {
+            const extraMatch = line.match(/\+\s*([\d.,]+)\s*(MB|GB)?/i);
+            const extraMb = extraMatch ? (extraMatch[2] && /GB/i.test(extraMatch[2]) ? Math.round(parseFloat(extraMatch[1].replace(',', '.')) * 1024) : Math.round(parseFloat(extraMatch[1].replace(',', '.')))) : 700;
+            const diariaMb = Math.max(100, Math.round(extraMb / 7));
+            newEspeciais[String(preco)] = {
+                nome: `♻️ ${sizeMatch[1].trim()}+${extraMb} (Renovação)`,
+                tipo: 'renovavel',
+                total: mb + extraMb,
+                inicial: mb,
+                diaria: diariaMb
+            };
+            contador++;
+            continue;
+        }
+
+        if (targetSection === 'faseado') {
+            const diariaMb = 1024;
+            const inicialMb = 1024;
+            newEspeciais[String(preco)] = {
+                nome: `📉 ${sizeMatch[1].trim()} Faseado (1GB/dia)`,
+                tipo: 'faseado',
+                total: Math.max(mb, inicialMb + diariaMb),
+                inicial: inicialMb,
+                diaria: diariaMb
+            };
+            contador++;
+            continue;
+        }
+
         const suffix = targetSection === '24hrs' ? ' 24h'
+            : targetSection === '2dias' ? ' 2 Dias (24h)'
+            : targetSection === '3dias' ? ' 3 Dias (72h)'
             : targetSection === 'semanal' ? ' 7 Dias'
             : targetSection === 'ilimitado' ? ' Tudo Top'
             : targetSection === 'saldo' ? ' Saldo'
             : ' Mensal';
         const nome = sizeMatch[1].trim() + suffix;
 
-        if (preco > 0 && mb > 0) {
-            newTabelas[targetSection][String(preco)] = {
-                quantidade: mb,
-                nome,
-                quantidade_mb: mb,
-                periodo: targetSection,
-                tipo: targetSection
-            };
-            contador++;
+        const pkgObj = {
+            quantidade: mb,
+            nome,
+            quantidade_mb: mb,
+            periodo: targetSection,
+            tipo: targetSection
+        };
+        if (targetSection === '2dias' || targetSection === '3dias') {
+            const diasAtualizacoes = targetSection === '2dias' ? 1 : 2;
+            const diariaMb = 100;
+            pkgObj.inicial = mb;
+            pkgObj.diaria = diariaMb;
+            pkgObj.total = mb + (diariaMb * diasAtualizacoes);
         }
+        newTabelas[targetSection][String(preco)] = pkgObj;
+        contador++;
     }
 
     if (contador > 0) {
         const resumo = [];
-        const catNomes = { '24hrs': '📦 24hrs', 'semanal': '📅 Semanal', 'mensal': '📆 Mensal', 'ilimitado': '🌐 Ilimitado', 'saldo': '💳 Saldo' };
+        const catNomes = {
+            '24hrs': '📦 Diário (24h)',
+            '2dias': '📆 2 Dias (24h)',
+            '3dias': '📆 3 Dias (72h)',
+            'semanal': '📅 Semanal',
+            'mensal': '🗓️ Mensal',
+            'ilimitado': '🌐 Ilimitado',
+            'saldo': '💳 Saldo'
+        };
 
         // Se foi especificado um grupo, salvar como tabela exclusiva do grupo
         if (targetJid && String(targetJid).endsWith('@g.us')) {
@@ -2162,6 +2257,13 @@ function processarAddTabelaCompleta(corpo, targetJid = null) {
                     resumo.push(`${catNomes[cat] || cat}: *${Object.keys(newTabelas[cat]).length} pacotes*`);
                 }
             }
+            if (Object.keys(newEspeciais).length > 0) {
+                DYN_CFG.TABELAS_GRUPO[targetJid].PLANOS_ESPECIAIS = {
+                    ...(DYN_CFG.TABELAS_GRUPO[targetJid].PLANOS_ESPECIAIS || {}),
+                    ...newEspeciais
+                };
+                resumo.push(`♻️/📉 Especiais (Renovável/Faseado): *${Object.keys(newEspeciais).length} pacotes*`);
+            }
             salvarBotConfig();
             return `✅ *TABELA EXCLUSIVA DESTE GRUPO ATUALIZADA!* 👥\n\n${resumo.join('\n')}\n\n_Total: ${contador} pacotes salvos exclusivamente para este grupo._\n_Clientes aqui verão e comprarão por estes preços!_`;
         }
@@ -2173,6 +2275,18 @@ function processarAddTabelaCompleta(corpo, targetJid = null) {
                 DYN_CFG.TABELAS[cat] = newTabelas[cat];
                 resumo.push(`${catNomes[cat] || cat}: *${Object.keys(newTabelas[cat]).length} pacotes*`);
             }
+        }
+        if (Object.keys(newEspeciais).length > 0) {
+            const renovs = Object.values(newEspeciais).some(x => x.tipo === 'renovavel');
+            const fass = Object.values(newEspeciais).some(x => x.tipo === 'faseado');
+            const baseEsp = { ...((DYN_CFG.PLANOS_ESPECIAIS && Object.keys(DYN_CFG.PLANOS_ESPECIAIS).length > 0) ? DYN_CFG.PLANOS_ESPECIAIS : DEFAULT_PLANOS_ESPECIAIS) };
+            for (const [k, v] of Object.entries(baseEsp)) {
+                if ((renovs && v.tipo === 'renovavel') || (fass && v.tipo === 'faseado')) {
+                    delete baseEsp[k];
+                }
+            }
+            DYN_CFG.PLANOS_ESPECIAIS = { ...baseEsp, ...newEspeciais };
+            resumo.push(`♻️/📉 Especiais (Renovável/Faseado): *${Object.keys(newEspeciais).length} pacotes*`);
         }
         salvarBotConfig();
         return `✅ *TABELA GERAL ATUALIZADA COM SUCESSO!*\n\n${resumo.join('\n')}\n\n_Total: ${contador} pacotes substituídos no sistema geral._`;
@@ -4379,7 +4493,7 @@ async function startWhatsApp(orderCallback, db = null) {
                             }
                         }
 
-                        if (/DI[AÁ]R|SEMAN|MENS|ILIMIT|TUDO\s*TOP|SALDO|GB|MB/i.test(body) && (body.includes('\n') || body.length > 18)) {
+                        if (/DI[AÁ]R|2\s*DIAS?|3\s*DIAS?|DOIS\s*DIAS?|TR[EÊ]S\s*DIAS?|SEMAN|MENS|ILIMIT|TUDO\s*TOP|SALDO|RENOV|FASEAD|GB|MB/i.test(body) && (body.includes('\n') || body.length > 18)) {
                             const res = processarAddTabelaCompleta(body, targetGrupoJid);
                             await reply(res);
                             continue;
@@ -4387,15 +4501,55 @@ async function startWhatsApp(orderCallback, db = null) {
 
                         const parts = body.split(/\s+/);
                         if (parts.length >= 4) {
-                            const cat = parts[0].toLowerCase();
+                            const catAliasMap = {
+                                diario: '24hrs', '24h': '24hrs', '24hrs': '24hrs',
+                                doisdias: '2dias', '2dias': '2dias',
+                                tresdias: '3dias', '3dias': '3dias', '72h': '3dias',
+                                semanal: 'semanal', mensal: 'mensal', ilimitado: 'ilimitado',
+                                renovavel: 'renovavel', faseado: 'faseado', estudantes: 'estudantes', saldo: 'saldo'
+                            };
+                            const rawCat = parts[0].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                            const cat = catAliasMap[rawCat] || rawCat;
                             const preco = String(parts[1]).replace(/\D/g, '');
                             const mb = parseInt(parts[2]);
                             const nome = parts.slice(3).join(' ') || `${mb}MB`;
 
-                            const catsValidas = ['24hrs', 'semanal', 'mensal', 'ilimitado', 'estudantes', 'saldo'];
+                            const catsValidas = ['24hrs', '2dias', '3dias', 'semanal', 'mensal', 'ilimitado', 'renovavel', 'faseado', 'estudantes', 'saldo'];
                             if (!catsValidas.includes(cat)) {
-                                await reply(`⚠️ Categoria inválida. Use uma de:\n\`24hrs\`, \`semanal\`, \`mensal\`, \`ilimitado\`, \`estudantes\`, \`saldo\``);
+                                await reply(`⚠️ Categoria inválida. Use uma de:\n\`24hrs\`, \`2dias\`, \`3dias\`, \`semanal\`, \`mensal\`, \`ilimitado\`, \`renovavel\`, \`faseado\`, \`estudantes\`, \`saldo\``);
                                 continue;
+                            }
+
+                            if (cat === 'renovavel' || cat === 'faseado') {
+                                const diariaMb = cat === 'faseado' ? 1024 : 100;
+                                const inicialMb = cat === 'faseado' ? 1024 : mb;
+                                const totalMb = cat === 'faseado' ? Math.max(mb, 2048) : (mb + 700);
+                                const espObj = { nome, tipo: cat, total: totalMb, inicial: inicialMb, diaria: diariaMb };
+                                if (targetGrupoJid) {
+                                    if (!DYN_CFG.TABELAS_GRUPO) DYN_CFG.TABELAS_GRUPO = {};
+                                    if (!DYN_CFG.TABELAS_GRUPO[targetGrupoJid]) DYN_CFG.TABELAS_GRUPO[targetGrupoJid] = { TABELAS: {} };
+                                    if (!DYN_CFG.TABELAS_GRUPO[targetGrupoJid].PLANOS_ESPECIAIS) DYN_CFG.TABELAS_GRUPO[targetGrupoJid].PLANOS_ESPECIAIS = {};
+                                    DYN_CFG.TABELAS_GRUPO[targetGrupoJid].PLANOS_ESPECIAIS[preco] = espObj;
+                                } else {
+                                    if (!DYN_CFG.PLANOS_ESPECIAIS) DYN_CFG.PLANOS_ESPECIAIS = { ...DEFAULT_PLANOS_ESPECIAIS };
+                                    DYN_CFG.PLANOS_ESPECIAIS[preco] = espObj;
+                                }
+                                salvarBotConfig();
+                                await reply(`✅ *Plano ${cat.toUpperCase()} adicionado!*\n💰 Preço: *${preco} MT* | 🏷️ *${nome}*`);
+                                continue;
+                            }
+
+                            const pkgEntry = {
+                                quantidade: mb,
+                                nome,
+                                quantidade_mb: mb,
+                                periodo: cat,
+                                tipo: cat
+                            };
+                            if (cat === '2dias' || cat === '3dias') {
+                                pkgEntry.inicial = mb;
+                                pkgEntry.diaria = 100;
+                                pkgEntry.total = mb + (cat === '2dias' ? 100 : 200);
                             }
 
                             if (targetGrupoJid) {
@@ -4404,25 +4558,13 @@ async function startWhatsApp(orderCallback, db = null) {
                                 if (!DYN_CFG.TABELAS_GRUPO[targetGrupoJid].TABELAS) DYN_CFG.TABELAS_GRUPO[targetGrupoJid].TABELAS = {};
                                 if (!DYN_CFG.TABELAS_GRUPO[targetGrupoJid].TABELAS[cat]) DYN_CFG.TABELAS_GRUPO[targetGrupoJid].TABELAS[cat] = {};
 
-                                DYN_CFG.TABELAS_GRUPO[targetGrupoJid].TABELAS[cat][preco] = {
-                                    quantidade: mb,
-                                    nome,
-                                    quantidade_mb: mb,
-                                    periodo: cat,
-                                    tipo: cat
-                                };
+                                DYN_CFG.TABELAS_GRUPO[targetGrupoJid].TABELAS[cat][preco] = pkgEntry;
                                 salvarBotConfig();
                                 await reply(`✅ *Pacote Adicionado EXCLUSIVAMENTE a este Grupo!* 👥\n\n📂 Categoria: *${cat}*\n💰 Preço: *${preco} MT*\n📦 Megas: *${mb} MB*\n🏷️ Nome: *${nome}*`);
                                 continue;
                             } else {
                                 if (!DYN_CFG.TABELAS[cat]) DYN_CFG.TABELAS[cat] = {};
-                                DYN_CFG.TABELAS[cat][preco] = {
-                                    quantidade: mb,
-                                    nome,
-                                    quantidade_mb: mb,
-                                    periodo: cat,
-                                    tipo: cat
-                                };
+                                DYN_CFG.TABELAS[cat][preco] = pkgEntry;
                                 salvarBotConfig();
                                 await reply(`✅ *Pacote Adicionado na Tabela Geral!* 🌐\n\n📂 Categoria: *${cat}*\n💰 Preço: *${preco} MT*\n📦 Megas: *${mb} MB*\n🏷️ Nome: *${nome}*`);
                                 continue;
